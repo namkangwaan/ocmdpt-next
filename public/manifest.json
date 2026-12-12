@@ -1,0 +1,78 @@
+{
+  "name": "oCMD Platform Official - ระบบกำกับ ติดตาม ตรวจสอบ การบริหารงานบุคคล",
+  "short_name": "oCMDPT",
+  "description": "ระบบกำกับ ติดตาม ตรวจสอบ การบริหารงานบุคคล (สำนักงาน ก.ค.ศ.)",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "background_color": "#f6f9fc",
+  "theme_color": "#1d4ed8",
+  "orientation": "portrait-primary",
+  "scope": "/",
+  "icons": [
+    {
+      "src": "/logo-ocmdpt.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "categories": ["business", "productivity", "government"],
+  "lang": "th",
+  "dir": "ltr",
+  "prefer_related_applications": false,
+  "shortcuts": [
+    {
+      "name": "เข้าสู่ระบบ",
+      "short_name": "Login",
+      "description": "เข้าสู่ระบบ oCMD Platform",
+      "url": "/login",
+      "icons": [
+        {
+          "src": "/logo-ocmdpt.svg",
+          "sizes": "96x96",
+          "type": "image/svg+xml"
+        }
+      ]
+    },
+    {
+      "name": "จัดการผู้ใช้งาน",
+      "short_name": "Users",
+      "description": "จัดการผู้ใช้งานระบบ",
+      "url": "/users",
+      "icons": [
+        {
+          "src": "/logo-ocmdpt.svg",
+          "sizes": "96x96",
+          "type": "image/svg+xml"
+        }
+      ]
+    }
+  ],
+  "screenshots": [],
+  "related_applications": [],
+  "handle_links": "preferred"
+}

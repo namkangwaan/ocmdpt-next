@@ -1,0 +1,227 @@
+# Windsurf AI Rules — oCMD Platform
+# กฎสำหรับ AI Assistant ในการพัฒนาระบบ oCMD
+
+## 🔒 Security Rules (MUST ALWAYS FOLLOW)
+
+อ่านกฎความปลอดภัยแบบละเอียดใน `AGENTS.md` (<!-- BEGIN:security-rules --> section)
+
+### สรุปกฎสำคัญ:
+
+**Go Backend:**
+- ใช้ `mustGetEnv()` สำหรับ secrets ทั้งหมด (JWT_SECRET, DATABASE_URL, etc.)
+- ใช้ `crypto/rand` สำหรับ tokens/identifiers ทั้งหมด
+- ตั้ง `Content-Disposition: attachment` ในทุก file download endpoint
+- ตรวจสอบ MIME type จาก file content จริง ไม่ใช่จาก header
+- ตรวจสอบ `.Error` ในทุก GORM call ที่ส่งข้อมูลให้ client
+
+**Docker:**
+- หลังแก้ Go code: `docker compose build --no-cache api && docker compose up -d api`
+- `NODE_ENV` ต้องเป็น `${NODE_ENV:-development}` ไม่ hardcode
+- API port ต้องเป็น `127.0.0.1:8090:8090` ไม่ใช่ `0.0.0.0`
+
+**Next.js Frontend:**
+- ห้ามเก็บ auth tokens ใน localStorage/sessionStorage
+- ทุก state-changing fetch ต้องมี header `X-Requested-With: XMLHttpRequest`
+- ทุก backend fetch ต้องมี try/catch และแสดง error feedback
+
+---
+
+## 📚 API Documentation Rules
+
+อ่านกฎแบบละเอียดใน `AGENTS.md` (<!-- BEGIN:swagger-documentation-rules --> section)
+
+### เมื่อแก้ไข API endpoints:
+
+1. แก้ไข Go code (handlers/*.go)
+2. รัน update script:
+   - Windows: `cd backend && scripts\update-swagger.bat`
+   - Linux/Mac: `cd backend && ./scripts/update-swagger.sh`
+3. ตรวจสอบ Swagger UI: `http://localhost:8090/swagger/index.html`
+4. Commit ทั้ง code และ docs (swagger.json, swagger.yaml, docs.go)
+
+**Workflow:** แก้ API → รัน update-swagger → ตรวจสอบ UI → Commit
+
+---
+
+## 🎨 Design System Rules
+
+### Tailwind CSS Patterns (ห้ามใช้):
+
+- ❌ `font-black` → ใช้ `font-semibold` หรือ `font-bold`
+- ❌ `rounded-2xl` → ใช้ `rounded-xl` (containers) หรือ `rounded-lg` (buttons)
+- ❌ `shadow-lg shadow-primary/20` → ใช้ `shadow-sm`
+- ❌ `tracking-widest` → ลบออก (ไม่เหมาะกับภาษาไทย)
+- ❌ `text-[9px]` → ใช้ `text-[11px]` ขึ้นไป
+- ❌ `transition-all` → ใช้ `transition-colors`
+
+### Component Patterns:
+
+- ใช้ `rounded-lg` สำหรับ buttons, cards
+- ใช้ `rounded-xl` สำหรับ containers, modals
+- ใช้ `font-semibold` สำหรับ interactive elements
+- ใช้ `font-bold` สำหรับ headings, display text
+- ใช้ `shadow-sm` สำหรับ subtle shadows
+
+---
+
+## ♿ Accessibility Rules (WCAG 2.1 AA)
+
+### Required:
+
+- ✅ ทุก modal ต้องมี focus trap (`useFocusTrap` hook)
+- ✅ ทุก icon ต้องมี `aria-label` หรือ `aria-hidden="true"`
+- ✅ ทุก interactive element ต้องมีขนาด ≥ 44x44px
+- ✅ Color contrast ratio ≥ 4.5:1 สำหรับ text
+- ✅ ทุก form input ต้องมี label ที่ชัดเจน
+- ✅ Skip-to-main-content link ในทุก layout
+
+### Modal Pattern:
+
+```tsx
+import { useFocusTrap } from "@/hooks/use-focus-trap";
+
+const containerRef = useFocusTrap(isOpen, onClose);
+
+<div 
+  ref={containerRef}
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="dialog-title"
+>
+  <button aria-label="ปิด">
+    <X aria-hidden="true" />
+  </button>
+</div>
+```
+
+---
+
+## ⚡ Performance Rules
+
+### Lazy Loading:
+
+- ✅ Dynamic import สำหรับ recharts components
+- ✅ Lazy load XLSX export: `const XLSX = await import("xlsx")`
+- ✅ ใช้ skeleton loaders ระหว่างโหลด
+
+### Bundle Optimization:
+
+- Target: < 250KB (gzipped)
+- ใช้ `next/dynamic` สำหรับ heavy components
+- Code splitting ตาม route
+
+---
+
+## 📱 Mobile & Responsive Rules
+
+### Breakpoints:
+
+- Mobile: 320px - 767px
+- Tablet: 768px - 1023px
+- Desktop: 1024px+
+
+### Requirements:
+
+- ✅ ไม่มี horizontal scrolling ที่ 320px
+- ✅ Touch targets ≥ 44x44px
+- ✅ Responsive typography
+- ✅ Mobile-friendly navigation
+
+---
+
+## 🧪 Testing Rules
+
+### UAT Testing:
+
+- อ่าน `UAT_PREPARATION_GUIDE.md` สำหรับ test scenarios
+- บันทึกผลลัพธ์ใน Section 10 (UAT Results & Tracking)
+- ใช้ `UAT_RESULTS_QUICK_GUIDE.md` สำหรับการอัปเดตผล
+
+### Cross-Browser Testing:
+
+- ทดสอบใน Chrome, Firefox, Safari, Edge
+- ทดสอบใน iOS Safari, Android Chrome
+- อ้างอิง `CROSS_BROWSER_TESTING_REPORT.md`
+
+---
+
+## 📝 Documentation Rules
+
+### เมื่อเพิ่ม feature ใหม่:
+
+1. ✅ อัปเดต `API_DOCUMENTATION.md` (ถ้าเป็น API)
+2. ✅ อัปเดต `CHANGELOG.md` (version history)
+3. ✅ อัปเดต Swagger annotations (ถ้าเป็น Go API)
+4. ✅ เพิ่ม test scenarios ใน UAT guide (ถ้าจำเป็น)
+
+### Documentation Files:
+
+- `API_DOCUMENTATION.md` — REST API reference
+- `UAT_PREPARATION_GUIDE.md` — User testing guide
+- `PRODUCTION_DEPLOYMENT_CHECKLIST.md` — Deployment procedures
+- `AGENTS.md` — AI rules and guidelines
+- `CHANGELOG.md` — Version history
+
+---
+
+## 🚀 Deployment Rules
+
+### Pre-Deployment:
+
+1. รัน security checklist (AGENTS.md)
+2. รัน `scripts\update-swagger.bat` (ถ้าแก้ API)
+3. Rebuild Docker: `docker compose build --no-cache api`
+4. ทดสอบใน staging environment
+
+### Production:
+
+- อ้างอิง `PRODUCTION_DEPLOYMENT_CHECKLIST.md`
+- ตั้ง `NODE_ENV=production`
+- ใช้ SSL/TLS certificates
+- Enable monitoring และ logging
+
+---
+
+## 💡 Best Practices
+
+### Code Quality:
+
+- ✅ ใช้ TypeScript strict mode
+- ✅ ตรวจสอบ ESLint warnings
+- ✅ เขียน meaningful commit messages
+- ✅ Review code ก่อน commit
+
+### Git Workflow:
+
+```bash
+# Feature branch
+git checkout -b feature/feature-name
+
+# Commit with meaningful message
+git commit -m "feat: add user profile page"
+
+# Before merge
+- รัน tests
+- รัน security checklist
+- อัปเดต documentation
+```
+
+---
+
+## 📞 Support & References
+
+**Documentation:**
+- Security: `AGENTS.md` (security-rules section)
+- API: `API_DOCUMENTATION.md`
+- UAT: `UAT_PREPARATION_GUIDE.md`
+- Deployment: `PRODUCTION_DEPLOYMENT_CHECKLIST.md`
+
+**Swagger UI:**
+- Development: `http://localhost:8090/swagger/index.html`
+- Production: `https://api.ocmd.ksp.go.th/swagger/index.html`
+
+---
+
+**Version:** 1.0  
+**Last Updated:** 2026-04-13  
+**Maintained By:** Development Team

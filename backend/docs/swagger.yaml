@@ -1,0 +1,208 @@
+basePath: /api
+definitions:
+  handlers.createOrderInput:
+    properties:
+      bookNoMission:
+        example: ภารกิจ/999
+        type: string
+      bookNoMoe:
+        example: ศธ 0206.3/1234
+        type: string
+      bookNoOtepc:
+        example: กคศ 0206.3/5678
+        type: string
+      dateMission:
+        type: string
+      dateMoe:
+        type: string
+      dateOtepc:
+        type: string
+      orderType:
+        example: WITTHAYATANA
+        type: string
+      subject:
+        example: ขออนุมัติเลื่อนวิทยฐานะ ชำนาญการพิเศษ
+        type: string
+      unitId:
+        example: uuid-agency-id
+        type: string
+    required:
+    - bookNoMission
+    - dateMission
+    - subject
+    - unitId
+    type: object
+  handlers.loginInput:
+    properties:
+      password:
+        example: Admin@123456
+        type: string
+      username:
+        example: admin
+        type: string
+    required:
+    - password
+    - username
+    type: object
+  handlers.updateStatusInput:
+    properties:
+      note:
+        example: เอกสารครบถ้วน รอตรวจสอบเชิงลึก
+        type: string
+      status:
+        example: AUDITING
+        type: string
+    required:
+    - status
+    type: object
+host: localhost:8090
+info:
+  contact:
+    email: support@otepc.go.th
+    name: API Support
+    url: https://www.otepc.go.th
+  description: API สำหรับระบบกำกับ ติดตาม ตรวจสอบ การบริหารงานบุคคล (สำนักงาน ก.ค.ศ.)
+  license:
+    name: Apache 2.0
+    url: http://www.apache.org/licenses/LICENSE-2.0.html
+  termsOfService: http://swagger.io/terms/
+  title: oCMD Platform API
+  version: "1.0"
+paths:
+  /auth/login:
+    post:
+      consumes:
+      - application/json
+      description: ตรวจสอบสิทธิ์ผู้ใช้งานและออก JWT Token (Access & Refresh) ผ่าน
+        HTTP-only Cookies พร้อมระบบป้องกัน Anti-timing attacks
+      parameters:
+      - description: User credentials
+        in: body
+        name: credentials
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.loginInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: User profile and session
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: Invalid credentials
+          schema:
+            additionalProperties: true
+            type: object
+      summary: ลงชื่อเข้าสู่ระบบ
+      tags:
+      - Authentication
+  /orders:
+    get:
+      description: ดึงรายการคำสั่งตามสิทธิ์ของผู้ใช้งาน (Role-based access) พร้อมระบบค้นหาและกรองข้อมูล
+      parameters:
+      - description: ค้นหาเลขที่หรือชื่อเรื่อง
+        in: query
+        name: search
+        type: string
+      - description: กรองตามสถานะ
+        in: query
+        name: status
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: List of orders
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - ApiKeyAuth: []
+      summary: รายการคำสั่งทั้งหมด
+      tags:
+      - Orders
+    post:
+      consumes:
+      - application/json
+      description: สร้างรายการคำสั่งใหม่เข้าระบบ พร้อมออกรหัสติดตามอัตโนมัติ
+      parameters:
+      - description: Order data
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.createOrderInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created order
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - ApiKeyAuth: []
+      summary: ลงรับคำสั่งใหม่
+      tags:
+      - Orders
+  /orders/{id}:
+    get:
+      description: ดึงข้อมูลคำสั่งโดยละเอียด รวมถึงประวัติการดำเนินการ (Audit Trail)
+      parameters:
+      - description: Order UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Order details
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - ApiKeyAuth: []
+      summary: รายละเอียดคำสั่งรายรายการ
+      tags:
+      - Orders
+  /orders/{id}/status:
+    patch:
+      consumes:
+      - application/json
+      description: เปลี่ยนสถานะของคำสั่งตามลำดับขั้นตอน (Workflows) พร้อมบันทึกความเห็น
+      parameters:
+      - description: Order UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: New status and note
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.updateStatusInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Status updated
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - ApiKeyAuth: []
+      summary: ปรับปรุงสถานะคำสั่ง
+      tags:
+      - Orders
+securityDefinitions:
+  ApiKeyAuth:
+    description: ใส่โทเค็นในรูปแบบ "Bearer <access_token>"
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"

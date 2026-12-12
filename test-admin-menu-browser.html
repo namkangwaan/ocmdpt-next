@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ทดสอบการเข้าถึงเมนู ADMIN</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #1b3d7a 0%, #2563eb 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            font-size: 28px;
+            margin-bottom: 10px;
+        }
+        
+        .header p {
+            opacity: 0.9;
+            font-size: 14px;
+        }
+        
+        .content {
+            padding: 30px;
+        }
+        
+        .warning {
+            background: #fff3cd;
+            border-left: 4px solid #ffc107;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 8px;
+        }
+        
+        .warning strong {
+            color: #856404;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        
+        button {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+        
+        .btn-primary {
+            background: #2563eb;
+            color: white;
+        }
+        
+        .btn-success {
+            background: #10b981;
+            color: white;
+        }
+        
+        .btn-danger {
+            background: #ef4444;
+            color: white;
+        }
+        
+        .btn-secondary {
+            background: #6b7280;
+            color: white;
+        }
+        
+        .results {
+            margin-top: 20px;
+        }
+        
+        .menu-item {
+            display: flex;
+            align-items: center;
+            padding: 15px;
+            margin-bottom: 10px;
+            border-radius: 8px;
+            border: 2px solid #e5e7eb;
+            transition: all 0.3s;
+        }
+        
+        .menu-item:hover {
+            border-color: #2563eb;
+            background: #f9fafb;
+        }
+        
+        .menu-item.success {
+            border-color: #10b981;
+            background: #ecfdf5;
+        }
+        
+        .menu-item.error {
+            border-color: #ef4444;
+            background: #fef2f2;
+        }
+        
+        .menu-item.redirect {
+            border-color: #f59e0b;
+            background: #fffbeb;
+        }
+        
+        .menu-item.testing {
+            border-color: #3b82f6;
+            background: #eff6ff;
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+        
+        .icon {
+            font-size: 24px;
+            margin-right: 15px;
+            min-width: 30px;
+            text-align: center;
+        }
+        
+        .menu-info {
+            flex: 1;
+        }
+        
+        .menu-name {
+            font-weight: 600;
+            font-size: 16px;
+            margin-bottom: 4px;
+        }
+        
+        .menu-path {
+            color: #6b7280;
+            font-size: 13px;
+            font-family: 'Courier New', monospace;
+        }
+        
+        .status {
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        
+        .status.success {
+            background: #10b981;
+            color: white;
+        }
+        
+        .status.error {
+            background: #ef4444;
+            color: white;
+        }
+        
+        .status.redirect {
+            background: #f59e0b;
+            color: white;
+        }
+        
+        .status.pending {
+            background: #e5e7eb;
+            color: #6b7280;
+        }
+        
+        .summary {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 30px;
+            padding: 20px;
+            background: #f9fafb;
+            border-radius: 12px;
+        }
+        
+        .summary-item {
+            text-align: center;
+            padding: 15px;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        }
+        
+        .summary-value {
+            font-size: 32px;
+            font-weight: 700;
+            margin-bottom: 5px;
+        }
+        
+        .summary-label {
+            font-size: 13px;
+            color: #6b7280;
+            font-weight: 600;
+        }
+        
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background: #e5e7eb;
+            border-radius: 4px;
+            overflow: hidden;
+            margin: 20px 0;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #2563eb 0%, #10b981 100%);
+            transition: width 0.3s ease;
+            width: 0%;
+        }
+        
+        .spinner {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid #ffffff;
+            border-top-color: transparent;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔐 ทดสอบการเข้าถึงเมนู ADMIN</h1>
+            <p>ระบบทดสอบอัตโนมัติสำหรับตรวจสอบการเข้าถึงเมนูทั้งหมด</p>
+        </div>
+        
+        <div class="content">
+            <div class="warning">
+                <strong>⚠️ คำเตือน:</strong> กรุณา Login ด้วยบัญชี ADMIN ก่อนทำการทดสอบ
+            </div>
+            
+            <div class="controls">
+                <button class="btn-primary" onclick="startTest()">
+                    <span>▶️</span> เริ่มทดสอบ
+                </button>
+                <button class="btn-success" onclick="testAuth()">
+                    <span>🔑</span> ตรวจสอบ Login
+                </button>
+                <button class="btn-secondary" onclick="clearResults()">
+                    <span>🔄</span> ล้างผลลัพธ์
+                </button>
+                <button class="btn-danger" onclick="exportResults()">
+                    <span>📥</span> Export ผลลัพธ์
+                </button>
+            </div>
+            
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressBar"></div>
+            </div>
+            
+            <div class="results" id="results"></div>
+            
+            <div class="summary" id="summary" style="display: none;">
+                <div class="summary-item">
+                    <div class="summary-value" style="color: #10b981;" id="successCount">0</div>
+                    <div class="summary-label">✅ เข้าถึงได้</div>
+                </div>
+                <div class="summary-item">
+                    <div class="summary-value" style="color: #f59e0b;" id="redirectCount">0</div>
+                    <div class="summary-label">🔄 Redirect</div>
+                </div>
+                <div class="summary-item">
+                    <div class="summary-value" style="color: #ef4444;" id="errorCount">0</div>
+                    <div class="summary-label">❌ Error</div>
+                </div>
+                <div class="summary-item">
+                    <div class="summary-value" style="color: #2563eb;" id="totalCount">13</div>
+                    <div class="summary-label">📊 ทั้งหมด</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        const adminMenus = [
+            { path: '/dashboard', name: 'แดชบอร์ด', icon: '📊' },
+            { path: '/orders', name: 'รายการคำสั่ง', icon: '📄' },
+            { path: '/assignments', name: 'มอบหมายงาน', icon: '✅' },
+            { path: '/tasks', name: 'งานของฉัน', icon: '📝' },
+            { path: '/reports/progress', name: 'ติดตามสถานะ', icon: '📈' },
+            { path: '/reports/summary', name: 'รายงานสรุป', icon: '📊' },
+            { path: '/users', name: 'จัดการผู้ใช้', icon: '👥' },
+            { path: '/feedback', name: 'ข้อเสนอแนะ', icon: '💬' },
+            { path: '/admin/logs', name: 'Log Audit', icon: '🛡️' },
+            { path: '/admin/api-clients', name: 'Role Group', icon: '👥' },
+            { path: '/admin/templates', name: 'Manage Templates', icon: '📄' },
+            { path: '/admin/metrics', name: 'System Metrics', icon: '📊' },
+            { path: '/swagger/index.html', name: 'API Documentation', icon: '📚' },
+        ];
+        
+        let testResults = [];
+        
+        async function testAuth() {
+            try {
+                const response = await fetch('/api/auth/me');
+                const data = await response.json();
+                
+                if (data.success && data.user) {
+                    alert(`✅ Login สำเร็จ!\n\nชื่อ: ${data.user.fullname}\nRole: ${data.user.role}\n\n${data.user.role === 'ADMIN' ? '✅ คุณมีสิทธิ์ ADMIN' : '⚠️ คุณไม่มีสิทธิ์ ADMIN'}`);
+                } else {
+                    alert('❌ ยังไม่ได้ Login\nกรุณา Login ที่ http://localhost:3000/login');
+                }
+            } catch (error) {
+                alert('❌ ไม่สามารถเชื่อมต่อได้\n' + error.message);
+            }
+        }
+        
+        async function startTest() {
+            testResults = [];
+            const resultsDiv = document.getElementById('results');
+            resultsDiv.innerHTML = '';
+            document.getElementById('summary').style.display = 'none';
+            
+            let successCount = 0;
+            let redirectCount = 0;
+            let errorCount = 0;
+            
+            for (let i = 0; i < adminMenus.length; i++) {
+                const menu = adminMenus[i];
+                const progress = ((i + 1) / adminMenus.length) * 100;
+                document.getElementById('progressBar').style.width = progress + '%';
+                
+                const menuDiv = createMenuElement(menu, 'testing');
+                resultsDiv.appendChild(menuDiv);
+                
+                try {
+                    const response = await fetch(menu.path, { redirect: 'manual' });
+                    const status = response.status;
+                    
+                    let statusClass = 'pending';
+                    let statusText = 'รอตรวจสอบ';
+                    let icon = '⏳';
+                    
+                    if (status === 200 || status === 304) {
+                        statusClass = 'success';
+                        statusText = `เข้าถึงได้ (${status})`;
+                        icon = '✅';
+                        successCount++;
+                    } else if (status >= 300 && status < 400) {
+                        statusClass = 'redirect';
+                        statusText = `Redirect (${status})`;
+                        icon = '🔄';
+                        redirectCount++;
+                    } else {
+                        statusClass = 'error';
+                        statusText = `Error (${status})`;
+                        icon = '❌';
+                        errorCount++;
+                    }
+                    
+                    testResults.push({
+                        menu: menu.name,
+                        path: menu.path,
+                        status: status,
+                        statusClass: statusClass,
+                        statusText: statusText
+                    });
+                    
+                    updateMenuElement(menuDiv, menu, statusClass, statusText, icon);
+                    
+                } catch (error) {
+                    testResults.push({
+                        menu: menu.name,
+                        path: menu.path,
+                        status: 'ERROR',
+                        statusClass: 'error',
+                        statusText: error.message
+                    });
+                    
+                    updateMenuElement(menuDiv, menu, 'error', error.message, '❌');
+                    errorCount++;
+                }
+                
+                await new Promise(resolve => setTimeout(resolve, 300));
+            }
+            
+            document.getElementById('successCount').textContent = successCount;
+            document.getElementById('redirectCount').textContent = redirectCount;
+            document.getElementById('errorCount').textContent = errorCount;
+            document.getElementById('summary').style.display = 'grid';
+        }
+        
+        function createMenuElement(menu, statusClass) {
+            const div = document.createElement('div');
+            div.className = `menu-item ${statusClass}`;
+            div.innerHTML = `
+                <div class="icon">${menu.icon}</div>
+                <div class="menu-info">
+                    <div class="menu-name">${menu.name}</div>
+                    <div class="menu-path">${menu.path}</div>
+                </div>
+                <div class="status pending">
+                    <div class="spinner"></div>
+                </div>
+            `;
+            return div;
+        }
+        
+        function updateMenuElement(div, menu, statusClass, statusText, icon) {
+            div.className = `menu-item ${statusClass}`;
+            div.innerHTML = `
+                <div class="icon">${icon}</div>
+                <div class="menu-info">
+                    <div class="menu-name">${menu.name}</div>
+                    <div class="menu-path">${menu.path}</div>
+                </div>
+                <div class="status ${statusClass}">${statusText}</div>
+            `;
+        }
+        
+        function clearResults() {
+            document.getElementById('results').innerHTML = '';
+            document.getElementById('summary').style.display = 'none';
+            document.getElementById('progressBar').style.width = '0%';
+            testResults = [];
+        }
+        
+        function exportResults() {
+            if (testResults.length === 0) {
+                alert('ไม่มีผลลัพธ์ให้ Export\nกรุณาทำการทดสอบก่อน');
+                return;
+            }
+            
+            const report = {
+                timestamp: new Date().toISOString(),
+                results: testResults,
+                summary: {
+                    total: testResults.length,
+                    success: testResults.filter(r => r.statusClass === 'success').length,
+                    redirect: testResults.filter(r => r.statusClass === 'redirect').length,
+                    error: testResults.filter(r => r.statusClass === 'error').length
+                }
+            };
+            
+            const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `admin-access-test-${Date.now()}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+    </script>
+</body>
+</html>

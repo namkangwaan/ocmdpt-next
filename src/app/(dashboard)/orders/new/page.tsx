@@ -1,0 +1,1265 @@
+"use client";
+
+import {
+  ClerkOrderItemsPanel,
+  type ClerkOrderItemSet,
+  EMPTY_ORDER_ITEM_ROW,
+  type OrderItemRow,
+  OrderItemsPanel,
+  createEmptyClerkOrderItemSet,
+} from "@/components/OrderItemsPanel";
+import type { OrderSubjectOption } from "@/components/SearchableSubjectSelect";
+import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
+import { fileBlobErrorMessage, useFileBlob } from "@/hooks/use-file-blob";
+import { FileUpload } from "@/components/ui/file-upload";
+import { ThaiDatePicker } from "@/components/ui/thai-date-picker";
+import { useToast } from "@/hooks/use-toast";
+import {
+  PILOT_REQUEST_TYPES,
+  applyRequestTypeToSubject,
+  isPilotRequestType,
+} from "@/lib/constants/request-types";
+import {
+  type WitthayatanaConfigData,
+  getWitthayatanaCriteriaCircular,
+  isWitthayatanaOrder,
+} from "@/lib/constants/witthayatana";
+import { cn } from "@/lib/utils";
+import {
+  validateClerkDraft,
+  validateNewOrder,
+} from "@/lib/validation/order";
+import { useAuthStore } from "@/stores/auth-store";
+import type { DocumentCategory } from "@/types/enums";
+import {
+  CheckCircle,
+  FileText,
+  RotateCcw,
+  Check,
+  Upload,
+  Plus,
+  Save,
+  Loader2,
+  ShieldCheck,
+  Eye,
+  Building2,
+  Search,
+  Lock,
+  Send
+} from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, useMemo, useRef } from "react";
+
+interface Agency {
+  id: string;
+  unitName: string;
+  affiliationCode: string;
+  parentAffiliation: string;
+  shortName: string;
+  groupId: string | null;
+  group?: { id: string; groupName: string } | null;
+}
+
+interface OrderType {
+  id: string;
+  typeName: string;
+  description: string;
+  sortOrder?: number;
+}
+
+const DOCUMENT_CATEGORIES: { id: DocumentCategory; label: string }[] = [
+  { id: "ORDER", label: "คำสั่ง" },
+  { id: "REQUEST", label: "คำขอ" },
+  { id: "OTHER", label: "อื่น ๆ" },
+];
+
+const AFFILIATIONS = [
+  { id: "OBEC", label: "สพฐ.", desc: "สำนักงานคณะกรรมการการศึกษาขั้นพื้นฐาน" },
+  { id: "OVEC", label: "สอศ.", desc: "สำนักงานคณะกรรมการการอาชีวศึกษา" },
+  { id: "DOLE", label: "สกร.", desc: "กรมส่งเสริมการเรียนรู้" },
+  { id: "OPS", label: "สป.ศธ.", desc: "สำนักงานปลัดกระทรวงศึกษาธิการ" },
+];
+
+const MAIN_FILE_EXTS = [".pdf", ".jpg", ".jpeg", ".png"];
+const ATTACHMENT_EXTS = [
+  ".pdf",
+  ".jpg",
+  ".jpeg",
+  ".png",
+  ".doc",
+  ".docx",
+  ".xls",
+  ".xlsx",
+];
+
+function createInitialForm() {
+  return {
+    unitId: "",
+    affiliation: "" as "OBEC" | "OVEC" | "DOLE" | "OPS" | "",
+    documentCategory: "" as DocumentCategory | "",
+    orderNo: "",
+    orderYear: String(new Date().getFullYear() + 543),
+    orderDate: "",
+    bookNoMoe: "",
+    dateMoe: "",
+    bookNoOtepc: "",
+    bookNoMission: "",
+    dateMission: "",
+    subject: "",
+    orderType: "",
+    orderTypeId: "",
+    witthayatanaItems: [{ ...EMPTY_ORDER_ITEM_ROW }] as OrderItemRow[],
+    clerkOrderSets: [
+      createEmptyClerkOrderItemSet("set-initial"),
+    ] as ClerkOrderItemSet[],
+    personCount: "1",
+    status: "DRAFT",
+    mainFileToken: "",
+    attachmentTokens: [] as string[],
+    attachedItems: [] as {
+      idCard: string;
+      fullname: string;
+      position: string;
+      level: string;
+    }[],
+  };
+}
+
+function LiveFilePreview({ token }: { token: string }) {
+  const { url, kind, error } = useFileBlob(token);
+  if (error) {
+    return (
+      <div role="alert" className="h-full flex items-center justify-center p-8 text-center text-sm font-bold text-rose-700">
+        {fileBlobErrorMessage(error)}
+      </div>
+    );
+  }
+  if (kind === null) {
+    return (
+      <div className="h-full flex items-center justify-center text-xs font-bold text-slate-500">
+        กำลังโหลดเอกสาร...
+      </div>
+    );
+  }
+  if (kind === "image" && url) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={url} alt="ตัวอย่างเอกสาร" className="w-full h-full object-contain bg-white" />;
+  }
+  if (kind === "pdf" && url) {
+    return <iframe src={`${url}#toolbar=0`} className="w-full h-full border-none bg-white" title="Live Document Stream" />;
+  }
+  return (
+    <div className="h-full flex items-center justify-center p-8 text-center text-sm font-medium text-slate-500">
+      ไฟล์นี้ไม่รองรับการแสดงตัวอย่าง กรุณาดาวน์โหลดเพื่อตรวจสอบ
+    </div>
+  );
+}
+
+export default function NewOrderPage() {
+  const router = useRouter();
+  const { success, error } = useToast();
+  const user = useAuthStore((s) => s.user);
+  const isAgency = user?.role === "AGENCY";
+  const [agencies, setAgencies] = useState<Agency[]>([]);
+  const [orderTypes, setOrderTypes] = useState<OrderType[]>([]);
+  const [witthayatanaConfig, setWitthayatanaConfig] = useState<WitthayatanaConfigData | null>(null);
+  const [subjectOptions, setSubjectOptions] = useState<OrderSubjectOption[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [saveDraftLoading, setSaveDraftLoading] = useState(false);
+  const [createdCodes, setCreatedCodes] = useState<string[]>([]);
+  const [previewFileToken, setPreviewFileToken] = useState<string>("");
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
+
+  const [searchAgency, setSearchAgency] = useState("");
+  const [showAgencyList, setShowAgencyList] = useState(false);
+  const agencyListRef = useRef<HTMLDivElement>(null);
+
+  const [form, setForm] = useState(createInitialForm);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (isAgency && user?.agencyId) {
+      setForm((prev) => (prev.unitId === user.agencyId ? prev : { ...prev, unitId: user.agencyId || "" }));
+    }
+  }, [isAgency, user?.agencyId]);
+
+  const agencyDisplay = useMemo(() => {
+    if (!isAgency) return null;
+    if (user?.agency) return user.agency;
+    if (user?.agencyId) {
+      const found = agencies.find((a) => a.id === user.agencyId);
+      if (found) return { id: found.id, shortName: found.shortName, unitName: found.unitName };
+    }
+    return null;
+  }, [isAgency, user?.agency, user?.agencyId, agencies]);
+
+  const filteredAgencies = useMemo(() => {
+    if (!form.affiliation) return [];
+    const baseList = agencies.filter((a) => a.parentAffiliation === form.affiliation);
+    if (!searchAgency) return baseList;
+    return baseList.filter(a => a.unitName.toLowerCase().includes(searchAgency.toLowerCase()) || a.shortName.toLowerCase().includes(searchAgency.toLowerCase()));
+  }, [agencies, form.affiliation, searchAgency]);
+
+  useEffect(() => {
+    let active = true;
+    const loadConfig = async () => {
+      try {
+        const [agRes, otRes, wRes, subRes] = await Promise.all([
+          fetch("/api/config/agencies"),
+          fetch("/api/config/order-types"),
+          fetch("/api/config/witthayatana"),
+          fetch("/api/config/order-subjects"),
+        ]);
+        const [agData, otData, wData, subData] = await Promise.all([agRes.json(), otRes.json(), wRes.json(), subRes.json()]);
+        if (!active) return;
+        if (agData.success) setAgencies(agData.data || []);
+        else error("โหลดรายชื่อหน่วยงานไม่สำเร็จ", agData.message);
+        if (otData.success) setOrderTypes(otData.data || []);
+        else error("โหลดประเภทคำสั่งไม่สำเร็จ", otData.message);
+        if (wData.success && wData.data) setWitthayatanaConfig(wData.data);
+        if (subData.success && Array.isArray(subData.data)) setSubjectOptions(subData.data);
+      } catch {
+        if (active) error("เกิดข้อผิดพลาด", "ไม่สามารถโหลดข้อมูลพื้นฐานได้");
+      }
+    };
+    loadConfig();
+    return () => { active = false; };
+  }, [error]);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (agencyListRef.current && !agencyListRef.current.contains(event.target as Node)) setShowAgencyList(false);
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const showWitthayatanaFields = isWitthayatanaOrder(form.documentCategory, form.orderType);
+  const isClerkBundledSets = !isAgency;
+  const activePreviewToken = isClerkBundledSets
+    ? previewFileToken || form.clerkOrderSets.find((s) => s.mainFileToken)?.mainFileToken || ""
+    : form.mainFileToken;
+
+  const filteredClerkSubjectOptions = useMemo(() => {
+    if (showWitthayatanaFields) {
+      return subjectOptions.filter((opt) => opt.orderTypeName === "วิทยฐานะ");
+    }
+    const targetType =
+      form.documentCategory === "REQUEST"
+        ? "คำขอ"
+        : form.documentCategory === "OTHER"
+          ? "อื่นๆ"
+          : form.orderType;
+    if (!targetType) return subjectOptions;
+    const normTarget = targetType.replace(/\s+/g, "");
+    const matched = subjectOptions.filter(
+      (opt) => (opt.orderTypeName || "").replace(/\s+/g, "") === normTarget,
+    );
+    return matched.length > 0 ? matched : subjectOptions;
+  }, [subjectOptions, showWitthayatanaFields, form.documentCategory, form.orderType]);
+
+  const validateForm = () => {
+    const result = validateNewOrder(form, {
+      isAgency,
+      userAgencyId: user?.agencyId,
+    });
+    if (result.success) {
+      setErrors({});
+      return true;
+    }
+    setErrors(result.fieldErrors);
+    return false;
+  };
+
+  const handleSubmit = async (e: React.FormEvent, isDraft: boolean = false) => {
+    if (e) e.preventDefault();
+    if ((!isDraft || isAgency) && !validateForm()) {
+      error("ข้อมูลไม่ครบถ้วน", "กรุณาตรวจสอบข้อมูลในช่องที่มีเครื่องหมายแจ้งเตือน");
+      return;
+    }
+    if (!isAgency && isDraft) {
+      const draftSubject =
+        form.subject ||
+        form.clerkOrderSets.find((s) => s.subject.trim())?.subject ||
+        "";
+      const draftCheck = validateClerkDraft({
+        subject: draftSubject,
+        unitId: form.unitId,
+      });
+      if (!draftCheck.success) {
+        error("ข้อมูลไม่เพียงพอ", draftCheck.firstError);
+        return;
+      }
+    }
+
+    if (isDraft && !isAgency) setSaveDraftLoading(true);
+    else setLoading(true);
+
+    try {
+      if (isClerkBundledSets) {
+        const codes: string[] = [];
+        for (let i = 0; i < form.clerkOrderSets.length; i++) {
+          const item = form.clerkOrderSets[i];
+          const hasWitthayatana = Boolean(
+            showWitthayatanaFields || item.positionTitle || item.academicStanding,
+          );
+          const witthayatanaPayload = hasWitthayatana
+            ? [
+                {
+                  positionTitle: item.positionTitle,
+                  academicStanding: item.academicStanding,
+                  personCount: Number(item.personCount) || 1,
+                  criteriaCircular: showWitthayatanaFields
+                    ? getWitthayatanaCriteriaCircular(item.positionTitle)
+                    : "",
+                },
+              ]
+            : [];
+          const payload = {
+            ...form,
+            orderNo: item.orderNo,
+            orderDate: item.orderDate,
+            subject: item.subject.trim() || form.subject.trim(),
+            mainFileToken: item.mainFileToken,
+            attachmentTokens: item.attachmentTokens,
+            witthayatanaItems: witthayatanaPayload,
+            positionTitle: hasWitthayatana ? item.positionTitle : "",
+            academicStanding: hasWitthayatana ? item.academicStanding : "",
+            personCount: Number(item.personCount) || 1,
+            criteriaCircular: showWitthayatanaFields
+              ? getWitthayatanaCriteriaCircular(item.positionTitle)
+              : "",
+            unitId: form.unitId,
+            status: isDraft ? "DRAFT" : "RECEIVED",
+          };
+          const res = await fetch("/api/orders", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json();
+          if (!data.success) {
+            error("บันทึกไม่สำเร็จ", `ชุดคำสั่งที่ ${i + 1}: ${data.message || "เกิดข้อผิดพลาด"}`);
+            return;
+          }
+          codes.push(data.data.orderCode);
+        }
+        if (isDraft) {
+          success("บันทึกร่างแล้ว", `บันทึกข้อมูลร่างจำนวน ${codes.length} ชุดคำสั่งเรียบร้อยแล้ว`);
+        } else {
+          setCreatedCodes(codes);
+          success("บันทึกสำเร็จ", `บันทึกคำสั่งจำนวน ${codes.length} ชุด และส่งข้อมูลให้หัวหน้ากลุ่มมอบหมายงานแล้ว`);
+        }
+        return;
+      }
+
+      const witthayatanaPayload = showWitthayatanaFields
+        ? form.witthayatanaItems.map((r) => ({
+            positionTitle: r.positionTitle,
+            academicStanding: r.academicStanding,
+            personCount: Number(r.personCount) || 0,
+          }))
+        : [];
+      const payload = {
+        ...form,
+        witthayatanaItems: witthayatanaPayload,
+        positionTitle: witthayatanaPayload[0]?.positionTitle ?? "",
+        academicStanding: witthayatanaPayload[0]?.academicStanding ?? "",
+        personCount: Number(form.personCount) || 1,
+        unitId: isAgency ? user?.agencyId || form.unitId : form.unitId,
+        status: isAgency || isDraft ? "DRAFT" : "RECEIVED",
+      };
+      const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (data.success) {
+        if (isAgency) {
+          setCreatedCodes([data.data.orderCode]);
+          success("ส่งคำสั่งเข้าระบบสำเร็จ", "บันทึกหลักฐานคำสั่งเรียบร้อยแล้ว รอเจ้าหน้าที่ธุรการลงทะเบียนรับ");
+        } else if (isDraft) {
+          success("บันทึกร่างแล้ว", "คุณสามารถกลับมาแก้ไขข้อมูลนี้ได้ภายหลัง");
+        } else {
+          setCreatedCodes([data.data.orderCode]);
+          success("บันทึกสำเร็จ", "ส่งข้อมูลให้หัวหน้ากลุ่มมอบหมายงานแล้ว");
+        }
+      } else {
+        error("บันทึกไม่สำเร็จ", data.message);
+      }
+    } catch {
+      error("เกิดข้อผิดพลาด", "ไม่สามารถติดต่อเซิร์ฟเวอร์ได้");
+    } finally {
+      setLoading(false);
+      setSaveDraftLoading(false);
+    }
+  };
+
+  const getClearedClerkSectionFields = () =>
+    isAgency
+      ? {}
+      : {
+          bookNoMoe: "",
+          dateMoe: "",
+          bookNoOtepc: "",
+          bookNoMission: "",
+          dateMission: "",
+          clerkOrderSets: [createEmptyClerkOrderItemSet()],
+        };
+
+  const clearClerkSectionErrors = (prev: Record<string, string>) => {
+    const next: Record<string, string> = {};
+    for (const [k, v] of Object.entries(prev)) {
+      if (!k.startsWith("set_") && k !== "bookNoMission" && k !== "dateMission") {
+        next[k] = v;
+      }
+    }
+    return next;
+  };
+
+  const handleReset = () => {
+    setForm({
+      ...createInitialForm(),
+      unitId: isAgency && user?.agencyId ? user.agencyId : "",
+    });
+    setPreviewFileToken("");
+    setErrors({});
+    setSearchAgency("");
+    setShowResetConfirm(false);
+  };
+
+  if (createdCodes.length > 0) {
+    return (
+      <div className="animate-in max-w-2xl mx-auto text-center py-16">
+        <div className="mb-8">
+          <div className="w-24 h-24 bg-emerald-50 rounded-2xl flex items-center justify-center mx-auto mb-8 shadow-inner border border-emerald-100">
+            <CheckCircle className="w-12 h-12 text-emerald-600" />
+          </div>
+          <h2 className="text-3xl font-bold text-primary mb-3 tracking-tight">ลงทะเบียนคำสั่งสำเร็จ</h2>
+          <p className="text-slate-500 text-sm font-medium">
+            {createdCodes.length > 1
+              ? `บันทึกข้อมูลจำนวน ${createdCodes.length} คำสั่งเข้าสู่กระบวนการตรวจสอบเรียบร้อยแล้ว`
+              : "บันทึกข้อมูลและส่งเรื่องเข้าสู่กระบวนการตรวจสอบเรียบร้อยแล้ว"}
+          </p>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-2xl p-10 mb-8 shadow-sm">
+          <p className="text-xs font-bold tracking-wider text-emerald-700 mb-3">รหัสติดตามรายการ</p>
+          {createdCodes.length === 1 ? (
+            <p className="text-4xl font-bold text-primary font-mono tracking-tight mb-4">{createdCodes[0]}</p>
+          ) : (
+            <div className="flex flex-wrap justify-center gap-2 mb-4">
+              {createdCodes.map((code) => (
+                <span
+                  key={code}
+                  className="px-3.5 py-2 rounded-xl bg-primary-50 border border-primary-200 text-lg font-bold text-primary font-mono"
+                >
+                  {code}
+                </span>
+              ))}
+            </div>
+          )}
+          <div className="h-px w-12 bg-slate-200 mx-auto mb-4" />
+          <p className="text-xs text-slate-500 font-medium">ใช้รหัสนี้สำหรับการติดตามสถานะผ่านระบบ</p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <button type="button" onClick={() => { setCreatedCodes([]); handleReset(); }} className="px-8 py-4 bg-primary text-white rounded-xl font-bold text-xs tracking-wider hover:bg-primary-700 transition-colors shadow-sm">บันทึกรายการใหม่</button>
+          <button type="button" onClick={() => router.push("/orders")} className="px-8 py-4 bg-white text-slate-700 border border-slate-300 rounded-xl font-bold text-xs tracking-wider hover:bg-slate-50 hover:text-primary hover:border-primary-200 transition-colors">กลับหน้ารายการ</button>
+        </div>
+      </div>
+    );
+  }
+
+  const orderNoAndDateFields = (
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+      <div className="space-y-2">
+        <label htmlFor="order-no" className="text-xs font-bold text-slate-500 tracking-wider block">
+          เลขที่คำสั่ง {form.documentCategory !== "REQUEST" && form.documentCategory !== "OTHER" && <span className="text-rose-500" aria-hidden="true">*</span>}
+        </label>
+        <input
+          id="order-no"
+          value={form.orderNo}
+          onChange={(e) => {
+            setForm({ ...form, orderNo: e.target.value });
+            if (errors.orderNo) setErrors({ ...errors, orderNo: "" });
+          }}
+          placeholder="เช่น 99/2569"
+          className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:font-normal placeholder:text-slate-400 transition-colors hover:border-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-500"
+        />
+        {errors.orderNo && <p className="text-xs font-medium text-rose-600">{errors.orderNo}</p>}
+      </div>
+
+      <div className="space-y-2">
+        <label htmlFor="order-date" className="text-xs font-bold text-slate-500 tracking-wider block">
+          วันที่ออกคำสั่ง <span className="text-rose-500" aria-hidden="true">*</span>
+        </label>
+        <ThaiDatePicker
+          id="order-date"
+          value={form.orderDate}
+          placeholder="เลือกวันที่ออกคำสั่ง..."
+          onChange={(v) => {
+            setForm({ ...form, orderDate: v });
+            if (errors.orderDate) setErrors({ ...errors, orderDate: "" });
+          }}
+        />
+        {errors.orderDate && <p className="text-xs font-medium text-rose-600">{errors.orderDate}</p>}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="animate-in max-w-[1600px] mx-auto pb-20">
+      {/* Header */}
+      <div className="flex items-center justify-between mb-12">
+        <div className="flex items-center gap-5">
+          <div className="w-16 h-16 bg-primary-50 text-primary border border-primary-200 rounded-2xl flex items-center justify-center shadow-sm">
+            <Plus className="w-8 h-8 text-primary" aria-hidden="true" />
+          </div>
+          <div>
+            <h1 className="text-3xl font-bold text-primary tracking-tight leading-tight mb-1.5">
+              {isAgency ? "ส่งคำสั่ง" : "บันทึกรายการคำสั่ง / รายงานการประชุม"}
+            </h1>
+            <p className="text-slate-500 text-sm font-medium flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
+              {isAgency
+                ? "ส่งคำสั่งและเอกสารหลักฐานเข้าสู่ระบบเพื่อรอเจ้าหน้าที่ธุรการลงทะเบียนรับ"
+                : "ระบบบริหารจัดการและลงทะเบียนรับคำสั่งอย่างปลอดภัย"}
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowResetConfirm(true)}
+          className="flex items-center gap-2.5 px-5 py-3 bg-white text-slate-700 hover:bg-slate-50 hover:text-primary hover:border-primary-200 font-bold text-xs tracking-wider transition-colors rounded-xl border border-slate-300 shadow-sm active:scale-95"
+        >
+          <RotateCcw className="w-4 h-4" aria-hidden="true" /> รีเซ็ตแบบฟอร์ม
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-12 items-start">
+        {/* Main Form (7/12) */}
+        <div className="xl:col-span-7 space-y-10">
+
+          {/* Section 1: Agency + Order No + Order Date */}
+          <div className="bg-white rounded-2xl border border-slate-100 p-10 shadow-xl shadow-slate-900/5 space-y-8">
+            <div className="flex items-center gap-4">
+              <div className="w-10 h-10 bg-primary-50 rounded-xl flex items-center justify-center text-primary border border-primary-200">
+                <Building2 className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <h3 className="text-xl font-bold text-primary tracking-tight">หน่วยงานที่ออกคำสั่ง</h3>
+            </div>
+
+            <div className="space-y-8">
+              {isAgency ? (
+                <div className="space-y-2">
+                  <span className="text-xs font-bold text-slate-500 tracking-wider block">
+                    หน่วยงานต้นสังกัด (กำหนดตามบัญชีผู้ใช้)
+                  </span>
+                  <div className="flex items-center gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200">
+                    <div className="w-11 h-11 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-slate-600 shrink-0">
+                      <Building2 className="w-5 h-5" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {agencyDisplay?.shortName && (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg bg-primary-50 text-primary border border-primary-200 text-xs font-bold">
+                            {agencyDisplay.shortName}
+                          </span>
+                        )}
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
+                          <Lock className="w-3.5 h-3.5" aria-hidden="true" /> ล็อกตามสิทธิ์หน่วยงาน (อ่านอย่างเดียว)
+                        </span>
+                      </div>
+                      <p className="text-sm font-bold text-slate-800 mt-1 leading-snug">
+                        {agencyDisplay?.unitName || "ไม่พบข้อมูลหน่วยงาน"}
+                      </p>
+                    </div>
+                  </div>
+                  {errors.unitId && <p className="text-xs font-medium text-rose-600">{errors.unitId}</p>}
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-4">
+                    <span className="text-xs font-bold text-slate-500 tracking-wider flex items-center gap-1.5">
+                      เลือกสังกัด <span className="text-rose-500" aria-hidden="true">*</span>
+                    </span>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                      {AFFILIATIONS.map((aff) => {
+                        const isSelected = form.affiliation === aff.id;
+                        return (
+                          <button
+                            key={aff.id}
+                            type="button"
+                            aria-pressed={isSelected}
+                            onClick={() => {
+                              setForm({ ...form, affiliation: aff.id as "OBEC" | "OVEC" | "DOLE" | "OPS", unitId: "" });
+                              setSearchAgency("");
+                              setShowAgencyList(true);
+                              if (errors.affiliation) setErrors({ ...errors, affiliation: "" });
+                            }}
+                            className={cn(
+                              "flex flex-col items-center justify-center p-5 rounded-2xl border-2 transition-all group active:scale-95",
+                              isSelected
+                                ? "bg-primary-50 text-primary border-primary ring-2 ring-primary-200 hover:bg-primary-100"
+                                : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-primary-200 hover:text-primary"
+                            )}
+                          >
+                            <span className="text-lg font-bold mb-1 leading-none">{aff.label}</span>
+                            <span className={cn("text-xs font-semibold uppercase tracking-wider", isSelected ? "text-primary" : "text-slate-400")}>
+                              {aff.id}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {errors.affiliation && <p className="text-xs font-medium text-rose-600">{errors.affiliation}</p>}
+                  </div>
+
+                  <div className="space-y-2 relative" ref={agencyListRef}>
+                    <label htmlFor="agency-search" className="text-xs font-bold text-slate-500 tracking-wider">
+                      พิมพ์ชื่อหน่วยงานเพื่อค้นหา <span className="text-rose-500" aria-hidden="true">*</span>
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="agency-search"
+                        type="text"
+                        disabled={!form.affiliation}
+                        value={searchAgency}
+                        onChange={(e) => {
+                          setSearchAgency(e.target.value);
+                          setShowAgencyList(true);
+                        }}
+                        onFocus={() => setShowAgencyList(true)}
+                        placeholder={form.affiliation ? "พิมพ์ชื่อย่อหรือชื่อหน่วยงาน..." : "กรุณาเลือกสังกัดด้านบน..."}
+                        className="h-11 w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3.5 text-sm font-medium text-slate-900 placeholder:font-normal placeholder:text-slate-400 transition-colors hover:border-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-500"
+                      />
+                      <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" aria-hidden="true" />
+                    </div>
+                    {errors.unitId && <p className="text-xs font-medium text-rose-600">{errors.unitId}</p>}
+                    {showAgencyList && form.affiliation && (
+                      <div className="absolute z-50 w-full mt-2 bg-white border border-slate-100 rounded-2xl shadow-2xl overflow-hidden p-2 max-h-[300px] overflow-y-auto no-scrollbar animate-in slide-in-from-top-2 duration-200">
+                        {filteredAgencies.map((a) => (
+                          <button
+                            key={a.id}
+                            type="button"
+                            onClick={() => {
+                              setForm({ ...form, unitId: a.id });
+                              setSearchAgency(a.shortName ? `${a.shortName} — ${a.unitName}` : a.unitName);
+                              setShowAgencyList(false);
+                              if (errors.unitId) setErrors({ ...errors, unitId: "" });
+                            }}
+                            className="w-full text-left p-4 rounded-xl text-sm font-bold hover:bg-primary-50 group flex items-center justify-between gap-3 transition-colors"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2">
+                                {a.shortName && (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-primary-50 text-primary border border-primary-200 text-xs font-bold shrink-0">
+                                    {a.shortName}
+                                  </span>
+                                )}
+                                <p className="text-slate-900 truncate group-hover:text-primary">{a.unitName}</p>
+                              </div>
+                            </div>
+                            {form.unitId === a.id && (
+                              <div className="w-6 h-6 bg-primary rounded-lg flex items-center justify-center shadow-sm shrink-0">
+                                <Check className="w-3.5 h-3.5 text-white" aria-hidden="true" />
+                              </div>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {/* Order No + Order Date (AGENCY keeps these fields in Section 1; OTEPC/CLERK enters them under ข้อมูลรายการคำสั่ง in Section 3) */}
+              {isAgency && orderNoAndDateFields}
+            </div>
+          </div>
+
+          {/* Section 2: Subject & Types (Swapped before Receive Registration) */}
+          <div className="bg-white rounded-2xl border border-slate-100 p-10 shadow-xl shadow-slate-900/5 space-y-8">
+            <div className="flex items-center gap-4">
+              <div className="w-10 h-10 bg-rose-50 rounded-xl flex items-center justify-center text-rose-600 border border-rose-100"><Plus className="w-5 h-5" aria-hidden="true" /></div>
+              <h3 className="text-xl font-bold text-primary tracking-tight">รายละเอียดเนื้อหาคำสั่ง</h3>
+            </div>
+
+            <div className="space-y-8">
+              {/* 1. Document Category Radio Buttons (First item in card) */}
+              <fieldset className="p-6 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-4">
+                <legend className="text-xs font-bold text-slate-600 tracking-wider px-1">
+                  รูปแบบเอกสาร / หนังสือราชการ <span className="text-rose-500" aria-hidden="true">*</span>
+                </legend>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {DOCUMENT_CATEGORIES.map((cat) => {
+                    const selected = form.documentCategory === cat.id;
+                    return (
+                      <label
+                        key={cat.id}
+                        className={cn(
+                          "min-h-12 px-5 py-3.5 rounded-xl border-2 cursor-pointer transition-all flex items-center justify-center gap-2 font-bold text-sm select-none has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary has-[:focus-visible]:ring-offset-2",
+                          selected
+                            ? "bg-primary-50 text-primary border-primary ring-2 ring-primary-200 hover:bg-primary-100"
+                            : "bg-white border-slate-200 text-slate-700 hover:border-primary-200 hover:text-primary"
+                        )}
+                      >
+                        <input
+                          type="radio"
+                          name="documentCategory"
+                          value={cat.id}
+                          checked={selected}
+                          onChange={() => {
+                            if (form.documentCategory === cat.id) return;
+                            setForm((prev) => {
+                              const nextOrderType =
+                                cat.id === "ORDER"
+                                  ? isPilotRequestType(prev.orderType)
+                                    ? ""
+                                    : prev.orderType
+                                  : cat.id === "REQUEST"
+                                    ? isPilotRequestType(prev.orderType)
+                                      ? prev.orderType
+                                      : ""
+                                    : "อื่นๆ";
+                              const nextSubject =
+                                prev.documentCategory === "REQUEST" &&
+                                  cat.id !== "REQUEST" &&
+                                  isPilotRequestType(prev.subject.trim())
+                                  ? ""
+                                  : prev.subject;
+                              return {
+                                ...prev,
+                                ...getClearedClerkSectionFields(),
+                                documentCategory: cat.id,
+                                orderTypeId: cat.id === "ORDER" ? prev.orderTypeId : "",
+                                orderType: nextOrderType,
+                                witthayatanaItems:
+                                  cat.id === "ORDER" && nextOrderType === "วิทยฐานะ"
+                                    ? prev.witthayatanaItems
+                                    : [{ ...EMPTY_ORDER_ITEM_ROW }],
+                                subject: nextSubject,
+                              };
+                            });
+                            if (!isAgency) setPreviewFileToken("");
+                            setErrors((prev) => ({
+                              ...clearClerkSectionErrors(prev),
+                              documentCategory: "",
+                              orderTypeId: "",
+                              orderType: "",
+                              orderNo: "",
+                              witthayatanaItems: "",
+                            }));
+                          }}
+                          className="sr-only"
+                        />
+                        {selected && <Check className="w-4 h-4 shrink-0" aria-hidden="true" />}
+                        <span>{cat.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+                {errors.documentCategory && <p className="text-xs font-medium text-rose-600">{errors.documentCategory}</p>}
+              </fieldset>
+
+              {/* 2. 13 Order Types (Shown only when "คำสั่ง" is selected) */}
+              {form.documentCategory === "ORDER" && (
+                <fieldset className="p-6 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-4">
+                  <legend className="text-xs font-bold text-slate-600 tracking-wider px-1">
+                    ประเภทของคำสั่ง <span className="text-rose-500" aria-hidden="true">*</span>
+                  </legend>
+                  <div className="flex flex-wrap gap-3">
+                    {orderTypes.map((opt) => {
+                      const selected = form.orderTypeId === opt.id;
+                      return (
+                        <label
+                          key={opt.id}
+                          className={cn(
+                            "min-h-12 px-5 py-3 rounded-xl border-2 cursor-pointer transition-all flex items-center gap-2 font-bold text-xs shadow-sm select-none has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary has-[:focus-visible]:ring-offset-2",
+                            selected
+                              ? "bg-primary-50 text-primary border-primary ring-2 ring-primary-200 hover:bg-primary-100"
+                              : "bg-white border-slate-200 text-slate-700 hover:border-primary-200 hover:text-primary"
+                          )}
+                        >
+                          <input
+                            type="radio"
+                            name="orderTypeId"
+                            value={opt.id}
+                            checked={selected}
+                            onChange={() => {
+                              if (form.orderTypeId === opt.id) return;
+                              const keepW = opt.typeName.trim() === "วิทยฐานะ";
+                              setForm((prev) => ({
+                                ...prev,
+                                ...getClearedClerkSectionFields(),
+                                orderTypeId: opt.id,
+                                orderType: opt.typeName,
+                                witthayatanaItems: keepW ? prev.witthayatanaItems : [{ ...EMPTY_ORDER_ITEM_ROW }],
+                              }));
+                              if (!isAgency) setPreviewFileToken("");
+                              setErrors((prev) => ({
+                                ...clearClerkSectionErrors(prev),
+                                orderTypeId: "",
+                                witthayatanaItems: "",
+                              }));
+                            }}
+                            className="sr-only"
+                          />
+                          {selected && <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+                          <span>{opt.typeName}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {errors.orderTypeId && <p className="text-xs font-medium text-rose-600">{errors.orderTypeId}</p>}
+                </fieldset>
+              )}
+
+              {/* 2b. 4 Pilot Request Types (Shown only when "คำขอ" is selected) */}
+              {form.documentCategory === "REQUEST" && (
+                <fieldset className="p-6 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-4">
+                  <legend className="text-xs font-bold text-slate-600 tracking-wider px-1">
+                    ประเภทคำขอ <span className="text-rose-500" aria-hidden="true">*</span>
+                  </legend>
+                  <div className="flex flex-wrap gap-3">
+                    {PILOT_REQUEST_TYPES.map((reqType) => {
+                      const selected = form.orderType === reqType;
+                      return (
+                        <button
+                          key={reqType}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => {
+                            if (form.orderType === reqType) return;
+                            setForm((prev) => ({
+                              ...prev,
+                              ...getClearedClerkSectionFields(),
+                              orderTypeId: "",
+                              orderType: reqType,
+                              subject: applyRequestTypeToSubject(prev.subject, reqType),
+                            }));
+                            if (!isAgency) setPreviewFileToken("");
+                            setErrors((prev) => ({
+                              ...clearClerkSectionErrors(prev),
+                              orderType: "",
+                              subject: "",
+                            }));
+                          }}
+                          className={cn(
+                            "min-h-12 px-5 py-3 rounded-xl border-2 cursor-pointer transition-all flex items-center gap-2 font-bold text-xs shadow-sm select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
+                            selected
+                              ? "bg-primary-50 text-primary border-primary ring-2 ring-primary-200 hover:bg-primary-100"
+                              : "bg-white border-slate-200 text-slate-700 hover:border-primary-200 hover:text-primary",
+                          )}
+                        >
+                          {selected && <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+                          <span>{reqType}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {errors.orderType && <p className="text-xs font-medium text-rose-600">{errors.orderType}</p>}
+                </fieldset>
+              )}
+
+              {/* 2c. Order Items (AGENCY: shown in รายละเอียดเนื้อหาคำสั่ง) */}
+              {isAgency && showWitthayatanaFields && (
+                <OrderItemsPanel
+                  mode="edit"
+                  idPrefix="agency"
+                  rows={form.witthayatanaItems}
+                  config={witthayatanaConfig}
+                  errorText={errors.witthayatanaItems}
+                  onChange={(nextRows) => {
+                    const total = nextRows.reduce((sum, r) => {
+                      const n = Number(r.personCount);
+                      return sum + (Number.isFinite(n) && n > 0 ? n : 0);
+                    }, 0);
+                    setForm({
+                      ...form,
+                      witthayatanaItems: nextRows,
+                      personCount: String(total > 0 ? total : 1),
+                    });
+                    if (errors.witthayatanaItems) setErrors({ ...errors, witthayatanaItems: "" });
+                  }}
+                />
+              )}
+
+              {/* 2d. จำนวน (ราย) for AGENCY regardless of document category / order type */}
+              {isAgency && (
+                <div className="space-y-2 max-w-xs">
+                  <label htmlFor="agency-person-count" className="text-xs font-bold text-slate-500 tracking-wider block">
+                    จำนวน (ราย) <span className="text-rose-500" aria-hidden="true">*</span>
+                  </label>
+                  <div className="flex items-center gap-2.5">
+                    <input
+                      id="agency-person-count"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={3}
+                      readOnly={showWitthayatanaFields}
+                      value={form.personCount}
+                      onChange={(e) => {
+                        const digitsOnly = e.target.value.replace(/\D/g, "").slice(0, 3);
+                        setForm({ ...form, personCount: digitsOnly });
+                        if (errors.personCount) setErrors({ ...errors, personCount: "" });
+                      }}
+                      placeholder="1"
+                      className={cn(
+                        "h-11 w-28 rounded-xl border border-slate-300 px-3.5 text-center text-sm font-semibold text-slate-900 tabular-nums transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-100",
+                        showWitthayatanaFields ? "bg-slate-100 text-slate-600 cursor-default" : "bg-white hover:border-slate-400",
+                      )}
+                    />
+                    <span className="text-sm font-medium text-slate-600">ราย</span>
+                  </div>
+                  {showWitthayatanaFields && (
+                    <p className="text-xs text-slate-500">คำนวณอัตโนมัติจากตารางตำแหน่งและวิทยฐานะ</p>
+                  )}
+                  {errors.personCount && <p className="text-xs font-medium text-rose-600">{errors.personCount}</p>}
+                </div>
+              )}
+
+              {/* 3. Order Subject (optional when CLERK uses per-set รายการเรื่อง) */}
+              {!isClerkBundledSets && (
+              <div className="space-y-2">
+                <label htmlFor="order-subject" className="text-xs font-bold text-slate-500 tracking-wider block">
+                  ชื่อเรื่องคำสั่ง <span className="text-rose-500" aria-hidden="true">*</span>
+                </label>
+                <textarea
+                  id="order-subject"
+                  value={form.subject}
+                  onChange={(e) => {
+                    setForm({ ...form, subject: e.target.value });
+                    if (errors.subject) setErrors({ ...errors, subject: "" });
+                  }}
+                  className="min-h-[120px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium leading-relaxed text-slate-900 placeholder:font-normal placeholder:text-slate-400 transition-colors hover:border-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-500"
+                  placeholder="ระบุชื่อเรื่องคำสั่งตามหนังสือ..."
+                />
+                {errors.subject && <p className="text-xs font-medium text-rose-600">{errors.subject}</p>}
+              </div>
+              )}
+
+              {/* AGENCY File Upload (when Receive Registration card is hidden for AGENCY) */}
+              {isAgency && (
+                <>
+                  <div className="h-px w-full bg-slate-100" />
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div className="space-y-2">
+                      <FileUpload
+                        label="ไฟล์คำสั่งหลัก (PDF / รูปภาพ) *"
+                        accept=".pdf,.jpg,.jpeg,.png"
+                        allowedExts={MAIN_FILE_EXTS}
+                        helperText="PDF, JPG, PNG สูงสุด 10MB"
+                        onUploadSuccess={(t) => {
+                          setForm((prev) => ({ ...prev, mainFileToken: t }));
+                          setErrors((prev) =>
+                            prev.mainFileToken ? { ...prev, mainFileToken: "" } : prev,
+                          );
+                        }}
+                        onClear={() =>
+                          setForm((prev) => ({ ...prev, mainFileToken: "" }))
+                        }
+                        existingToken={form.mainFileToken}
+                      />
+                      {errors.mainFileToken && <p className="text-xs font-medium text-rose-600">{errors.mainFileToken}</p>}
+                    </div>
+                    <FileUpload
+                      label="เอกสารแนบประกอบอื่น ๆ"
+                      accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx"
+                      allowedExts={ATTACHMENT_EXTS}
+                      helperText="PDF, รูปภาพ, Word, Excel สูงสุด 10MB"
+                      onUploadSuccess={(t) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          attachmentTokens: [...prev.attachmentTokens, t],
+                        }))
+                      }
+                      onClear={() =>
+                        setForm((prev) => ({ ...prev, attachmentTokens: [] }))
+                      }
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Section 3: Receive Registration & Attachments (OTEPC Staff only — hidden for AGENCY) */}
+          {!isAgency && (
+            <div className="bg-white rounded-2xl border border-slate-100 p-10 shadow-xl shadow-slate-900/5 space-y-8">
+              <div className="flex items-center gap-4">
+                <div className="w-10 h-10 bg-amber-50 rounded-xl flex items-center justify-center text-amber-600 border border-amber-100">
+                  <FileText className="w-5 h-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <h3 className="text-xl font-bold text-primary tracking-tight">ลงทะเบียนหนังสือรับ และไฟล์แนบประกอบ</h3>
+                </div>
+              </div>
+
+              <div className="space-y-6">
+                {/* Row 1: ที่ ศธ + ลงวันที่ */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="space-y-2">
+                    <label htmlFor="book-no-moe" className="text-xs font-bold text-slate-500 tracking-wider block">
+                      ที่ ศธ
+                    </label>
+                    <input
+                      id="book-no-moe"
+                      value={form.bookNoMoe}
+                      onChange={(e) => setForm({ ...form, bookNoMoe: e.target.value })}
+                      placeholder=" 04009/..."
+                      className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:font-normal placeholder:text-slate-400 transition-colors hover:border-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-500"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label htmlFor="date-moe" className="text-xs font-bold text-slate-500 tracking-wider block">
+                      ลงวันที่ (หนังสือ ศธ)
+                    </label>
+                    <ThaiDatePicker
+                      id="date-moe"
+                      value={form.dateMoe}
+                      placeholder="เลือกวันที่หนังสือ ศธ..."
+                      onChange={(v) => setForm({ ...form, dateMoe: v })}
+                    />
+                  </div>
+                </div>
+
+                {/* Row 2: เลขรับ ก.ค.ศ. */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="space-y-2">
+                    <label htmlFor="book-no-otepc" className="text-xs font-bold text-slate-500 tracking-wider block">
+                      เลขรับ ก.ค.ศ.
+                    </label>
+                    <input
+                      id="book-no-otepc"
+                      value={form.bookNoOtepc}
+                      onChange={(e) => setForm({ ...form, bookNoOtepc: e.target.value })}
+                      placeholder="เช่น 1234"
+                      className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:font-normal placeholder:text-slate-400 transition-colors hover:border-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-500"
+                    />
+                  </div>
+                </div>
+
+                {/* Row 3: เลขรับ ภต. + ลงวันที่ */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div className="space-y-2">
+                    <label htmlFor="book-no-mission" className="text-xs font-bold text-slate-500 tracking-wider block">
+                      เลขรับ ภต. <span className="text-rose-500" aria-hidden="true">*</span>
+                    </label>
+                    <input
+                      id="book-no-mission"
+                      value={form.bookNoMission}
+                      onChange={(e) => {
+                        setForm({ ...form, bookNoMission: e.target.value });
+                        if (errors.bookNoMission) setErrors({ ...errors, bookNoMission: "" });
+                      }}
+                      placeholder="เช่น 5678"
+                      className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:font-normal placeholder:text-slate-400 transition-colors hover:border-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-500"
+                    />
+                    {errors.bookNoMission && <p className="text-xs font-medium text-rose-600">{errors.bookNoMission}</p>}
+                  </div>
+                  <div className="space-y-2">
+                    <label htmlFor="date-mission" className="text-xs font-bold text-slate-500 tracking-wider block">
+                      ลงวันที่ (รับ ภต.) <span className="text-rose-500" aria-hidden="true">*</span>
+                    </label>
+                    <ThaiDatePicker
+                      id="date-mission"
+                      value={form.dateMission}
+                      placeholder="เลือกวันที่รับ ภต...."
+                      onChange={(v) => {
+                        setForm({ ...form, dateMission: v });
+                        if (errors.dateMission) setErrors({ ...errors, dateMission: "" });
+                      }}
+                    />
+                    {errors.dateMission && <p className="text-xs font-medium text-rose-600">{errors.dateMission}</p>}
+                  </div>
+                </div>
+
+                {/* Row 4 (OTEPC/CLERK): Bundled sets for วิทยฐานะ vs single orderNo/orderDate + FileUpload for other categories */}
+                {isClerkBundledSets ? (
+                  <ClerkOrderItemsPanel
+                    mode="edit"
+                    requireOrderNo={form.documentCategory !== "REQUEST" && form.documentCategory !== "OTHER"}
+                    requireWitthayatana={showWitthayatanaFields}
+                    sets={form.clerkOrderSets}
+                    config={witthayatanaConfig}
+                    subjectOptions={filteredClerkSubjectOptions}
+                    errors={errors}
+                    onChange={(nextSets) => setForm({ ...form, clerkOrderSets: nextSets })}
+                    onClearError={(key) => {
+                      if (errors[key]) setErrors({ ...errors, [key]: "" });
+                    }}
+                    onPreviewFile={(token) => setPreviewFileToken(token)}
+                  />
+                ) : (
+                  <>
+                    <div className="rounded-2xl border border-slate-200/80 bg-slate-50/50 p-5 space-y-5">
+                      <p className="text-xs font-bold text-slate-600 tracking-wider">ข้อมูลรายการคำสั่ง</p>
+                      {orderNoAndDateFields}
+                    </div>
+
+                    <div className="h-px w-full bg-slate-100" />
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                      <div className="space-y-2">
+                        <FileUpload
+                          label="ไฟล์คำสั่งหลัก (PDF / รูปภาพ) *"
+                          accept=".pdf,.jpg,.jpeg,.png"
+                          allowedExts={MAIN_FILE_EXTS}
+                          helperText="PDF, JPG, PNG สูงสุด 10MB"
+                          onUploadSuccess={(t) => {
+                            setForm((prev) => ({ ...prev, mainFileToken: t }));
+                            setErrors((prev) =>
+                              prev.mainFileToken ? { ...prev, mainFileToken: "" } : prev,
+                            );
+                          }}
+                          onClear={() =>
+                            setForm((prev) => ({ ...prev, mainFileToken: "" }))
+                          }
+                          existingToken={form.mainFileToken}
+                        />
+                        {errors.mainFileToken && <p className="text-xs font-medium text-rose-600">{errors.mainFileToken}</p>}
+                      </div>
+                      <FileUpload
+                        label="เอกสารแนบประกอบอื่น ๆ"
+                        accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx"
+                        allowedExts={ATTACHMENT_EXTS}
+                        helperText="PDF, รูปภาพ, Word, Excel สูงสุด 10MB"
+                        onUploadSuccess={(t) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            attachmentTokens: [...prev.attachmentTokens, t],
+                          }))
+                        }
+                        onClear={() =>
+                          setForm((prev) => ({ ...prev, attachmentTokens: [] }))
+                        }
+                      />
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Action Buttons */}
+          {isAgency ? (
+            <div>
+              <button
+                type="button"
+                onClick={(e) => handleSubmit(e, false)}
+                disabled={loading}
+                className="w-full py-4 bg-primary text-white rounded-2xl font-bold text-sm tracking-wider hover:bg-primary-700 shadow-sm transition-colors flex items-center justify-center gap-3 active:scale-[0.98] disabled:opacity-50"
+              >
+                {loading ? (
+                  <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Send className="w-5 h-5 text-white" aria-hidden="true" />
+                )}
+                ส่งคำสั่งเข้าระบบ
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <button
+                type="button"
+                onClick={(e) => handleSubmit(e, true)}
+                disabled={saveDraftLoading || loading}
+                className="py-4 bg-white border border-slate-300 rounded-2xl font-bold text-xs tracking-wider text-slate-700 hover:bg-slate-50 hover:text-primary hover:border-primary-200 shadow-sm transition-colors flex items-center justify-center gap-3 active:scale-[0.98] disabled:opacity-50"
+              >
+                {saveDraftLoading ? (
+                  <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Save className="w-5 h-5" aria-hidden="true" />
+                )}
+                บันทึกร่าง (Draft)
+              </button>
+              <button
+                type="button"
+                onClick={(e) => handleSubmit(e, false)}
+                disabled={loading || saveDraftLoading}
+                className="py-4 bg-primary text-white rounded-2xl font-bold text-xs tracking-wider hover:bg-primary-700 shadow-sm transition-colors flex items-center justify-center gap-3 active:scale-[0.98] disabled:opacity-50"
+              >
+                {loading ? (
+                  <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <CheckCircle className="w-5 h-5 text-white" aria-hidden="true" />
+                )}
+                ยืนยันบันทึกข้อมูล
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Live Document Preview Sidebar (5/12) */}
+        <div className="xl:col-span-5 h-[calc(100vh-160px)] sticky top-12">
+          {activePreviewToken ? (
+            <div className="flex flex-col h-full bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-primary-50 text-primary border border-primary-200 rounded-xl flex items-center justify-center shrink-0">
+                    <Eye className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-primary leading-none mb-1">การตรวจสอบไฟล์</p>
+                    <p className="text-sm font-bold text-slate-900 leading-none tracking-tight">ตัวอย่างเอกสารบันทึก</p>
+                  </div>
+                </div>
+                <span className="px-3 py-1 bg-emerald-50 text-emerald-700 rounded-lg text-xs font-bold border border-emerald-200">
+                  พร้อมตรวจสอบ
+                </span>
+              </div>
+
+              <div className="flex-1 min-h-0 bg-slate-50">
+                <LiveFilePreview token={activePreviewToken} />
+              </div>
+
+              <div className="p-4 bg-white border-t border-slate-200 space-y-3">
+                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex items-start gap-3 text-emerald-900">
+                  <div className="w-7 h-7 rounded-lg bg-white flex items-center justify-center shrink-0 border border-emerald-200">
+                    <ShieldCheck className="w-4 h-4 text-emerald-600" aria-hidden="true" />
+                  </div>
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-bold text-emerald-900">AI ตรวจสอบความปลอดภัยแล้ว</p>
+                    <p className="text-xs font-medium text-emerald-800 leading-relaxed">
+                      ผ่านการตรวจสอบไฟล์จาก Google Services <span className="font-bold">&ldquo;Magika&rdquo;</span> เพื่อความปลอดภัยของระบบ
+                    </p>
+                  </div>
+                </div>
+
+                <a
+                  href={`/api/files/download/${activePreviewToken}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-full px-5 py-3 bg-primary text-white rounded-xl font-bold text-xs tracking-wider hover:bg-primary-700 transition-colors flex items-center justify-center gap-2.5"
+                >
+                  <Upload className="w-4 h-4 rotate-180" aria-hidden="true" /> ดาวน์โหลดไฟล์ต้นฉบับ
+                </a>
+              </div>
+            </div>
+          ) : (
+            <div className="h-full bg-slate-50 rounded-2xl border-2 border-dashed border-slate-200 flex flex-col items-center justify-center text-slate-400 gap-6 p-12 text-center hover:bg-white hover:border-primary-200 transition-colors">
+              <div className="relative">
+                <div className="w-28 h-28 bg-white rounded-2xl border border-slate-200 shadow-sm flex items-center justify-center">
+                  <FileText className="w-14 h-14 text-slate-300" aria-hidden="true" />
+                </div>
+                <div className="absolute -bottom-3 -right-3 w-11 h-11 bg-primary-50 rounded-xl border border-primary-200 flex items-center justify-center">
+                  <ShieldCheck className="w-5 h-5 text-primary" aria-hidden="true" />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <p className="text-sm font-bold text-slate-700">รอพรีวิวเอกสาร</p>
+                <p className="text-xs font-medium text-slate-500 leading-relaxed max-w-[280px] mx-auto">
+                  อัปโหลดไฟล์คำสั่ง (PDF หรือรูปภาพ) เพื่อตรวจสอบความถูกต้องผ่านระบบ Google AI แบบอัตโนมัติ
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <ConfirmationDialog isOpen={showResetConfirm} onClose={() => setShowResetConfirm(false)} onConfirm={handleReset} title="รีเซ็ตข้อมูล?" message="ข้อมูลทั้งหมดจะถูกล้าง คุณแน่ใจหรือไม่?" variant="danger" />
+    </div>
+  );
+}

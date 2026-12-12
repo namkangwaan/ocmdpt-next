@@ -1,0 +1,424 @@
+package models
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+)
+
+// ── Base Models for UUID v7 & Soft Delete ──────────────────────────────
+
+type BaseUUID struct {
+	ID          string         `gorm:"primaryKey;type:uuid" json:"id"`
+	CreatedAt   time.Time      `gorm:"index" json:"createdAt"`
+	UpdatedAt   time.Time      `gorm:"index" json:"updatedAt"`
+	DeletedAt   gorm.DeletedAt `gorm:"index" json:"-"`
+	DeletedByID *string        `gorm:"index" json:"deletedById,omitempty"` // UserID who deleted this
+}
+
+// BeforeCreate hook to generate UUID v7
+func (base *BaseUUID) BeforeCreate(tx *gorm.DB) error {
+	if base.ID == "" {
+		id, err := uuid.NewV7()
+		if err != nil {
+			return err
+		}
+		base.ID = id.String()
+	}
+	return nil
+}
+
+// ── Enums ──────────────────────────────────────────────────────────────
+
+type Role string
+
+const (
+	RoleAdmin    Role = "ADMIN"
+	RoleDirector Role = "DIRECTOR"
+	RoleHead     Role = "HEAD"
+	RoleStaff    Role = "STAFF"
+	RoleClerk    Role = "CLERK"
+	RoleAgency   Role = "AGENCY"
+	RoleSwagger  Role = "SWAGGER"
+)
+
+type OrderStatus string
+
+const (
+	StatusDraft           OrderStatus = "DRAFT"
+	StatusReceived        OrderStatus = "RECEIVED"
+	StatusAssigned        OrderStatus = "ASSIGNED"
+	StatusAuditing        OrderStatus = "AUDITING"
+	StatusAuditFinished   OrderStatus = "AUDIT_FINISHED"
+	StatusRequestingInfo  OrderStatus = "REQUESTING_INFO"
+	StatusInfoReceived    OrderStatus = "INFO_RECEIVED"
+	StatusWaitingApproval OrderStatus = "WAITING_APPROVAL"
+	StatusProposed        OrderStatus = "PROPOSED"
+)
+
+type OrderType struct {
+	BaseUUID
+	TypeName    string `json:"typeName"`
+	Description string `json:"description"`
+	SortOrder   int    `gorm:"default:0;index" json:"sortOrder"`
+	IsActive    bool   `gorm:"default:true" json:"isActive"`
+}
+
+type DocumentCategory string
+
+const (
+	DocCategoryOrder   DocumentCategory = "ORDER"
+	DocCategoryRequest DocumentCategory = "REQUEST"
+	DocCategoryOther   DocumentCategory = "OTHER"
+)
+
+var StatusTransitions = map[OrderStatus]OrderStatus{
+	StatusDraft:           StatusReceived,
+	StatusReceived:        StatusAssigned,
+	StatusAssigned:        StatusAuditing,
+	StatusAuditing:        StatusAuditFinished,
+	StatusAuditFinished:   StatusRequestingInfo,
+	StatusRequestingInfo:  StatusInfoReceived,
+	StatusInfoReceived:    StatusWaitingApproval,
+	StatusWaitingApproval: StatusProposed,
+}
+
+func IsValidTransition(from, to OrderStatus) bool {
+	// Special allow: HEAD can re-assign or CLERK can resubmit
+	if from == StatusReceived && to == StatusAssigned { return true }
+	if from == StatusAssigned && to == StatusAuditing { return true }
+	
+	next, ok := StatusTransitions[from]
+	return ok && next == to
+}
+
+var StatusLabels = map[OrderStatus]string{
+	StatusDraft:           "รอลงทะเบียนรับ/บันทึกร่าง",
+	StatusReceived:        "รับเรื่อง/รอรับมอบหมาย",
+	StatusAssigned:        "มอบหมายงานแล้ว",
+	StatusAuditing:        "อยู่ระหว่างตรวจสอบข้อมูล",
+	StatusAuditFinished:   "เสร็จสิ้นการตรวจสอบข้อมูล",
+	StatusRequestingInfo:  "อยู่ระหว่างขอข้อมูล",
+	StatusInfoReceived:    "เสร็จสิ้นการขอข้อมูล",
+	StatusWaitingApproval: "ขอความเห็นชอบและรอประชุม",
+	StatusProposed:        "เสนอ อ.ก.ค.ศ. แล้ว",
+}
+
+// ── Models ─────────────────────────────────────────────────────────────
+
+type Group struct {
+	BaseUUID
+	GroupName      string  `json:"groupName"`
+	Description    string  `json:"description"`
+	AssignmentMode string  `gorm:"size:20;default:'AUTO_STAFF'" json:"assignmentMode"` // AUTO_STAFF | HEAD_ASSIGN
+	// IsDeleted: null = active, "AGENT" = ลบโดย agent, "<userID>" = ลบโดยผู้ใช้
+	IsDeleted   *string `gorm:"column:is_deleted;index" json:"isDeleted,omitempty"`
+	Users       []User   `gorm:"foreignKey:GroupID" json:"-"`
+	Agencies    []Agency `gorm:"foreignKey:GroupID" json:"-"`
+}
+
+type User struct {
+	BaseUUID
+	Username           string     `gorm:"uniqueIndex;size:50" json:"username"`
+	Password           string     `json:"-"`
+	Fullname           string     `gorm:"size:200" json:"fullname"`
+	TitleTh            string     `gorm:"size:50" json:"titleTh"`
+	FirstNameTh        string     `gorm:"size:100" json:"firstNameTh"`
+	MiddleNameTh       string     `gorm:"size:100" json:"middleNameTh"`
+	LastNameTh         string     `gorm:"size:100" json:"lastNameTh"`
+	TitleEn            string     `gorm:"size:50" json:"titleEn"`
+	FirstNameEn        string     `gorm:"size:100" json:"firstNameEn"`
+	MiddleNameEn       string     `gorm:"size:100" json:"middleNameEn"`
+	LastNameEn         string     `gorm:"size:100" json:"lastNameEn"`
+	Nickname           string     `gorm:"size:100" json:"nickname"`
+	Gender             string     `gorm:"size:30" json:"gender"`
+	EmployeeCode       string     `gorm:"size:80" json:"employeeCode"`
+	PositionTitle      string     `gorm:"size:150" json:"positionTitle"`
+	PersonnelType      string     `gorm:"size:100" json:"personnelType"`
+	PositionLevel      string     `gorm:"size:100" json:"positionLevel"`
+	Role               Role       `gorm:"index" json:"role"`
+	GroupID            *string    `gorm:"index" json:"groupId"`
+	Group              *Group     `json:"group,omitempty"`
+	AgencyID           *string    `gorm:"index" json:"agencyId"`
+	Agency             *Agency    `gorm:"foreignKey:AgencyID" json:"agency,omitempty"`
+	AffiliationSource  string     `gorm:"size:20;default:'MANUAL'" json:"affiliationSource"` // MANUAL | EDUID
+	IsActive           bool       `gorm:"default:true" json:"isActive"`
+	FailedAttempts     int        `gorm:"default:0" json:"failedAttempts"`
+	LockedUntil        *time.Time `json:"lockedUntil,omitempty"`
+	Email              string     `gorm:"size:255" json:"email"`
+	Phone              *string    `gorm:"size:20" json:"phone"`
+	TempPassword       *string    `json:"-"`
+	TempExpiry         *time.Time `json:"-"`
+	MustChangePassword bool       `gorm:"default:false" json:"mustChangePassword"`
+	TwoFactorEnabled   bool       `gorm:"default:false" json:"twoFactorEnabled"`
+	TwoFactorSecret    *string    `gorm:"size:255" json:"-"`
+	PasskeyEnabled     bool       `gorm:"default:false" json:"passkeyEnabled"`
+	ResetToken         *string    `json:"-"`
+	ResetTokenExpiry   *time.Time `json:"-"`
+}
+
+type Agency struct {
+	BaseUUID
+	UnitName          string  `json:"unitName"`
+	AffiliationCode   string  `json:"affiliationCode"`
+	ParentAffiliation string  `gorm:"index" json:"parentAffiliation"` // OBEC, OVEC, NLA, OPS
+	ShortName         string  `json:"shortName"`
+	GroupID           *string `gorm:"index" json:"groupId"`
+	Group             *Group  `json:"group,omitempty"`
+	Orders            []Order `gorm:"foreignKey:UnitID" json:"-"`
+}
+
+type Order struct {
+	BaseUUID
+	OrderCode        string           `gorm:"uniqueIndex" json:"orderCode"`
+	UnitID           string           `gorm:"index" json:"unitId"`
+	Unit             Agency           `json:"unit"`
+	Affiliation      string           `gorm:"index" json:"affiliation"` // สพฐ, สอศ, สกร, สป.ศธ
+	DocumentCategory DocumentCategory `gorm:"size:20;index;default:'ORDER'" json:"documentCategory"`
+	OrderNo          string           `gorm:"size:100;index" json:"orderNo"`
+	OrderDate        *time.Time       `gorm:"index" json:"orderDate"`
+	Subject          string           `json:"subject"`
+	OrderType           string           `gorm:"index" json:"orderType"` // Legacy string field
+	OrderTypeID         *string          `gorm:"index" json:"orderTypeId"`
+	OrderTypeRef        *OrderType       `gorm:"foreignKey:OrderTypeID" json:"orderTypeRef,omitempty"`
+	CriteriaCircular    string           `gorm:"size:50;index" json:"criteriaCircular"` // ว.9/2564, ว.10/2564, ว.11/2564, ว.12/2564
+	PersonCount         int              `gorm:"default:1" json:"personCount"`
+	Status              OrderStatus      `gorm:"index;default:'DRAFT'" json:"status"`
+	Data                string           `gorm:"type:jsonb;default:'{}'" json:"data"`
+	WitthayatanaDetails string           `gorm:"type:jsonb;default:'[]'" json:"witthayatanaDetails"`
+	AssignedToID        *string          `gorm:"index" json:"assignedToId"`
+	AssignedTo       *User            `gorm:"foreignKey:AssignedToID" json:"assignedTo,omitempty"`
+	HeadAssignedByID *string          `gorm:"index" json:"headAssignedById"`
+	CreatedByID      *string          `gorm:"index" json:"createdById"`
+	CreatedBy        *User            `gorm:"foreignKey:CreatedByID" json:"createdBy,omitempty"`
+	GroupID          *string          `gorm:"index" json:"groupId"`
+
+	// SLA & Planning
+	DueDate   *time.Time `gorm:"index" json:"dueDate"`
+	SLAStatus string     `gorm:"default:'NORMAL'" json:"slaStatus"` // NORMAL, NEAR_DUE, OVERDUE
+
+	// File versioning
+	MainFileToken    *string   `gorm:"size:255" json:"mainFileToken"`
+	AttachmentTokens []string  `gorm:"type:jsonb;serializer:json" json:"attachmentTokens"`
+	FileHistory      []FileLog `gorm:"foreignKey:OrderID" json:"fileHistory,omitempty"`
+
+	StatusHistory []StatusHistory `gorm:"foreignKey:OrderID" json:"statusHistory,omitempty"`
+}
+
+// FileUpload records who uploaded a file token, so a file that is not yet linked to an order
+// (e.g. previewed while the order is still being created) is only readable by its uploader.
+type FileUpload struct {
+	BaseUUID
+	Token      string `gorm:"size:64;uniqueIndex;not null" json:"token"`
+	UploadedBy string `gorm:"index;not null" json:"uploadedBy"`
+}
+
+type FileLog struct {
+	BaseUUID
+	OrderID   string `gorm:"index" json:"orderId"`
+	FileToken string `json:"fileToken"`
+	FileName  string `json:"fileName"`
+	Version   int    `json:"version"`
+	CreatedBy string `json:"createdBy"`
+}
+
+type StatusHistory struct {
+	BaseUUID
+	OrderID    string       `gorm:"index" json:"orderId"`
+	Order      Order        `json:"-"`
+	FromStatus *OrderStatus `json:"fromStatus"`
+	ToStatus   OrderStatus  `gorm:"index" json:"toStatus"`
+	ChangedBy  string       `json:"changedBy"`
+	Note       *string      `json:"note"`
+	// ChangedByUser is filled by handlers for display; it is not stored.
+	ChangedByUser *StatusActor `gorm:"-" json:"changedByUser,omitempty"`
+}
+
+// StatusActor is the minimal public view of the user who changed a status.
+type StatusActor struct {
+	Fullname string `json:"fullname"`
+	Role     Role   `json:"role"`
+}
+
+type Log struct {
+	BaseUUID
+	TraceID   string  `gorm:"index;size:36" json:"traceId"`
+	UserID    *string `gorm:"index" json:"userId"`
+	User      *User   `json:"user,omitempty"`
+	Action    string  `gorm:"index" json:"action"`
+	Method    string  `gorm:"size:10" json:"method"`
+	Path      string  `json:"path"`
+	Status    int     `json:"status"`
+	IP        string  `json:"ip"`
+	UserAgent string  `json:"userAgent"`
+	Request   string  `gorm:"type:text" json:"request"`
+	Response  string  `gorm:"type:text" json:"response"`
+	Error     string  `gorm:"type:text" json:"error"`
+	Details   *string `gorm:"type:text" json:"details,omitempty"`
+	Duration  int64   `json:"durationMs"`
+}
+
+type RoleGroup struct {
+	BaseUUID
+	RoleName    string `json:"roleName"`
+	Description string `json:"description"`
+	Permissions string `gorm:"type:jsonb" json:"permissions"`
+}
+
+type MenuSetting struct {
+	ID        string    `gorm:"primaryKey" json:"id"`
+	Label     string    `json:"label"`
+	Icon      string    `json:"icon"`
+	Path      string    `json:"path"`
+	SortOrder int       `json:"sortOrder"`
+	IsActive  bool      `gorm:"default:true" json:"isActive"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+type APIClient struct {
+	BaseUUID
+	ClientID    string    `gorm:"uniqueIndex;size:50" json:"clientId"`
+	SecretKey   string    `json:"-"`
+	Name        string    `gorm:"size:100" json:"name"`
+	Description string    `json:"description"`
+	ExpiredAt   time.Time `json:"expiredAt"`
+	IsActive    bool      `gorm:"default:true" json:"isActive"`
+	CreatedByID string    `json:"createdById"`
+}
+
+type Setting struct {
+	Key       string    `gorm:"primaryKey" json:"key"`
+	Value     string    `json:"value"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+type Annotation struct {
+	BaseUUID
+	OrderID   string `gorm:"index" json:"orderId"`
+	FileToken string `gorm:"index" json:"fileToken"`
+	Page      int    `json:"page"`
+	Type      string `json:"type"`
+	Content   string `json:"content"`
+	Data      string `gorm:"type:jsonb" json:"data"`
+	CreatedBy string `json:"createdBy"`
+}
+
+type PushSubscription struct {
+	BaseUUID
+	UserID   string `gorm:"index" json:"userId"`
+	Endpoint string `gorm:"uniqueIndex" json:"endpoint"`
+	P256dh   string `json:"p256dh"`
+	Auth     string `json:"auth"`
+}
+
+type DocumentTemplate struct {
+	BaseUUID
+	Name        string `gorm:"size:100" json:"name"`
+	Type        string `gorm:"size:50" json:"type"` // e.g. "ORDER", "LETTER"
+	Description string `json:"description"`
+	FileToken   string `json:"fileToken"`
+	Version     int    `gorm:"default:1" json:"version"`
+	IsActive    bool   `gorm:"default:true" json:"isActive"`
+	CreatedBy   string `json:"createdBy"`
+}
+
+type OrderNote struct {
+	BaseUUID
+	OrderID   string `gorm:"index" json:"orderId"`
+	Content   string `gorm:"type:text" json:"content"`
+	IsPrivate bool   `gorm:"default:false" json:"isPrivate"` // private = admin/head only
+	AuthorID  string `gorm:"index" json:"authorId"`
+	Author    *User  `gorm:"foreignKey:AuthorID" json:"author,omitempty"`
+}
+
+// StaffAgency maps an OTEPC staff member (User) to a responsible Agency.
+type StaffAgency struct {
+	BaseUUID
+	UserID   string  `gorm:"type:uuid;not null;index" json:"userId"`
+	User     *User   `gorm:"foreignKey:UserID" json:"user,omitempty"`
+	AgencyID string  `gorm:"type:uuid;not null;index" json:"agencyId"`
+	Agency   *Agency `gorm:"foreignKey:AgencyID" json:"agency,omitempty"`
+	GroupID  *string `gorm:"type:uuid;index" json:"groupId"`
+	Group    *Group  `gorm:"foreignKey:GroupID" json:"group,omitempty"`
+}
+
+// PersonnelPosition stores configurable positions (ตำแหน่ง) for Witthayatana orders.
+type PersonnelPosition struct {
+	BaseUUID
+	Name      string `gorm:"uniqueIndex;size:150" json:"name"`
+	SortOrder int    `gorm:"default:0;index" json:"sortOrder"`
+	IsActive  bool   `gorm:"default:true" json:"isActive"`
+}
+
+// AcademicStanding stores configurable academic standings (วิทยฐานะ).
+type AcademicStanding struct {
+	BaseUUID
+	Name      string `gorm:"uniqueIndex;size:150" json:"name"`
+	SortOrder int    `gorm:"default:0;index" json:"sortOrder"`
+	IsActive  bool   `gorm:"default:true" json:"isActive"`
+}
+
+// PositionStanding maps an allowed AcademicStanding to a PersonnelPosition.
+type PositionStanding struct {
+	BaseUUID
+	PositionID string             `gorm:"type:uuid;not null;index" json:"positionId"`
+	Position   *PersonnelPosition `gorm:"foreignKey:PositionID" json:"position,omitempty"`
+	StandingID string             `gorm:"type:uuid;not null;index" json:"standingId"`
+	Standing   *AcademicStanding  `gorm:"foreignKey:StandingID" json:"standing,omitempty"`
+}
+
+// OrderSubjectItem stores configurable subject templates (รายการเรื่อง) for CLERK order entry.
+type OrderSubjectItem struct {
+	BaseUUID
+	Name            string `gorm:"uniqueIndex;size:300" json:"name"`
+	OrderTypeName   string `gorm:"size:150;index" json:"orderTypeName"`
+	DefaultPosition string `gorm:"size:150" json:"defaultPosition"`
+	DefaultStanding string `gorm:"size:150" json:"defaultStanding"`
+	SortOrder       int    `gorm:"default:0;index" json:"sortOrder"`
+	IsActive        bool   `gorm:"default:true" json:"isActive"`
+}
+
+// Notification stores real-time workflow alerts persisted per user.
+type Notification struct {
+	BaseUUID
+	UserID    string     `gorm:"type:uuid;not null;index" json:"userId"`
+	OrderID   *string    `gorm:"type:uuid;index" json:"orderId,omitempty"`
+	EventType string     `gorm:"size:64;index" json:"eventType"`
+	Title     string     `gorm:"size:255;not null" json:"title"`
+	Message   string     `gorm:"type:text;not null" json:"message"`
+	Type      string     `gorm:"size:20;default:'info'" json:"type"` // info | success | warning
+	Link      string     `gorm:"size:255" json:"link"`
+	IsRead    bool       `gorm:"default:false;index" json:"isRead"`
+	ReadAt    *time.Time `json:"readAt,omitempty"`
+}
+
+type InfoRequestStatus string
+
+const (
+	InfoReqPendingHead  InfoRequestStatus = "PENDING_HEAD"
+	InfoReqApprovedSent InfoRequestStatus = "APPROVED_SENT"
+	InfoReqRejected     InfoRequestStatus = "REJECTED"
+	InfoReqResponded    InfoRequestStatus = "RESPONDED"
+)
+
+// OrderInfoRequest models a STAFF -> HEAD -> AGENCY request for additional order evidence.
+type OrderInfoRequest struct {
+	BaseUUID
+	OrderID                  string            `gorm:"type:uuid;not null;index" json:"orderId"`
+	Order                    *Order            `gorm:"foreignKey:OrderID" json:"order,omitempty"`
+	RequestedByID            string            `gorm:"type:uuid;not null;index" json:"requestedById"`
+	RequestedBy              *User             `gorm:"foreignKey:RequestedByID" json:"requestedBy,omitempty"`
+	RequestNote              string            `gorm:"type:text;not null" json:"requestNote"`
+	EvidenceRef              string            `gorm:"type:text" json:"evidenceRef"`
+	Status                   InfoRequestStatus `gorm:"size:24;not null;index;default:'PENDING_HEAD'" json:"status"`
+	ReviewedByID             *string           `gorm:"type:uuid;index" json:"reviewedById,omitempty"`
+	ReviewedBy               *User             `gorm:"foreignKey:ReviewedByID" json:"reviewedBy,omitempty"`
+	ReviewNote               string            `gorm:"type:text" json:"reviewNote"`
+	ReviewedAt               *time.Time        `json:"reviewedAt,omitempty"`
+	RespondedByID            *string           `gorm:"type:uuid;index" json:"respondedById,omitempty"`
+	RespondedBy              *User             `gorm:"foreignKey:RespondedByID" json:"respondedBy,omitempty"`
+	ResponseNote             string            `gorm:"type:text" json:"responseNote"`
+	ResponseAttachmentTokens []string          `gorm:"type:jsonb;serializer:json" json:"responseAttachmentTokens"`
+	RespondedAt              *time.Time        `json:"respondedAt,omitempty"`
+}
