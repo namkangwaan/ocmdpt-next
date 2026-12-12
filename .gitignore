@@ -54,6 +54,12 @@ agency_accounts.csv
 # local tool settings and scratch (per-machine, may hold permissions/paths)
 /.claude/settings.local.json
 /.claude/scratch/
+.scratch/
+
+# Agent skills — keep these in git (do NOT add ignore rules for them):
+#   .agents/skills/
+#   skills-lock.json
+# Clones restore with: npx skills@latest install
 
 # OS / editor / logs
 Thumbs.db
