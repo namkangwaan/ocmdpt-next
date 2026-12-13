@@ -88,11 +88,12 @@ const CATEGORY_TABS: ReadonlyArray<{ key: CategoryFilter; label: string }> = [
   { key: "ALL", label: "ทั้งหมด" },
   { key: "ORDER", label: "คำสั่ง" },
   { key: "REQUEST", label: "คำขอ" },
+  { key: "MEETING_MINUTES", label: "รายงานการประชุม" },
   { key: "OTHER", label: "อื่น ๆ" },
 ];
 
 const CATEGORY_BADGES: Record<
-  DocumentCategory,
+  string,
   { label: string; className: string }
 > = {
   ORDER: {
@@ -102,6 +103,10 @@ const CATEGORY_BADGES: Record<
   REQUEST: {
     label: "คำขอ",
     className: "bg-sky-50 text-sky-800 border-sky-200",
+  },
+  MEETING_MINUTES: {
+    label: "รายงานการประชุม",
+    className: "bg-indigo-50 text-indigo-800 border-indigo-200",
   },
   OTHER: {
     label: "อื่น ๆ",
@@ -546,7 +551,10 @@ export default function TasksPage() {
 
   const renderOrderMetaBadges = (order: TaskOrder) => {
     const category = normalizeDocumentCategory(order.documentCategory);
-    const catBadge = CATEGORY_BADGES[category];
+    const catBadge = CATEGORY_BADGES[category] ?? {
+      label: order.orderType?.trim() || category,
+      className: "bg-slate-100 text-slate-700 border-slate-200",
+    };
     const orderTypeName = order.orderType?.trim();
     const isWitthayatana = orderTypeName === "วิทยฐานะ";
 

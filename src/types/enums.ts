@@ -12,6 +12,11 @@ export type OrderStatus =
   | "WAITING_APPROVAL"
   | "PROPOSED";
 
-export type DocumentCategory = "ORDER" | "REQUEST" | "OTHER";
+export type DocumentCategory =
+  | "ORDER"
+  | "REQUEST"
+  | "MEETING_MINUTES"
+  | "OTHER"
+  | (string & {});
 
 export type OrderType = string;

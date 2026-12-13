@@ -6,20 +6,36 @@ import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import {
   Activity,
+  ArrowRightLeft,
+  Award,
   BarChart3,
+  Briefcase,
   CheckCircle2,
   ChevronRight,
   Clock,
   Download,
   FileText,
+  Forward,
+  GraduationCap,
   Layers,
   Loader2,
   Plus,
+  Repeat,
   RotateCcw,
+  Scissors,
   Search,
+  SlidersHorizontal,
+  Trash2,
+  TrendingUp,
+  UserCheck,
+  UserMinus,
+  UserPlus,
   Users,
+  type LucideIcon,
 } from "lucide-react";
+import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import { useAuthStore } from "@/stores/auth-store";
+import { getDocumentCategoryTerm } from "@/lib/constants/document-categories";
 import { hasClerkPrivilege } from "@/lib/constants/roles";
 import { STATUS_LABELS } from "@/lib/constants/statuses";
 import { formatThaiDate } from "@/lib/utils/thai-date";
@@ -40,6 +56,7 @@ const CartesianGrid = dynamic(() => import("recharts").then((mod) => mod.Cartesi
 const Tooltip = dynamic(() => import("recharts").then((mod) => mod.Tooltip), { ssr: false });
 
 const PIPELINE_STAGES: { key: OrderStatus; short: string }[] = [
+  { key: "DRAFT", short: "รอลงทะเบียนรับ" },
   { key: "RECEIVED", short: "รับเรื่อง" },
   { key: "AUDITING", short: "กำลังตรวจ" },
   { key: "AUDIT_FINISHED", short: "ตรวจเสร็จ" },
@@ -97,6 +114,22 @@ const OFFICIAL_ORDER_TYPES = [
 ] as const;
 
 type OfficialOrderType = (typeof OFFICIAL_ORDER_TYPES)[number];
+
+const ORDER_TYPE_ICONS: Record<OfficialOrderType, LucideIcon> = {
+  "บรรจุแต่งตั้ง": UserPlus,
+  "บรรจุกลับเข้ารับราชการ": UserCheck,
+  "แต่งตั้งครูผู้ช่วยให้ดำรงตำแหน่งครู": GraduationCap,
+  "เลื่อนเงินเดือน": TrendingUp,
+  "ปรับอัตราเงินเดือน": SlidersHorizontal,
+  "เปลี่ยนตำแหน่ง": Repeat,
+  "ย้ายและแต่งตั้ง": ArrowRightLeft,
+  "การโอน": Forward,
+  "วิทยฐานะ": Award,
+  "ตัดโอนตำแหน่งและอัตราเงินเดือน": Scissors,
+  "ปรับปรุงการกำหนดตำแหน่ง": Briefcase,
+  "ออกจากราชการ": UserMinus,
+  "อื่นๆ": FileText,
+};
 
 interface AgencyOrderRecord {
   id: string;
@@ -188,10 +221,64 @@ interface SLASummary {
   overdue: number;
 }
 
+interface OrderDraftSummary {
+  id: string;
+  documentCategory: string;
+  orderType: string;
+  bookNoMoe: string;
+  dateMoe: string;
+  bookNoMission?: string;
+  dateMission?: string;
+  summarySubject: string;
+  setCount: number;
+  totalPersons: number;
+  updatedAt: string;
+  updatedBy?: { fullname: string };
+  unit?: { shortName?: string; unitName?: string };
+}
+
+interface CategoryStat {
+  category: string;
+  label: string;
+  count: number;
+  personCount: number;
+}
+
+interface TypeStat {
+  orderType: string;
+  count: number;
+  personCount: number;
+}
+
+interface StaffStatusStat {
+  count: number;
+  personCount: number;
+}
+
+interface StaffStat {
+  staffId: string;
+  fullname: string;
+  total: number;
+  totalPersons: number;
+  byStatus: Record<string, StaffStatusStat>;
+}
+
+interface MyAssignedStat {
+  total: number;
+  totalPersons: number;
+  byStatus: Record<string, StaffStatusStat>;
+}
+
 interface DashboardData {
   total: number;
+  totalPersons?: number;
   byStatus: Record<string, number>;
+  byStatusPersons?: Record<string, number>;
+  byCategory?: CategoryStat[];
   byType: Record<string, number>;
+  byTypeStats?: TypeStat[];
+  byStaff?: StaffStat[];
+  myAssigned?: MyAssignedStat;
 }
 
 export default function DashboardPage() {
@@ -203,6 +290,9 @@ export default function DashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [slaSummary, setSlaSummary] = useState<SLASummary | null>(null);
   const [agencyOrders, setAgencyOrders] = useState<NormalizedAgencyOrder[]>([]);
+  const [agencyDrafts, setAgencyDrafts] = useState<OrderDraftSummary[]>([]);
+  const [draftToDelete, setDraftToDelete] = useState<OrderDraftSummary | null>(null);
+  const [deletingDraft, setDeletingDraft] = useState(false);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
 
@@ -217,17 +307,23 @@ export default function DashboardPage() {
 
     if (user.role === "AGENCY") {
       try {
-        const res = await fetch("/api/orders", { credentials: "include" });
-        if (res.status === 401) {
+        const [ordersRes, draftsRes] = await Promise.all([
+          fetch("/api/orders", { credentials: "include" }),
+          fetch("/api/order-drafts", { credentials: "include" }),
+        ]);
+        if (ordersRes.status === 401 || draftsRes.status === 401) {
           router.push("/login");
           return;
         }
-        const json = await res.json();
+        const [json, draftsJson] = await Promise.all([ordersRes.json(), draftsRes.json()]);
         if (json.success) {
           const list = Array.isArray(json.data) ? (json.data as AgencyOrderRecord[]) : [];
           setAgencyOrders(list.map(normalizeAgencyOrder));
         } else {
           error("โหลดรายการคำสั่งไม่สำเร็จ", json.message || "กรุณาลองใหม่อีกครั้ง");
+        }
+        if (draftsJson.success) {
+          setAgencyDrafts(Array.isArray(draftsJson.data) ? draftsJson.data : []);
         }
       } catch {
         error("เกิดข้อผิดพลาด", "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อดึงรายการคำสั่งได้");
@@ -242,22 +338,38 @@ export default function DashboardPage() {
       year: String(new Date().getFullYear() + 543),
     });
 
+    const canAccessOtepcDrafts =
+      user.role === "ADMIN" || user.role === "HEAD" || hasClerkPrivilege(user);
+    const canViewSla =
+      user.role === "ADMIN" || user.role === "DIRECTOR" || user.role === "HEAD";
+
     try {
-      const [resSummary, resSla] = await Promise.all([
+      const [resSummary, resSla, resDrafts] = await Promise.all([
         fetch(`/api/reports/summary?${params}`, { credentials: "include" }),
-        fetch("/api/orders/sla", { credentials: "include" }),
+        canViewSla
+          ? fetch("/api/orders/sla", { credentials: "include" })
+          : Promise.resolve(null),
+        canAccessOtepcDrafts
+          ? fetch("/api/order-drafts", { credentials: "include" })
+          : Promise.resolve(null),
       ]);
 
-      if (resSummary.status === 401 || resSla.status === 401) {
+      if (resSummary.status === 401 || resSla?.status === 401) {
         router.push("/login");
         return;
       }
 
-      const summaryData = await resSummary.json();
-      const slaData = await resSla.json();
+      const [summaryData, slaData, draftsJson] = await Promise.all([
+        resSummary.json(),
+        resSla ? resSla.json() : Promise.resolve(null),
+        resDrafts ? resDrafts.json() : Promise.resolve(null),
+      ]);
 
       if (summaryData.success) setData(summaryData.data);
-      if (slaData.success) setSlaSummary(slaData.data.summary);
+      if (slaData?.success) setSlaSummary(slaData.data.summary);
+      if (draftsJson?.success) {
+        setAgencyDrafts(Array.isArray(draftsJson.data) ? draftsJson.data : []);
+      }
     } catch {
       error("เกิดข้อผิดพลาด", "ไม่สามารถโหลดข้อมูลภาพรวมได้");
     } finally {
@@ -309,6 +421,30 @@ export default function DashboardPage() {
     });
   }, [yearFilteredAgencyOrders, selectedType, searchQuery]);
 
+  const handleDeleteDraft = async () => {
+    if (!draftToDelete) return;
+    setDeletingDraft(true);
+    try {
+      const res = await fetch(`/api/order-drafts/${draftToDelete.id}`, {
+        method: "DELETE",
+        headers: { "X-Requested-With": "XMLHttpRequest" },
+        credentials: "include",
+      });
+      const json = await res.json();
+      if (json.success) {
+        success("ลบรายการร่างสำเร็จ", "ลบข้อมูลร่างออกจากระบบเรียบร้อยแล้ว");
+        setAgencyDrafts((prev) => prev.filter((d) => d.id !== draftToDelete.id));
+        setDraftToDelete(null);
+      } else {
+        error("ลบไม่สำเร็จ", json.message || "ไม่สามารถลบรายการร่างได้");
+      }
+    } catch {
+      error("เกิดข้อผิดพลาด", "ไม่สามารถติดต่อเซิร์ฟเวอร์ได้");
+    } finally {
+      setDeletingDraft(false);
+    }
+  };
+
   const handleExportAgencyExcel = async () => {
     if (filteredAgencyOrders.length === 0) return;
     setExporting(true);
@@ -348,24 +484,61 @@ export default function DashboardPage() {
   };
 
   const typeData = useMemo(() => {
+    if (data?.byTypeStats && data.byTypeStats.length > 0) {
+      return data.byTypeStats.map((t) => ({
+        name: t.orderType,
+        count: t.count,
+        personCount: t.personCount,
+      }));
+    }
     if (!data?.byType) return [];
-    return Object.entries(data.byType).map(([type, count]) => ({
-      name:
-        type === "วิทยฐานะ" || type === "WITTHAYATANA"
-          ? "วิทยฐานะ"
-          : type === "บรรจุแต่งตั้ง" || type === "APPOINTMENT"
-            ? "บรรจุแต่งตั้ง"
-            : "อื่น ๆ",
+    return Object.entries(data.byType).map(([name, count]) => ({
+      name,
       count,
+      personCount: 0,
     }));
   }, [data]);
 
   const tallies = useMemo(() => {
-    if (!data) return { total: 0, active: 0, completed: 0 };
-    const active = (
-      ["RECEIVED", "AUDITING", "AUDIT_FINISHED", "REQUESTING_INFO", "INFO_RECEIVED", "WAITING_APPROVAL"] as OrderStatus[]
-    ).reduce((sum, s) => sum + (data.byStatus[s] ?? 0), 0);
-    return { total: data.total, active, completed: data.byStatus["PROPOSED"] ?? 0 };
+    if (!data) {
+      return {
+        total: 0,
+        totalPersons: 0,
+        draft: 0,
+        draftPersons: 0,
+        received: 0,
+        receivedPersons: 0,
+        active: 0,
+        activePersons: 0,
+        completed: 0,
+        completedPersons: 0,
+      };
+    }
+    const activeStatuses: OrderStatus[] = [
+      "RECEIVED",
+      "AUDITING",
+      "AUDIT_FINISHED",
+      "REQUESTING_INFO",
+      "INFO_RECEIVED",
+      "WAITING_APPROVAL",
+    ];
+    const active = activeStatuses.reduce((sum, s) => sum + (data.byStatus[s] ?? 0), 0);
+    const activePersons = activeStatuses.reduce(
+      (sum, s) => sum + (data.byStatusPersons?.[s] ?? 0),
+      0,
+    );
+    return {
+      total: data.total,
+      totalPersons: data.totalPersons ?? 0,
+      draft: data.byStatus["DRAFT"] ?? 0,
+      draftPersons: data.byStatusPersons?.["DRAFT"] ?? 0,
+      received: data.byStatus["RECEIVED"] ?? 0,
+      receivedPersons: data.byStatusPersons?.["RECEIVED"] ?? 0,
+      active,
+      activePersons,
+      completed: data.byStatus["PROPOSED"] ?? 0,
+      completedPersons: data.byStatusPersons?.["PROPOSED"] ?? 0,
+    };
   }, [data]);
 
   const fiscalYear = new Date().getFullYear() + 543;
@@ -505,9 +678,10 @@ export default function DashboardPage() {
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {OFFICIAL_ORDER_TYPES.map((typeName, idx) => {
+            {OFFICIAL_ORDER_TYPES.map((typeName) => {
               const count = typeCounts[typeName] ?? 0;
               const isSelected = selectedType === typeName;
+              const Icon = ORDER_TYPE_ICONS[typeName];
               return (
                 <button
                   key={typeName}
@@ -521,18 +695,20 @@ export default function DashboardPage() {
                       : "border-slate-200 bg-white text-slate-800 hover:border-primary-200 hover:bg-slate-50",
                   )}
                 >
-                  <div className="min-w-0 flex-1">
-                    <p
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <div
                       className={cn(
-                        "text-xs font-semibold",
-                        isSelected ? "text-primary" : "text-slate-500",
+                        "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl",
+                        isSelected
+                          ? "bg-primary text-white"
+                          : "bg-primary-50 text-primary",
                       )}
                     >
-                      ประเภทที่ {idx + 1}
-                    </p>
+                      <Icon size={18} aria-hidden="true" />
+                    </div>
                     <p
                       className={cn(
-                        "mt-1 text-sm font-bold leading-snug",
+                        "text-base font-bold leading-snug",
                         isSelected ? "text-primary" : "text-slate-900",
                       )}
                     >
@@ -556,6 +732,92 @@ export default function DashboardPage() {
             })}
           </div>
         </section>
+
+        {/* Active Drafts (Staging table — not yet committed to orders) */}
+        {agencyDrafts.length > 0 && (
+          <Card className="overflow-hidden rounded-2xl p-0 border-slate-200">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-5 py-3.5">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex items-center rounded-lg border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700">
+                  บันทึกร่าง
+                </span>
+                <h2 className="text-sm font-bold text-slate-900">
+                  รายการบันทึกร่าง (ยังไม่ส่งคำสั่งเข้าระบบ · {agencyDrafts.length} รายการ)
+                </h2>
+              </div>
+              <span className="text-xs text-slate-500">
+                สามารถกลับมาแก้ไขและกดส่งคำสั่งเข้าระบบได้ทุกเมื่อ
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] text-left text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-white text-xs font-bold text-slate-500">
+                    <th className="px-5 py-3">ที่ ศธ.</th>
+                    <th className="px-4 py-3">ประเภท / จำนวนชุด</th>
+                    <th className="px-4 py-3">ชื่อเรื่อง (ร่าง)</th>
+                    <th className="px-4 py-3">สถานะ</th>
+                    <th className="px-4 py-3">แก้ไขล่าสุด</th>
+                    <th className="px-5 py-3 text-right">จัดการ</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white">
+                  {agencyDrafts.map((draft) => (
+                    <tr key={draft.id} className="hover:bg-slate-50/80 transition-colors">
+                      <td className="px-5 py-3.5 align-top font-semibold text-slate-800">
+                        {draft.bookNoMoe || "—"}
+                      </td>
+                      <td className="px-4 py-3.5 align-top">
+                        <span className="inline-flex rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                          {draft.orderType || "ยังไม่ระบุประเภท"}
+                        </span>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {draft.setCount} {getDocumentCategoryTerm(draft.documentCategory)} • {draft.totalPersons} ราย
+                        </p>
+                      </td>
+                      <td className="max-w-md px-4 py-3.5 align-top font-medium text-slate-900">
+                        <Link
+                          href={`/orders/new?draftId=${draft.id}`}
+                          className="line-clamp-2 hover:text-primary hover:underline"
+                        >
+                          {draft.summarySubject || "(ฉบับร่าง — ยังไม่ระบุเรื่อง)"}
+                        </Link>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3.5 align-top">
+                        <span className="inline-flex rounded-lg border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">
+                          บันทึกร่าง
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3.5 align-top text-xs text-slate-600">
+                        {draft.updatedAt ? formatThaiDate(draft.updatedAt) : "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-5 py-3.5 align-top text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <Link
+                            href={`/orders/new?draftId=${draft.id}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-primary-200 bg-primary-50 px-3 py-1.5 text-xs font-bold text-primary hover:bg-primary hover:text-white transition-colors"
+                          >
+                            แก้ไขร่าง
+                            <ChevronRight size={14} aria-hidden="true" />
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => setDraftToDelete(draft)}
+                            title="ลบรายการร่าง"
+                            aria-label="ลบรายการร่าง"
+                            className="inline-flex items-center justify-center rounded-lg border border-rose-200 bg-rose-50 p-1.5 text-rose-600 hover:bg-rose-100 transition-colors"
+                          >
+                            <Trash2 size={14} aria-hidden="true" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        )}
 
         {/* Filtered Orders Table */}
         <Card className="overflow-hidden rounded-2xl p-0">
@@ -658,6 +920,16 @@ export default function DashboardPage() {
             </div>
           )}
         </Card>
+
+        <ConfirmationDialog
+          isOpen={Boolean(draftToDelete)}
+          onClose={() => !deletingDraft && setDraftToDelete(null)}
+          onConfirm={handleDeleteDraft}
+          title="ยืนยันการลบรายการร่าง?"
+          message={`ต้องการลบรายการร่าง ${draftToDelete?.bookNoMoe || draftToDelete?.summarySubject || ""} ออกจากระบบหรือไม่?`}
+          confirmLabel={deletingDraft ? "กำลังลบ..." : "ยืนยันลบร่าง"}
+          variant="danger"
+        />
       </div>
     );
   }
@@ -697,55 +969,175 @@ export default function DashboardPage() {
         }
       />
 
+      {(hasClerkPrivilege(user) || user?.role === "ADMIN" || user?.role === "HEAD") &&
+        agencyDrafts.length > 0 && (
+          <Card className="overflow-hidden rounded-2xl p-0 border-slate-200">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-5 py-3.5">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex items-center rounded-lg border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700">
+                  บันทึกร่าง
+                </span>
+                <h2 className="text-sm font-bold text-slate-900">
+                  รายการบันทึกร่าง ({agencyDrafts.length} รายการ)
+                </h2>
+              </div>
+              <span className="text-xs text-slate-500">
+                สามารถกลับมาแก้ไขและกดยืนยันบันทึกข้อมูลได้ทุกเมื่อ
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[680px] text-left text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-white text-xs font-bold text-slate-500">
+                    <th className="px-5 py-3">เลขรับ ภต. / ที่ ศธ.</th>
+                    <th className="px-4 py-3">หน่วยงาน / ประเภท</th>
+                    <th className="px-4 py-3">ชื่อเรื่อง (ร่าง)</th>
+                    <th className="px-4 py-3">แก้ไขล่าสุด</th>
+                    <th className="px-5 py-3 text-right">จัดการ</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white">
+                  {agencyDrafts.map((draft) => (
+                    <tr key={draft.id} className="hover:bg-slate-50/80 transition-colors">
+                      <td className="px-5 py-3.5 align-top font-semibold text-slate-800">
+                        {draft.bookNoMission || draft.bookNoMoe || "—"}
+                      </td>
+                      <td className="px-4 py-3.5 align-top">
+                        {draft.unit?.unitName && (
+                          <p className="text-xs font-semibold text-primary mb-1 truncate max-w-[200px]">
+                            {draft.unit.shortName ? `${draft.unit.shortName} · ` : ""}
+                            {draft.unit.unitName}
+                          </p>
+                        )}
+                        <span className="inline-flex rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                          {draft.orderType || "ยังไม่ระบุประเภท"}
+                        </span>
+                      </td>
+                      <td className="max-w-md px-4 py-3.5 align-top font-medium text-slate-900">
+                        <Link
+                          href={`/orders/new?draftId=${draft.id}`}
+                          className="line-clamp-2 hover:text-primary hover:underline"
+                        >
+                          {draft.summarySubject || "(ฉบับร่าง — ยังไม่ระบุเรื่อง)"}
+                        </Link>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3.5 align-top text-xs text-slate-600">
+                        {draft.updatedAt ? formatThaiDate(draft.updatedAt) : "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-5 py-3.5 align-top text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <Link
+                            href={`/orders/new?draftId=${draft.id}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-primary-200 bg-primary-50 px-3 py-1.5 text-xs font-bold text-primary hover:bg-primary hover:text-white transition-colors"
+                          >
+                            แก้ไขร่าง
+                            <ChevronRight size={14} aria-hidden="true" />
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => setDraftToDelete(draft)}
+                            title="ลบรายการร่าง"
+                            aria-label="ลบรายการร่าง"
+                            className="inline-flex items-center justify-center rounded-lg border border-rose-200 bg-rose-50 p-1.5 text-rose-600 hover:bg-rose-100 transition-colors"
+                          >
+                            <Trash2 size={14} aria-hidden="true" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        )}
+
+      <ConfirmationDialog
+        isOpen={Boolean(draftToDelete)}
+        onClose={() => !deletingDraft && setDraftToDelete(null)}
+        onConfirm={handleDeleteDraft}
+        title="ยืนยันการลบรายการร่าง?"
+        message={`ต้องการลบรายการร่าง ${draftToDelete?.bookNoMission || draftToDelete?.bookNoMoe || draftToDelete?.summarySubject || ""} ออกจากระบบหรือไม่?`}
+        confirmLabel={deletingDraft ? "กำลังลบ..." : "ยืนยันลบร่าง"}
+        variant="danger"
+      />
+
       {/* Metric Cards */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+      <div
+        className={cn(
+          "grid grid-cols-1 gap-4 sm:grid-cols-2",
+          slaSummary ? "xl:grid-cols-5" : "lg:grid-cols-4",
+        )}
+      >
         <Card className="bg-primary text-white border-primary">
-          <p className="text-xs font-medium text-on-ink-muted">ทะเบียนคำสั่งทั้งหมด</p>
-          <p className="mt-3 text-4xl font-bold tabular-nums">{tallies.total}</p>
-          <p className="mt-2 text-xs text-on-ink-muted">รายการในปีงบประมาณ {fiscalYear}</p>
+          <p className="text-xs font-medium text-on-ink-muted">รายการนำส่งทั้งหมด</p>
+          <p className="mt-3 text-4xl font-bold tabular-nums">{tallies.total.toLocaleString("th-TH")}</p>
+          <p className="mt-2 text-xs text-on-ink-muted">
+            {tallies.totalPersons.toLocaleString("th-TH")} ราย · ปีงบประมาณ {fiscalYear}
+          </p>
         </Card>
 
+        <Link href="/orders" className="block group">
+          <Card className="h-full border-amber-200 bg-amber-50/70 transition-colors group-hover:border-amber-300">
+            <p className="text-xs font-bold text-amber-800">รอลงทะเบียนรับ (จาก AGENCY)</p>
+            <p className="mt-3 text-4xl font-bold text-amber-900 tabular-nums">
+              {tallies.draft.toLocaleString("th-TH")}
+            </p>
+            <p className="mt-2 text-xs font-medium text-amber-800">
+              {tallies.draftPersons.toLocaleString("th-TH")} ราย · รอกดยืนยันรับหนังสือ
+            </p>
+          </Card>
+        </Link>
+
         <Card>
-          <p className="text-xs font-medium text-muted-foreground">อยู่ระหว่างดำเนินการ</p>
-          <p className="mt-3 text-4xl font-bold text-ink tabular-nums">{tallies.active}</p>
-          <p className="mt-2 text-xs text-muted-foreground">กำลังตรวจสอบ / รอดำเนินการ</p>
+          <p className="text-xs font-medium text-muted-foreground">ลงทะเบียนรับ / กำลังดำเนินการ</p>
+          <p className="mt-3 text-4xl font-bold text-ink tabular-nums">
+            {tallies.active.toLocaleString("th-TH")}
+          </p>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {tallies.activePersons.toLocaleString("th-TH")} ราย · รับเรื่องแล้ว {tallies.received.toLocaleString("th-TH")} ({tallies.receivedPersons.toLocaleString("th-TH")} ราย)
+          </p>
         </Card>
 
         <Card className="bg-accent-teal text-accent-teal-foreground border-accent-teal">
           <p className="text-xs font-medium text-white/90">เสนอ อ.ก.ค.ศ. แล้ว</p>
           <div className="mt-3 flex items-center justify-between">
-            <p className="text-4xl font-bold tabular-nums">{tallies.completed}</p>
+            <p className="text-4xl font-bold tabular-nums">{tallies.completed.toLocaleString("th-TH")}</p>
             <CheckCircle2 size={24} className="text-white" aria-hidden />
           </div>
-          <p className="mt-2 text-xs text-white/90">ดำเนินการเสร็จสิ้น</p>
+          <p className="mt-2 text-xs text-white/90">
+            {tallies.completedPersons.toLocaleString("th-TH")} ราย · ดำเนินการเสร็จสิ้น
+          </p>
         </Card>
 
-        <Card>
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-muted-foreground">สถานะ SLA</p>
-            <Clock size={16} className="text-muted-foreground" aria-hidden />
-          </div>
-          <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-            <div className="rounded border border-border bg-paper p-2">
-              <p className="text-lg font-bold text-accent-teal tabular-nums">
-                {slaSummary?.normal ?? 0}
-              </p>
-              <p className="text-[11px] text-muted-foreground">ปกติ</p>
+        {slaSummary && (
+          <Card>
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-medium text-muted-foreground">สถานะ SLA</p>
+              <Clock size={16} className="text-muted-foreground" aria-hidden />
             </div>
-            <div className="rounded border border-accent-yellow bg-amber-50 p-2">
-              <p className="text-lg font-bold text-ink tabular-nums">
-                {slaSummary?.nearDue ?? 0}
-              </p>
-              <p className="text-[11px] text-ink">ใกล้ครบ</p>
+            <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+              <div className="rounded border border-border bg-paper p-2">
+                <p className="text-lg font-bold text-accent-teal tabular-nums">
+                  {slaSummary.normal ?? 0}
+                </p>
+                <p className="text-[11px] text-muted-foreground">ปกติ</p>
+              </div>
+              <div className="rounded border border-accent-yellow bg-amber-50 p-2">
+                <p className="text-lg font-bold text-ink tabular-nums">
+                  {slaSummary.nearDue ?? 0}
+                </p>
+                <p className="text-[11px] text-ink">ใกล้ครบ</p>
+              </div>
+              <div className="rounded border border-destructive/40 bg-red-50 p-2">
+                <p className="text-lg font-bold text-destructive tabular-nums">
+                  {slaSummary.overdue ?? 0}
+                </p>
+                <p className="text-[11px] text-destructive">เกินกำหนด</p>
+              </div>
             </div>
-            <div className="rounded border border-destructive/40 bg-red-50 p-2">
-              <p className="text-lg font-bold text-destructive tabular-nums">
-                {slaSummary?.overdue ?? 0}
-              </p>
-              <p className="text-[11px] text-destructive">เกินกำหนด</p>
-            </div>
-          </div>
-        </Card>
+          </Card>
+        )}
       </div>
 
       {/* Pipeline View */}
@@ -755,35 +1147,44 @@ export default function DashboardPage() {
             <Layers size={16} className="text-accent-teal" aria-hidden />
             ลำดับขั้นตอนการดำเนินงาน (Pipeline)
           </h2>
-          <span className="text-xs text-muted-foreground">สถานะเรียลไทม์</span>
+          <span className="text-xs text-muted-foreground">สถานะเรียลไทม์ (คำสั่ง / ราย)</span>
         </div>
         <div className="overflow-x-auto">
-          <div className="grid min-w-[840px] grid-cols-7 divide-x divide-border p-5">
+          <div className="grid min-w-[960px] grid-cols-8 divide-x divide-border p-5">
             {PIPELINE_STAGES.map((stage) => {
               const count = data?.byStatus[stage.key] ?? 0;
+              const personCount = data?.byStatusPersons?.[stage.key] ?? 0;
               const pct = Math.min(100, (count / (data?.total || 1)) * 100);
               const isProposed = stage.key === "PROPOSED";
+              const isDraft = stage.key === "DRAFT";
 
               return (
-                <div key={stage.key} className="px-4 text-center first:pl-0 last:pr-0">
+                <div key={stage.key} className="px-3 text-center first:pl-0 last:pr-0">
                   <p
                     className={cn(
                       "text-2xl font-bold tabular-nums",
-                      isProposed
-                        ? "text-accent-teal"
-                        : count > 0
-                          ? "text-ink"
-                          : "text-muted-foreground",
+                      isDraft && count > 0
+                        ? "text-amber-700"
+                        : isProposed
+                          ? "text-accent-teal"
+                          : count > 0
+                            ? "text-ink"
+                            : "text-muted-foreground",
                     )}
                   >
-                    {count}
+                    {count.toLocaleString("th-TH")}
                   </p>
-                  <p className="mt-1 mb-3 text-xs font-medium text-muted-foreground">{stage.short}</p>
+                  <p className="text-[11px] font-medium text-muted-foreground tabular-nums">
+                    {personCount.toLocaleString("th-TH")} ราย
+                  </p>
+                  <p className={cn("mt-1 mb-3 text-xs font-medium", isDraft && count > 0 ? "text-amber-800 font-bold" : "text-muted-foreground")}>
+                    {stage.short}
+                  </p>
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
                     <div
                       className={cn(
                         "h-full transition-all duration-500",
-                        isProposed ? "bg-accent-teal" : "bg-primary",
+                        isDraft ? "bg-amber-500" : isProposed ? "bg-accent-teal" : "bg-primary",
                       )}
                       style={{ width: `${pct}%` }}
                     />
@@ -795,6 +1196,126 @@ export default function DashboardPage() {
         </div>
       </Card>
 
+      {/* Document Category Summary */}
+      {data?.byCategory && data.byCategory.length > 0 && (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {data.byCategory.map((cat) => (
+            <Card key={cat.category} className="flex items-center justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold text-muted-foreground">รูปแบบเอกสาร: {cat.label}</p>
+                <p className="mt-1.5 text-2xl font-bold text-ink tabular-nums">
+                  {cat.count.toLocaleString("th-TH")} <span className="text-sm font-semibold text-muted-foreground">คำสั่ง</span>
+                </p>
+              </div>
+              <div className="rounded-xl bg-primary-50 border border-primary-200 px-3.5 py-2 text-right">
+                <p className="text-lg font-extrabold text-primary tabular-nums">
+                  {cat.personCount.toLocaleString("th-TH")}
+                </p>
+                <p className="text-[11px] font-semibold text-primary">ราย</p>
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {/* STAFF: My Assigned Orders & Status Breakdown */}
+      {user?.role === "STAFF" && data?.myAssigned && (
+        <Card className="p-0 overflow-hidden border-primary-200">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-primary-100 bg-primary-50/70 px-5 py-3.5">
+            <div className="flex items-center gap-2.5">
+              <Users size={16} className="text-primary" aria-hidden="true" />
+              <h2 className="text-sm font-bold text-primary">
+                รายการที่ได้รับมอบหมายของฉัน ({data.myAssigned.total.toLocaleString("th-TH")} คำสั่ง · {data.myAssigned.totalPersons.toLocaleString("th-TH")} ราย)
+              </h2>
+            </div>
+            <Link href="/tasks" className="text-xs font-bold text-primary hover:underline flex items-center gap-1">
+              <span>ไปหน้างานของฉัน</span>
+              <ChevronRight size={14} aria-hidden="true" />
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 divide-y sm:divide-y-0 sm:divide-x divide-border p-4 gap-y-3">
+            {PIPELINE_STAGES.filter((s) => s.key !== "DRAFT").map((stage) => {
+              const st = data.myAssigned?.byStatus?.[stage.key];
+              const cnt = st?.count ?? 0;
+              const persons = st?.personCount ?? 0;
+              return (
+                <div key={stage.key} className="px-3 text-center">
+                  <p className={cn("text-xl font-bold tabular-nums", cnt > 0 ? "text-primary" : "text-muted-foreground")}>
+                    {cnt.toLocaleString("th-TH")}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground tabular-nums">{persons.toLocaleString("th-TH")} ราย</p>
+                  <p className="mt-1 text-xs font-medium text-slate-600">{stage.short}</p>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
+
+      {/* HEAD / ADMIN / DIRECTOR: Per-Staff Assignment & Status Breakdown */}
+      {(user?.role === "HEAD" || user?.role === "ADMIN" || user?.role === "DIRECTOR") &&
+        data?.byStaff &&
+        data.byStaff.length > 0 && (
+          <Card className="p-0 overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-secondary px-5 py-3.5">
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
+                <Users size={16} className="text-primary" aria-hidden="true" />
+                สรุปการมอบหมายงานรายเจ้าหน้าที่ ({data.byStaff.length} คน)
+              </h2>
+              {user?.role === "HEAD" && (
+                <Link href="/assignments" className="text-xs font-bold text-primary hover:underline flex items-center gap-1">
+                  <span>ไปหน้ามอบหมายงาน</span>
+                  <ChevronRight size={14} aria-hidden="true" />
+                </Link>
+              )}
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[880px] text-left text-xs">
+                <thead>
+                  <tr className="border-b border-border bg-white font-bold text-slate-600">
+                    <th className="py-3 px-4">เจ้าหน้าที่</th>
+                    <th className="py-3 px-3 text-right">มอบหมายรวม (คำสั่ง / ราย)</th>
+                    {PIPELINE_STAGES.filter((s) => s.key !== "DRAFT").map((s) => (
+                      <th key={s.key} className="py-3 px-2.5 text-center whitespace-nowrap">
+                        {s.short}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white">
+                  {data.byStaff.map((staff) => (
+                    <tr key={staff.staffId} className="hover:bg-slate-50/80 transition-colors">
+                      <td className="py-3 px-4 font-bold text-slate-800 whitespace-nowrap">
+                        {staff.fullname}
+                      </td>
+                      <td className="py-3 px-3 text-right font-bold text-primary tabular-nums whitespace-nowrap">
+                        {staff.total.toLocaleString("th-TH")} คำสั่ง ({staff.totalPersons.toLocaleString("th-TH")} ราย)
+                      </td>
+                      {PIPELINE_STAGES.filter((s) => s.key !== "DRAFT").map((s) => {
+                        const st = staff.byStatus?.[s.key];
+                        const cnt = st?.count ?? 0;
+                        const persons = st?.personCount ?? 0;
+                        return (
+                          <td key={s.key} className="py-3 px-2.5 text-center tabular-nums whitespace-nowrap">
+                            {cnt > 0 ? (
+                              <div>
+                                <span className="font-bold text-slate-800">{cnt}</span>
+                                <span className="block text-[10px] text-slate-500">{persons} ราย</span>
+                              </div>
+                            ) : (
+                              <span className="text-slate-300">—</span>
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        )}
+
       {/* Charts & Quick Access */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <Card className="lg:col-span-8">
@@ -803,8 +1324,11 @@ export default function DashboardPage() {
               <BarChart3 size={18} className="text-accent-teal" aria-hidden />
               สถิติแยกตามประเภทคำสั่ง
             </h2>
+            <span className="text-xs text-muted-foreground">
+              รวม {tallies.total.toLocaleString("th-TH")} คำสั่ง ({tallies.totalPersons.toLocaleString("th-TH")} ราย)
+            </span>
           </div>
-          <div className="h-[280px]">
+          <div className="h-[240px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={typeData} margin={{ top: 12, right: 20, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#e2e6ed" />
@@ -812,7 +1336,7 @@ export default function DashboardPage() {
                   dataKey="name"
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fontSize: 12, fontWeight: 500, fill: "#1b2540" }}
+                  tick={{ fontSize: 11, fontWeight: 500, fill: "#1b2540" }}
                 />
                 <YAxis
                   axisLine={false}
@@ -828,10 +1352,25 @@ export default function DashboardPage() {
                     fontSize: "12px",
                   }}
                 />
-                <Bar dataKey="count" fill="#1d7c78" radius={[4, 4, 0, 0]} barSize={44} />
+                <Bar dataKey="count" name="คำสั่ง" fill="#1d7c78" radius={[4, 4, 0, 0]} barSize={36} />
               </BarChart>
             </ResponsiveContainer>
           </div>
+          {typeData.length > 0 && (
+            <div className="mt-4 pt-4 border-t border-border grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {typeData.map((t) => (
+                <div
+                  key={t.name}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-border bg-paper px-3 py-2 text-xs"
+                >
+                  <span className="font-semibold text-slate-700 truncate">{t.name}</span>
+                  <span className="font-bold text-primary tabular-nums whitespace-nowrap">
+                    {t.count.toLocaleString("th-TH")} คำสั่ง · {t.personCount.toLocaleString("th-TH")} ราย
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </Card>
 
         <Card className="lg:col-span-4">

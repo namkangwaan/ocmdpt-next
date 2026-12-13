@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { getDocumentCategoryTerm } from "../constants/document-categories.ts";
 import { isPilotRequestType } from "../constants/request-types.ts";
 import { isWitthayatanaOrder } from "../constants/witthayatana.ts";
 import { parseWithSchema, type ValidationResult } from "./result.ts";
@@ -47,6 +48,8 @@ const newOrderBaseSchema = z.looseObject({
   documentCategory: z.string(),
   orderNo: z.string(),
   orderDate: z.string(),
+  bookNoMoe: z.string().optional().default(""),
+  dateMoe: z.string().optional().default(""),
   bookNoMission: z.string(),
   dateMission: z.string(),
   subject: z.string(),
@@ -86,7 +89,7 @@ function validateCommonOrderRules(
     ctx.addIssue({
       code: "custom",
       path: ["documentCategory"],
-      message: "กรุณาเลือกประเภทเอกสาร (คำสั่ง / คำขอ / อื่น ๆ)",
+      message: "กรุณาเลือกรูปแบบเอกสาร / หนังสือราชการ",
     });
   }
   if (form.documentCategory === "ORDER" && !form.orderTypeId) {
@@ -108,22 +111,12 @@ function validateCommonOrderRules(
   }
 }
 
-const clerkNewOrderSchema = newOrderBaseSchema.superRefine((form, ctx) => {
-  const showWitthayatanaFields = isWitthayatanaOrder(
-    form.documentCategory,
-    form.orderType,
-  );
-
-  if (!form.affiliation) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["affiliation"],
-      message: "กรุณาเลือกสังกัด",
-    });
-  }
-
-  validateCommonOrderRules(form, ctx);
-
+function validateOrderSets(
+  form: NewOrderFormInput,
+  ctx: z.RefinementCtx,
+  requireWitthayatana: boolean,
+): void {
+  const docTerm = getDocumentCategoryTerm(form.documentCategory);
   form.clerkOrderSets.forEach((item, idx) => {
     if (form.documentCategory === "ORDER" && !item.orderNo.trim()) {
       ctx.addIssue({
@@ -136,11 +129,11 @@ const clerkNewOrderSchema = newOrderBaseSchema.superRefine((form, ctx) => {
       ctx.addIssue({
         code: "custom",
         path: ["set", idx, "orderDate"],
-        message: "กรุณาเลือกวันที่ออกคำสั่ง",
+        message: `กรุณาเลือกวันที่ออก${docTerm}`,
       });
     }
     if (
-      showWitthayatanaFields &&
+      requireWitthayatana &&
       (!item.positionTitle ||
         !item.academicStanding ||
         !isValidPersonCount(item.personCount))
@@ -149,6 +142,13 @@ const clerkNewOrderSchema = newOrderBaseSchema.superRefine((form, ctx) => {
         code: "custom",
         path: ["set", idx, "witthayatana"],
         message: "กรุณาเลือกตำแหน่ง วิทยฐานะ และระบุจำนวนราย (1-999)",
+      });
+    }
+    if (!requireWitthayatana && !isValidPersonCount(item.personCount)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["set", idx, "witthayatana"],
+        message: "กรุณาระบุจำนวนราย (1-999)",
       });
     }
     if (!item.subject.trim()) {
@@ -166,6 +166,24 @@ const clerkNewOrderSchema = newOrderBaseSchema.superRefine((form, ctx) => {
       });
     }
   });
+}
+
+const clerkNewOrderSchema = newOrderBaseSchema.superRefine((form, ctx) => {
+  const showWitthayatanaFields = isWitthayatanaOrder(
+    form.documentCategory,
+    form.orderType,
+  );
+
+  if (!form.affiliation) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["affiliation"],
+      message: "กรุณาเลือกสังกัด",
+    });
+  }
+
+  validateCommonOrderRules(form, ctx);
+  validateOrderSets(form, ctx, showWitthayatanaFields);
 
   if (!form.bookNoMission.trim()) {
     ctx.addIssue({
@@ -189,63 +207,23 @@ const agencyNewOrderSchema = newOrderBaseSchema.superRefine((form, ctx) => {
     form.orderType,
   );
 
-  validateCommonOrderRules(form, ctx);
+  if (!form.bookNoMoe.trim()) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["bookNoMoe"],
+      message: "กรุณากรอกเลขที่ / วันที่ (หนังสือนำส่ง)",
+    });
+  }
+  if (!form.dateMoe) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["dateMoe"],
+      message: "กรุณาเลือกวันที่หนังสือส่ง",
+    });
+  }
 
-  if (!form.orderDate) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["orderDate"],
-      message: "กรุณาเลือกวันที่ออกคำสั่ง",
-    });
-  }
-  if (form.documentCategory === "ORDER") {
-    if (!form.orderNo.trim()) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["orderNo"],
-        message: "กรุณากรอกเลขที่คำสั่ง",
-      });
-    }
-    if (showWitthayatanaFields) {
-      const hasInvalid =
-        form.witthayatanaItems.length === 0 ||
-        form.witthayatanaItems.some(
-          (r) =>
-            !r.positionTitle ||
-            !r.academicStanding ||
-            !isValidPersonCount(r.personCount),
-        );
-      if (hasInvalid) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["witthayatanaItems"],
-          message:
-            "กรุณาเลือกตำแหน่ง วิทยฐานะ และระบุจำนวนราย (1-999) ให้ครบทุกแถว",
-        });
-      }
-    }
-  }
-  if (!showWitthayatanaFields && !isValidPersonCount(form.personCount)) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["personCount"],
-      message: "กรุณาระบุจำนวน (ราย) 1-999",
-    });
-  }
-  if (!form.mainFileToken) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["mainFileToken"],
-      message: "กรุณาอัปโหลดเอกสารหลัก (PDF หรือรูปภาพ)",
-    });
-  }
-  if (!form.subject.trim()) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["subject"],
-      message: "กรุณากรอกชื่อเรื่องคำสั่ง",
-    });
-  }
+  validateCommonOrderRules(form, ctx);
+  validateOrderSets(form, ctx, showWitthayatanaFields);
 });
 
 export function validateNewOrder(
@@ -317,25 +295,26 @@ const agencyOrderEditSchema = z
     witthayatanaItems: z.array(witthayatanaRowSchema),
   })
   .superRefine((form, ctx) => {
+    const docTerm = getDocumentCategoryTerm(form.documentCategory);
     if (!form.subject.trim()) {
       ctx.addIssue({
         code: "custom",
         path: ["subject"],
-        message: "กรุณากรอกชื่อเรื่องคำสั่ง",
+        message: `กรุณากรอกชื่อเรื่อง${docTerm}`,
       });
     }
     if (!form.orderDate) {
       ctx.addIssue({
         code: "custom",
         path: ["orderDate"],
-        message: "กรุณาเลือกวันที่ออกคำสั่ง",
+        message: `กรุณาเลือกวันที่ออก${docTerm}`,
       });
     }
     if (form.documentCategory === "ORDER" && !form.orderNo.trim()) {
       ctx.addIssue({
         code: "custom",
         path: ["orderNo"],
-        message: "กรุณากรอกเลขที่คำสั่ง",
+        message: `กรุณากรอกเลขที่${docTerm}`,
       });
     }
     if (
@@ -352,7 +331,7 @@ const agencyOrderEditSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["mainFileToken"],
-        message: "กรุณาอัปโหลดไฟล์คำสั่งหลัก (PDF หรือรูปภาพ)",
+        message: `กรุณาอัปโหลดไฟล์${docTerm}หลัก (PDF หรือรูปภาพ)`,
       });
     }
     if (isWitthayatanaOrder(form.documentCategory, form.orderType)) {
@@ -381,10 +360,10 @@ const agencyOrderEditSchema = z
     );
     const witthayatanaPayload = isWitthayatana
       ? form.witthayatanaItems.map((r) => ({
-          positionTitle: r.positionTitle,
-          academicStanding: r.academicStanding,
-          personCount: Number(r.personCount) || 0,
-        }))
+        positionTitle: r.positionTitle,
+        academicStanding: r.academicStanding,
+        personCount: Number(r.personCount) || 0,
+      }))
       : [];
     return {
       orderNo: form.orderNo.trim(),
@@ -405,30 +384,38 @@ export function validateAgencyOrderEdit(
 
 export const receiveOrderSchema = z
   .object({
-    bookNoOtepc: z
+    bookNoOtepc: z.string().optional().default(""),
+    bookNoMission: z
       .string()
       .trim()
-      .min(1, "กรุณาระบุเลขที่หนังสือรับและวันที่ลงรับหนังสือ"),
-    dateOtepc: z
+      .min(1, "กรุณาระบุเลขรับ ภต. และลงวันที่ (รับ ภต.)"),
+    dateMission: z
       .string()
       .trim()
-      .min(1, "กรุณาระบุเลขที่หนังสือรับและวันที่ลงรับหนังสือ"),
+      .min(1, "กรุณาระบุเลขรับ ภต. และลงวันที่ (รับ ภต.)"),
     note: z.string().optional().default(""),
+    receiveBatch: z.boolean().optional().default(true),
   })
   .transform((v) => ({
-    bookNoOtepc: v.bookNoOtepc,
-    dateOtepc: v.dateOtepc,
+    bookNoOtepc: v.bookNoOtepc.trim() || undefined,
+    bookNoMission: v.bookNoMission,
+    dateMission: v.dateMission,
     note: v.note.trim() || undefined,
+    receiveBatch: v.receiveBatch,
   }));
 
 export function validateReceiveOrder(input: {
-  bookNoOtepc: string;
-  dateOtepc: string;
+  bookNoOtepc?: string;
+  bookNoMission: string;
+  dateMission: string;
   note?: string;
+  receiveBatch?: boolean;
 }): ValidationResult<{
-  bookNoOtepc: string;
-  dateOtepc: string;
+  bookNoOtepc: string | undefined;
+  bookNoMission: string;
+  dateMission: string;
   note: string | undefined;
+  receiveBatch: boolean;
 }> {
   return parseWithSchema(receiveOrderSchema, input);
 }

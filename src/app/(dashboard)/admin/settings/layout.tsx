@@ -2,55 +2,10 @@
 
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
-import type { Role } from "@/types/enums";
-import {
-  ChevronRight,
-  Settings,
-  Bell,
-  Shield,
-  TableProperties,
-} from "lucide-react";
+import { ChevronRight, Settings } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-
-interface SubNavItem {
-  href: string;
-  label: string;
-  description: string;
-  icon: React.ElementType;
-  roles: Role[];
-}
-
-const SUB_NAV: SubNavItem[] = [
-  {
-    href: "/admin/settings/general",
-    label: "ตั้งค่าทั่วไป",
-    description: "ชื่อระบบ, ปีงบประมาณ, ข้อมูลทั่วไป",
-    icon: Settings,
-    roles: ["ADMIN"],
-  },
-  {
-    href: "/admin/settings/permissions",
-    label: "ตั้งค่าเมนูการใช้งาน",
-    description: "กำหนดสิทธิ์การเข้าถึงเมนูตามบทบาท",
-    icon: TableProperties,
-    roles: ["ADMIN"],
-  },
-  {
-    href: "/admin/settings/security",
-    label: "ความปลอดภัย",
-    description: "Session timeout, การพิสูจน์ตัวตน",
-    icon: Shield,
-    roles: ["ADMIN"],
-  },
-  {
-    href: "/admin/settings/notifications",
-    label: "การแจ้งเตือน",
-    description: "ตั้งค่าระบบ Email และ SMTP",
-    icon: Bell,
-    roles: ["ADMIN"],
-  },
-];
+import { SETTINGS_NAV_ITEMS } from "./settings-nav";
 
 export default function SystemSettingsLayout({
   children,
@@ -60,7 +15,7 @@ export default function SystemSettingsLayout({
   const pathname = usePathname();
   const { user } = useAuthStore();
 
-  const filteredNav = SUB_NAV.filter(
+  const filteredNav = SETTINGS_NAV_ITEMS.filter(
     (item) => user && item.roles.includes(user.role),
   );
 
@@ -85,7 +40,10 @@ export default function SystemSettingsLayout({
       <div className="flex gap-6 items-start">
         {/* Left Sub-Nav */}
         <div className="w-64 shrink-0 bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden sticky top-4">
-          <div className="px-4 py-4 border-b border-slate-50 bg-slate-50/50">
+          <Link
+            href="/admin/settings"
+            className="block px-4 py-4 border-b border-slate-100 bg-slate-50/50 hover:bg-primary-50/50 transition-colors"
+          >
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 bg-primary rounded-lg flex items-center justify-center shadow-sm text-white" aria-hidden="true">
                 <Settings className="w-4 h-4" />
@@ -94,12 +52,12 @@ export default function SystemSettingsLayout({
                 <p className="text-xs font-bold text-slate-900 leading-none">
                   Settings Hub
                 </p>
-                <p className="text-xs text-slate-400 mt-1">
+                <p className="text-xs text-slate-500 mt-1">
                   เลือกหัวข้อตั้งค่า
                 </p>
               </div>
             </div>
-          </div>
+          </Link>
 
           <nav className="p-2 space-y-0.5" role="navigation" aria-label="Settings Sub-navigation">
             {filteredNav.map((item) => {
@@ -113,7 +71,7 @@ export default function SystemSettingsLayout({
                   className={cn(
                     "flex items-center gap-3 px-3 py-3 rounded-lg transition-all duration-150 group",
                     isActive
-                      ? "bg-primary text-white shadow-md"
+                      ? "bg-primary text-white shadow-md hover:bg-primary-700 hover:text-white"
                       : "text-slate-500 hover:bg-slate-50 hover:text-slate-700",
                   )}
                   aria-current={isActive ? "page" : undefined}

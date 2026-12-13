@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/ocmdpt/backend/middleware"
 	"github.com/ocmdpt/backend/models"
 	"github.com/ocmdpt/backend/utils"
+	"gorm.io/gorm"
 )
 
 const uploadDir = "./uploads"
@@ -192,7 +194,16 @@ func UploadFile(c *gin.Context) {
 	committed = true
 
 	uploaderID, _, _ := middleware.GetClaims(c)
-	if err := db.DB.Create(&models.FileUpload{Token: token, UploadedBy: uploaderID}).Error; err != nil {
+	uploadRecord := models.FileUpload{
+		Token:        token,
+		UploadedBy:   uploaderID,
+		OriginalName: header.Filename,
+		StoragePath:  savePath,
+		Ext:          ext,
+		SizeBytes:    header.Size,
+		Status:       "STAGED",
+	}
+	if err := db.DB.Create(&uploadRecord).Error; err != nil {
 		os.Remove(savePath)
 		log.Printf("UploadFile: cannot record uploader for %s: %v", token, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "บันทึกไฟล์ไม่สำเร็จ"})
@@ -242,6 +253,31 @@ func canDownloadFile(c *gin.Context, token string) bool {
 	if err := db.DB.Model(&models.FileUpload{}).
 		Where("token = ? AND uploaded_by = ?", token, userID).Count(&uploads).Error; err == nil && uploads > 0 {
 		return true
+	}
+
+	if role == models.RoleAgency {
+		if agencyID := middleware.GetAgencyID(c); agencyID != nil && *agencyID != "" {
+			var draftMatches int64
+			if err := db.DB.Model(&models.OrderDraft{}).
+				Where("owner_scope = ? AND unit_id = ? AND submitted_at IS NULL AND deleted_at IS NULL AND payload::text LIKE ?", "AGENCY", *agencyID, "%"+token+"%").
+				Count(&draftMatches).Error; err == nil && draftMatches > 0 {
+				return true
+			}
+		}
+	} else if role == models.RoleAdmin || role == models.RoleHead || hasClerkPrivilege(role, groupID) {
+		dq := db.DB.Model(&models.OrderDraft{}).
+			Where("owner_scope = ? AND submitted_at IS NULL AND deleted_at IS NULL AND payload::text LIKE ?", "OTEPC", "%"+token+"%")
+		if role != models.RoleAdmin {
+			if groupID != nil && *groupID != "" {
+				dq = dq.Where("(created_by_id = ? OR group_id = ?)", userID, *groupID)
+			} else {
+				dq = dq.Where("created_by_id = ?", userID)
+			}
+		}
+		var draftMatches int64
+		if err := dq.Count(&draftMatches).Error; err == nil && draftMatches > 0 {
+			return true
+		}
 	}
 
 	var templates int64
@@ -342,4 +378,221 @@ func DownloadFile(c *gin.Context) {
 	c.Header("Content-Disposition", "attachment; filename=\"ocmd-file-"+shortToken+ext+"\"")
 
 	c.File(filePath)
+}
+
+// MarkFilesLinked marks uploaded file tokens as LINKED to an order inside a transaction.
+func MarkFilesLinked(tx *gorm.DB, orderID string, mainToken *string, attachmentTokens []string) error {
+	tokens := make([]string, 0, 1+len(attachmentTokens))
+	if mainToken != nil && strings.TrimSpace(*mainToken) != "" {
+		tokens = append(tokens, strings.TrimSpace(*mainToken))
+	}
+	for _, t := range attachmentTokens {
+		if trimmed := strings.TrimSpace(t); trimmed != "" {
+			tokens = append(tokens, trimmed)
+		}
+	}
+	if len(tokens) == 0 {
+		return nil
+	}
+	return tx.Model(&models.FileUpload{}).
+		Where("token IN ? AND deleted_at IS NULL", tokens).
+		Updates(map[string]any{
+			"status":   "LINKED",
+			"order_id": orderID,
+		}).Error
+}
+
+// POST /api/files/:token/clear — marks a staged file as CLEARED while keeping it on disk for quarterly Admin audit.
+func ClearUploadedFile(c *gin.Context) {
+	token := c.Param("token")
+	if !fileTokenPattern.MatchString(token) {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "รหัสไฟล์ไม่ถูกต้อง"})
+		return
+	}
+
+	var input struct {
+		Reason string `json:"reason"`
+	}
+	_ = c.ShouldBindJSON(&input)
+	reason := strings.TrimSpace(input.Reason)
+	if reason == "" {
+		reason = "USER_CLEARED"
+	}
+	if len(reason) > 100 {
+		reason = reason[:100]
+	}
+
+	var record models.FileUpload
+	if err := db.DB.Where("token = ? AND deleted_at IS NULL", token).First(&record).Error; err != nil {
+		c.JSON(http.StatusOK, gin.H{"success": true})
+		return
+	}
+
+	userID, role, _ := middleware.GetClaims(c)
+	if role != models.RoleAdmin && record.UploadedBy != userID {
+		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "ไม่มีสิทธิ์จัดการไฟล์นี้"})
+		return
+	}
+
+	if record.Status == "LINKED" {
+		c.JSON(http.StatusConflict, gin.H{"success": false, "message": "ไฟล์ถูกผูกกับคำสั่งในระบบแล้ว"})
+		return
+	}
+	if record.Status == "PURGED" {
+		c.JSON(http.StatusOK, gin.H{"success": true})
+		return
+	}
+
+	now := time.Now()
+	if err := db.DB.Model(&record).Updates(map[string]any{
+		"status":       "CLEARED",
+		"cleared_at":   &now,
+		"cleared_by_id": userID,
+		"clear_reason": reason,
+	}).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "บันทึกสถานะไฟล์ไม่สำเร็จ"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"success": true})
+}
+
+// GET /api/admin/orphan-files — lists unlinked/cleared/purged files for quarterly Admin audit.
+func ListOrphanFiles(c *gin.Context) {
+	statusFilter := strings.ToUpper(strings.TrimSpace(c.Query("status")))
+	yearStr := strings.TrimSpace(c.Query("year"))
+	quarterStr := strings.TrimSpace(c.Query("quarter"))
+	search := strings.TrimSpace(c.Query("search"))
+
+	query := db.DB.Model(&models.FileUpload{}).
+		Preload("Uploader").
+		Preload("ClearedBy").
+		Preload("PurgedBy").
+		Where("deleted_at IS NULL AND status != ?", "LINKED")
+
+	switch statusFilter {
+	case "STAGED", "CLEARED", "PURGED":
+		query = query.Where("status = ?", statusFilter)
+	default:
+		query = query.Where("status IN ?", []string{"STAGED", "CLEARED"})
+	}
+
+	if yearStr != "" {
+		if y, err := strconv.Atoi(yearStr); err == nil && y > 2000 {
+			if y > 2400 {
+				y -= 543
+			}
+			startMonth := time.January
+			endMonth := time.December
+			endDay := 31
+			if q, qErr := strconv.Atoi(quarterStr); qErr == nil && q >= 1 && q <= 4 {
+				startMonth = time.Month((q-1)*3 + 1)
+				endMonth = time.Month(q * 3)
+				endDay = time.Date(y, endMonth+1, 0, 0, 0, 0, 0, time.Local).Day()
+			}
+			start := time.Date(y, startMonth, 1, 0, 0, 0, 0, time.Local)
+			end := time.Date(y, endMonth, endDay, 23, 59, 59, 999999999, time.Local)
+			query = query.Where("created_at BETWEEN ? AND ?", start, end)
+		}
+	}
+
+	if search != "" {
+		like := "%" + search + "%"
+		query = query.Where("original_name ILIKE ? OR token ILIKE ? OR storage_path ILIKE ?", like, like, like)
+	}
+
+	var rows []models.FileUpload
+	if err := query.Order("created_at DESC").Find(&rows).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "ดึงรายการไฟล์ค้างไม่สำเร็จ"})
+		return
+	}
+
+	var stagedCount, clearedCount, purgedCount, totalReclaimableBytes int64
+	db.DB.Model(&models.FileUpload{}).Where("deleted_at IS NULL AND status = ?", "STAGED").Count(&stagedCount)
+	db.DB.Model(&models.FileUpload{}).Where("deleted_at IS NULL AND status = ?", "CLEARED").Count(&clearedCount)
+	db.DB.Model(&models.FileUpload{}).Where("deleted_at IS NULL AND status = ?", "PURGED").Count(&purgedCount)
+	db.DB.Model(&models.FileUpload{}).
+		Select("COALESCE(SUM(size_bytes), 0)").
+		Where("deleted_at IS NULL AND status IN ?", []string{"STAGED", "CLEARED"}).
+		Scan(&totalReclaimableBytes)
+
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"data":    rows,
+		"summary": gin.H{
+			"stagedCount":           stagedCount,
+			"clearedCount":          clearedCount,
+			"purgedCount":           purgedCount,
+			"totalReclaimableBytes": totalReclaimableBytes,
+		},
+	})
+}
+
+// POST /api/admin/orphan-files/purge — permanently deletes selected unlinked/cleared physical files.
+func PurgeOrphanFiles(c *gin.Context) {
+	var input struct {
+		IDs []string `json:"ids" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&input); err != nil || len(input.IDs) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "กรุณาเลือกรายการไฟล์ที่ต้องการลบ"})
+		return
+	}
+
+	var files []models.FileUpload
+	if err := db.DB.Where("id IN ? AND deleted_at IS NULL AND status IN ?", input.IDs, []string{"STAGED", "CLEARED"}).Find(&files).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "ดึงข้อมูลไฟล์ไม่สำเร็จ"})
+		return
+	}
+
+	userID, _, _ := middleware.GetClaims(c)
+	now := time.Now()
+	var purgedCount int
+	var reclaimedBytes int64
+
+	for _, f := range files {
+		needle, _ := json.Marshal([]string{f.Token})
+		var refCount int64
+		if err := db.DB.Model(&models.Order{}).
+			Where("deleted_at IS NULL AND (main_file_token = ? OR attachment_tokens @> ?::jsonb)", f.Token, string(needle)).
+			Count(&refCount).Error; err != nil || refCount > 0 {
+			continue
+		}
+
+		targetPath := f.StoragePath
+		if targetPath == "" && fileTokenPattern.MatchString(f.Token) {
+			matches, _ := filepath.Glob(filepath.Join(uploadDir, f.Token+".*"))
+			if len(matches) > 0 {
+				targetPath = matches[0]
+			}
+		}
+		if targetPath != "" {
+			if err := os.Remove(targetPath); err != nil && !os.IsNotExist(err) {
+				log.Printf("PurgeOrphanFiles: remove %s failed: %v", targetPath, err)
+				continue
+			}
+		}
+
+		if err := db.DB.Model(&f).Updates(map[string]any{
+			"status":       "PURGED",
+			"purged_at":    &now,
+			"purged_by_id": userID,
+		}).Error; err != nil {
+			continue
+		}
+		purgedCount++
+		reclaimedBytes += f.SizeBytes
+	}
+
+	details := "purgedCount=" + strconv.Itoa(purgedCount)
+	_ = db.DB.Create(&models.Log{
+		UserID:  &userID,
+		Action:  "ORPHAN_FILES_PURGED",
+		Details: &details,
+	}).Error
+
+	c.JSON(http.StatusOK, gin.H{
+		"success":        true,
+		"purgedCount":    purgedCount,
+		"reclaimedBytes": reclaimedBytes,
+	})
 }

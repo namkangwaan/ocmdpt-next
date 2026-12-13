@@ -141,6 +141,7 @@ func main() {
 	{
 		public.GET("/scorecard", handlers.PublicScorecard)
 		public.GET("/orders", handlers.PublicOrdersDrilldown)
+		public.GET("/reports/monthly-survey", handlers.PublicMonthlySurveyReport)
 	}
 
 	// Auth — public endpoints
@@ -165,6 +166,7 @@ func main() {
 		cfg.GET("/order-types", handlers.ListOrderTypes)
 		cfg.GET("/witthayatana", handlers.GetWitthayatanaConfig)
 		cfg.GET("/order-subjects", handlers.GetOrderSubjects)
+		cfg.GET("/document-categories", handlers.GetDocumentCategories)
 	}
 
 	handlers.SetupOrderTypeRoutes(api)
@@ -278,6 +280,20 @@ func main() {
 		)
 	}
 
+	// Dashboard / Summary Report — ADMIN, DIRECTOR, HEAD, CLERK, STAFF (scoped per role)
+	api.GET("/reports/summary",
+		middleware.Auth(),
+		middleware.RequireRoles(models.RoleAdmin, models.RoleDirector, models.RoleHead, models.RoleClerk, models.RoleStaff),
+		handlers.SummaryReport,
+	)
+
+	// Monthly Fiscal-Year Survey Report — ADMIN, DIRECTOR, HEAD, STAFF
+	api.GET("/reports/monthly-survey",
+		middleware.Auth(),
+		middleware.RequireRoles(models.RoleAdmin, models.RoleDirector, models.RoleHead, models.RoleStaff),
+		handlers.MonthlySurveyReport,
+	)
+
 	// Reports — HEAD+
 	reports := api.Group("/reports",
 		middleware.Auth(),
@@ -285,7 +301,6 @@ func main() {
 	)
 	{
 		reports.GET("/progress", handlers.ProgressReport)
-		reports.GET("/summary", handlers.SummaryReport)
 	}
 
 	feedback := api.Group("/feedback", middleware.Auth())
@@ -305,6 +320,8 @@ func main() {
 		admin.GET("/roles", handlers.GetRoleGroups)
 		admin.PATCH("/roles/:id/permissions", handlers.UpdateRolePermissions)
 		admin.GET("/metrics", handlers.GetAppMetrics)
+		admin.GET("/orphan-files", handlers.ListOrphanFiles)
+		admin.POST("/orphan-files/purge", handlers.PurgeOrphanFiles)
 		admin.GET("/api-clients", handlers.GetAPIClients)
 		admin.POST("/api-clients", handlers.CreateAPIClient)
 		admin.DELETE("/api-clients/:id", handlers.DeleteAPIClient)
@@ -340,13 +357,38 @@ func main() {
 		admin.POST("/order-subjects", handlers.CreateOrderSubject)
 		admin.PUT("/order-subjects/:id", handlers.UpdateOrderSubject)
 		admin.DELETE("/order-subjects/:id", handlers.DeleteOrderSubject)
+		admin.GET("/document-categories", handlers.AdminListDocumentCategories)
+		admin.POST("/document-categories", handlers.CreateDocumentCategory)
+		admin.PUT("/document-categories/:id", handlers.UpdateDocumentCategory)
+		admin.DELETE("/document-categories/:id", handlers.DeleteDocumentCategory)
 	}
 
 	// Files — authenticated
 	files := api.Group("/files", middleware.Auth())
 	{
 		files.POST("/upload", handlers.UploadFile)
+		files.POST("/:token/clear", handlers.ClearUploadedFile)
 		files.GET("/download/:token", handlers.DownloadFile)
+	}
+
+	// Order Drafts (JSONB staging) — AGENCY & OTEPC clerks (handler checks clerk privilege for STAFF)
+	orderDrafts := api.Group("/order-drafts",
+		middleware.Auth(),
+		middleware.RequireRoles(
+			models.RoleAgency,
+			models.RoleClerk,
+			models.RoleHead,
+			models.RoleAdmin,
+			models.RoleStaff,
+		),
+	)
+	{
+		orderDrafts.GET("", handlers.ListOrderDrafts)
+		orderDrafts.GET("/:id", handlers.GetOrderDraft)
+		orderDrafts.POST("", handlers.CreateOrderDraft)
+		orderDrafts.PUT("/:id", handlers.UpdateOrderDraft)
+		orderDrafts.DELETE("/:id", handlers.DeleteOrderDraft)
+		orderDrafts.POST("/:id/complete", handlers.CompleteOrderDraft)
 	}
 
 	// Annotations — authenticated

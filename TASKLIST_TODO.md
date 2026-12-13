@@ -1,8 +1,10 @@
 # oCMD Platform — Master Task List
 
-**Current Version:** v0.11  
-**Last Updated:** 2026-04-13  
-**Status:** Phase 5, 6, 7, 8 Complete — Ready for UAT & Production
+**Current Version:** v0.54  
+**Last Updated:** 2026-12-13  
+**Status:** Phase 20 Complete — Phase 18 Planned for Next Session
+
+> **กฎการบันทึก Tasklist (บังคับสำหรับทุกงานต่อจากนี้):** ทุกครั้งที่มีการวิเคราะห์งานเพิ่มเติม (ขอบเขต ขั้นตอน รายละเอียด และงานย่อย) ให้แตก tasklist ลงในไฟล์นี้เสมอ เมื่อดำเนินการ task ใดเสร็จแล้ว ให้ติ๊กถูก ขีดฆ่า และระบุวันที่ + branch ตามรูปแบบ `- [x] ~~รายละเอียดงาน~~ — ✅ ดำเนินการแล้ว YYYY-MM-DD (branch: <branch>)` พร้อมอัปเดต `CHANGELOG.md` ทุกครั้ง
 
 ---
 
@@ -320,11 +322,73 @@
 
 ---
 
+## ✅ Phase 17 (v0.52): Order Code Policy, Orders UX, Role-Scoped Dashboard & Seed CLI — COMPLETE
+
+- [x] ~~ปรับรูปแบบรหัสติดตามคำสั่ง `orderCode` เป็น `oCMD-{C|R|E|A}-{YY}-{affiliationCode}-{seq}` และรัน DB migration อัปเดตข้อมูลเดิม 11 รายการ (`models.go`, `orders.go`, `db.go`)~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~ปรับ UI การ์ดและตารางหน้า `/orders` (หน่วยงาน, เลขที่/วันที่หนังสือนำส่ง, ซ่อนวันที่รับเข้าระบบจนกว่าจะยืนยันรับ, แถบเตือน `DRAFT`, hover animation, สลับมุมมอง `Card Grid` / `Data Table` สำหรับ `CLERK`/`STAFF`/`HEAD`)~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~ปรับเลย์เอาต์การ์ด `/orders/[id]` (จำนวนรายชิดขวาแถวชื่อเรื่อง, ย้ายหน่วยงานพร้อม 2 badge เลขที่/วันที่หนังสือนำส่งแสดงทุกบทบาท) และคืนแถบเครื่องมือ PDF Viewer ใน `OrderDocumentViewer.tsx`~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~สร้างเครื่องมือ `seed-test-orders` (`backend/cmd/seed_test_orders/main.go`, `Dockerfile`) และ seed ข้อมูลทดสอบ 830 คำสั่ง / 409 หนังสือนำส่ง ครอบคลุม 409 หน่วยงานโดยใช้ `test.pdf`~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~ขยาย `/api/reports/summary` และ `/dashboard` สำหรับ `CLERK`, `STAFF`, `HEAD`, `DIRECTOR` (ยอด `รอลงทะเบียนรับ`, จำนวนคำสั่ง/รายตามรูปแบบและประเภท, รายเจ้าหน้าที่ `byStaff`, และงานของฉัน `myAssigned`)~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~บันทึก Backlog ฟีเจอร์บัญชีแนบท้ายคำสั่งรายบุคคล + HRMS API + PDPA Compliance และกำหนด Project Rule สำหรับ `TASKLIST_TODO.md` + `CHANGELOG.md`~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+
+---
+
+## 📋 Phase 18 (Planned — Next Session): Role-Based DB Count Audit & Dashboard Fiscal Year Reconciliation
+
+**เป้าหมาย:** ตรวจสอบและแก้ไขความถูกต้องของจำนวนคำสั่ง / จำนวนรายที่แสดงในหน้า `/dashboard`, `/orders` และ `/reports/*` เทียบกับฐานข้อมูล PostgreSQL จริงตามสิทธิ์ของผู้ใช้งานแต่ละบทบาท (`AGENCY`, `CLERK`, `STAFF` โดยเฉพาะ Group 3, `HEAD`, `DIRECTOR`, `ADMIN`)
+
+- [ ] **18.1 แก้ไขการคำนวณปีงบประมาณไทย (Root Cause ที่ทำให้ `/dashboard` ขึ้น 0 รายการ)**
+  - [ ] เปลี่ยน `src/app/(dashboard)/dashboard/page.tsx` (lines 309, 515) จาก `new Date().getFullYear() + 543` มาใช้ `getFiscalYear(new Date())` จาก `src/lib/constants/fiscal-year.ts` (วันที่ 13 ธ.ค. 2569 = ปีงบประมาณ `2570` ไม่ใช่ `2569`)
+  - [ ] ตรวจสอบและแก้ค่า default ปีงบประมาณใน `backend/handlers/reports.go` (`SummaryReport`) และหน้า `src/app/(dashboard)/reports/summary/page.tsx` ให้คำนวณปีงบประมาณไทยตรงกัน (`เดือน >= ต.ค. → year + 544`, นอกนั้น `year + 543`)
+  - [ ] พิจารณาเพิ่มตัวเลือกสลับปีงบประมาณ หรือช่วงเวลา (`ทั้งหมด / ปีงบประมาณปัจจุบัน`) บน `/dashboard` เพื่อไม่ให้ข้อมูลข้ามปีงบประมาณหายจากสายตาโดยไม่ตั้งใจ
+- [ ] **18.2 ตรวจสอบความสอดคล้องของ Scoping Query ระหว่าง `/api/orders` กับ `/api/reports/summary` และ `/api/orders/sla`**
+  - [ ] ตรวจเทียบเงื่อนไข `WHERE` ใน `ListOrders` (`backend/handlers/orders.go`) กับ `scopeSummaryQuery` (`backend/handlers/reports.go`) และ `GetSLAOverview` สำหรับทุกบทบาท:
+    - `AGENCY`: `orders.unit_id = *agencyID` (ตรวจทั้ง `orders` และ `order_drafts`)
+    - `CLERK`: ตรวจ `orders.group_id = *groupID` เทียบ `agencies.group_id = *groupID` และ `orders.created_by_id = userID` (รวมกรณีหน่วยงานที่ย้ายกลุ่มหรือ `orders.group_id` เป็น NULL)
+    - `STAFF` (รวม Group 3 และกรณี `hasClerkPrivilege`): ตรวจยอดรวมของกลุ่ม, ยอดรอลงทะเบียนรับ (`DRAFT`), ยอดลงทะเบียนรับแล้ว (`RECEIVED`+), และยอด `myAssigned` (`assigned_to_id = userID`)
+    - `HEAD`: ตรวจ `agencies.group_id = *groupID`, ยอดรอลงทะเบียนรับ/ลงทะเบียนรับแล้ว, และตาราง `byStaff` (จำนวนคำสั่ง + จำนวนรายแยกตามสถานะของเจ้าหน้าที่แต่ละคนในกลุ่ม)
+    - `DIRECTOR` / `ADMIN`: ตรวจยอดรวมทั้งระบบ, ยอดแยกตามกลุ่มงาน (`byGroup`), และกลุ่มหน่วยงานที่ยังไม่ได้ผูกกลุ่ม (`group_id IS NULL` — 78 หน่วยงานในฐานข้อมูลปัจจุบัน)
+- [ ] **18.3 จัดทำสคริปต์ตรวจสอบอัตโนมัติ (DB Ground-Truth vs API Reconciliation Script)**
+  - [ ] สร้างสคริปต์ตรวจสอบที่ login ด้วยบัญชีตัวแทนของแต่ละบทบาท (`AGENCY`, `CLERK`, `STAFF` Group 3, `HEAD`, `DIRECTOR`) เรียก `GET /api/orders` และ `GET /api/reports/summary` แล้วเทียบจำนวนคำสั่ง (`count`) และจำนวนราย (`SUM(person_count)`) แยกตามสถานะกับ SQL query ตรงบน PostgreSQL (`ocmdpt_db`)
+  - [ ] ยืนยันผลความถูกต้องครบ 100% ทุกบทบาททั้งก่อนและหลังการกด `ยืนยันลงทะเบียนรับหนังสือ` (`DRAFT` → `RECEIVED`), การมอบหมายงาน (`assigned_to_id`), และการเปลี่ยนสถานะ
+- [ ] **18.4 อัปเดตเอกสารหลังดำเนินการเสร็จ (ตาม Project Rule)**
+  - [ ] ขีดฆ่า task ที่เสร็จใน `TASKLIST_TODO.md` พร้อมระบุวันที่และ branch (`- [x] ~~...~~ — ✅ ดำเนินการแล้ว YYYY-MM-DD (branch: <branch>)`)
+  - [ ] อัปเดต `CHANGELOG.md`, `project_versioning.md`, `MEMORY.md`, `GEMINI.md` และ `README.md`
+
+---
+
+## ✅ Phase 19 (v0.53): Monthly Fiscal-Year Survey Report (STAFF & HEAD) + Excel Export — COMPLETE
+
+- [x] ~~**19.1 Backend API `GET /api/reports/monthly-survey`** (`backend/handlers/reports.go`, `backend/main.go`) — สรุปรายเดือนปีงบประมาณ (ต.ค.–ก.ย.) แยก 13 ประเภทคำสั่ง + คำขอฯ + รายงานการประชุม (คำสั่ง/ราย) รองรับ scope `STAFF` (เฉพาะของตนเอง) และ `HEAD` (รวมกลุ่ม + สรุปรายเจ้าหน้าที่ในกลุ่ม)~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~**19.2 Frontend Page `/reports/monthly-survey`** (`src/app/(dashboard)/reports/monthly-survey/page.tsx`) & Sidebar Menu (`src/components/layout/sidebar.tsx`) — ตารางหัวคอลัมน์ 3 ชั้นตามแบบฟอร์มจริง พร้อมเลือกปีงบประมาณ, กรองประเภท, มุมมองรายเจ้าหน้าที่สำหรับ `HEAD` และส่งออก Excel (`.xlsx`)~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~**19.3 Build, test (`go test ./...`), rebuild `ocmdpt_api` Docker container, verify `/api/reports/monthly-survey` และอัปเดต `TASKLIST_TODO.md` + `CHANGELOG.md`**~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+
+---
+
+## ✅ Phase 20 (v0.54): Agency-Scoped Orders & Requests Survey Reports + Public Open Data API — COMPLETE
+
+- [x] ~~**20.1 ขยาย Backend API `GET /api/reports/monthly-survey`** (`backend/handlers/reports.go`) — เพิ่ม `orderByAgency` (คำสั่งแยกตามพื้นที่รับผิดชอบ × 13 ประเภท), `requestMonths` (คำขอฯ แยกรายเดือน × ประเภทคำขอฯ), `requestByAgency` (คำขอฯ แยกตามพื้นที่รับผิดชอบ × ประเภทคำขอฯ) และตัวเลือก `groups` สำหรับ `DIRECTOR`/`ADMIN` โดยอ้างอิงสิทธิ์จาก `staff_agencies` และ `agencies.group_id`~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~**20.2 ขยายหน้า `/reports/monthly-survey`** (`src/app/(dashboard)/reports/monthly-survey/page.tsx`) — เพิ่ม 4 แท็บรายงาน (`คำสั่ง · รายเดือน`, `คำสั่ง · แยกพื้นที่รับผิดชอบ`, `คำขอฯ · รายเดือน`, `คำขอฯ · แยกพื้นที่รับผิดชอบ`), ช่องค้นหาหน่วยงาน, ตัวกรองกลุ่มงานสำหรับ `DIRECTOR`/`ADMIN` และส่งออก Excel (`.xlsx`) ครบทุกชีท~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~**20.3 ทดสอบ `go test ./...`, rebuild `ocmdpt_api` Docker container, ตรวจสอบสุขภาพระบบ และปิดงานใน `TASKLIST_TODO.md` + `CHANGELOG.md` (`v0.54`)**~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~**20.4 Public Open Data / Data Governance API `GET /api/public/reports/monthly-survey`** (`backend/main.go`, `backend/handlers/reports.go`) — ส่งออกข้อมูลสรุปรวมแบบไม่ระบุตัวบุคคล (Zero PII: คำสั่งรายเดือน/แยกพื้นที่, คำขอฯ รายเดือน/แยกพื้นที่ + Open Data metadata) รองรับทั้ง `format=json` และ `format=csv`~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~**20.5 ปรับการ์ดประเภทคำสั่ง 13 ประเภทบน `/dashboard` (`dashboard/page.tsx`) และตรวจรับระบบครบชุด** — นำคำว่า `ประเภทที่ 1–13` ออก, เพิ่มไอคอนประจำแต่ละประเภท (`ORDER_TYPE_ICONS`), ขยายฟอนต์เป็น `text-base`, และตรวจสอบ `pnpm exec tsc --noEmit` (0 errors), `pnpm lint` (0 errors), `go test ./...` ผ่านครบทั้งหมด~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+
+---
+
 ## 🎯 Next Actions
 
 ### Backlog (Upcoming Features)
 
 - [ ] **ส่งรายงานการประชุม (Meeting Minutes Submission)** — สำหรับบทบาท `AGENCY` (รอกำหนดรายละเอียดฟิลด์ข้อมูลที่ต้องบันทึก)
+- [ ] **บัญชีแนบท้ายคำสั่งรายบุคคล + เชื่อมต่อ HRMS API + PDPA Compliance** *(Status: BACKLOG — รอระบบพัฒนา > 90% จึงเรียกใช้งาน)*
+  - **AGENCY (`/orders/new`)**: สามารถสร้างบัญชีโปรไฟล์รายบุคคลเป็นบัญชีแนบท้ายคำสั่งตามประเภทคำสั่งได้ (แทนการระบุเพียงจำนวนราย) โดยเพิ่มได้ตามจำนวนที่ต้องการ
+  - **HRMS API Integration**: ใช้เลขบัตรประจำตัวประชาชนเพื่อดึงข้อมูลจาก HRMS (ชื่อ-นามสกุล, ตำแหน่งปัจจุบัน, วิทยฐานะปัจจุบัน, เงินเดือนปัจจุบัน, สังกัดปัจจุบัน และข้อมูลการทำงานเบื้องต้น) พร้อมรองรับการดึงฟิลด์ที่เกี่ยวข้องตามแต่ละประเภทคำสั่ง (จะมี HRMS API สำหรับทดสอบในอนาคต)
+  - **PDPA & Data Minimization**:
+    - ใช้เลขบัตรประจำตัวประชาชนเพื่อ **verify ตัวตน** (ตรวจสอบความตรงกันของชื่อ-นามสกุล) โดยไม่จำเป็นต้องเก็บเลขบัตรจริงแบบ plaintext — รองรับการ `encode / encrypt / decrypt` เฉพาะกรณีที่เจ้าหน้าที่ (`STAFF`) จำเป็นต้องดู/ตรวจสอบ
+    - กำหนดรหัสอ้างอิงแทนเลขบัตร (เช่น `TeacherCode`) เพื่อระบุตัวตน นับจำนวนราย (คน) และใช้เป็น Key ID สำหรับแลกเปลี่ยนข้อมูลระหว่าง oCMD กับ HRMS เท่านั้น
+  - **STAFF / CLERK Access & PDPA Audit Log**:
+    - `STAFF` สามารถเข้าถึงรายการบัญชีแนบท้ายของแต่ละคำสั่งเพื่อใช้ตรวจสอบตามประเภทคำสั่งและรายการคำสั่งได้
+    - บันทึกประวัติการใช้งานข้อมูลส่วนบุคคล (PDPA Audit Log) ทุกครั้งที่ `STAFF` เปิดดู/ตรวจสอบคำสั่งหรือคำขอ และทุกครั้งที่ `CLERK` บันทึกหรือลงทะเบียนรับข้อมูลส่วนบุคคล
 
 **Start with 8.1 (Accessibility P0):**
 
@@ -343,6 +407,6 @@
 
 ---
 
-**Version:** v0.10 (Phase 8 - 8.5 Complete, 8.7 Documented)  
-**Last Updated:** 2026-04-13  
-**Next Review:** After 8.6 UAT or 8.7 Production Deploy
+**Version:** v0.54 (Phase 20 Complete)  
+**Last Updated:** 2026-12-13 (branch: main)  
+**Next Review:** Phase 18 (Role-Based DB Count Audit)

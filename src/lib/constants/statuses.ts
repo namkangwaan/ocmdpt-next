@@ -1,7 +1,7 @@
 import type { OrderStatus } from "@/types/enums";
 
 export const STATUS_LABELS: Record<OrderStatus, string> = {
-  DRAFT: "รอลงทะเบียนรับ/บันทึกร่าง",
+  DRAFT: "รอลงทะเบียนรับ",
   RECEIVED: "รับเรื่อง",
   AUDITING: "อยู่ระหว่างตรวจสอบข้อมูล",
   AUDIT_FINISHED: "เสร็จสิ้นการตรวจสอบข้อมูล",

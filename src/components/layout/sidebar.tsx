@@ -9,6 +9,7 @@ import {
   BarChart3,
   ChevronRight,
   ClipboardCheck,
+  FileSpreadsheet,
   FileText,
   LayoutDashboard,
   ListTodo,
@@ -33,7 +34,7 @@ const ROLE_LABELS: Record<string, string> = {
   DIRECTOR: "ผู้อำนวยการ",
   HEAD: "หัวหน้ากลุ่ม",
   STAFF: "เจ้าหน้าที่",
-  CLERK: "เสมียน",
+  CLERK: "น้องธุรการ",
   AGENCY: "เจ้าหน้าที่หน่วยงาน",
 };
 
@@ -99,6 +100,12 @@ const NAV_SECTIONS: NavSection[] = [
         label: "รายงานสรุปภาพรวม",
         icon: BarChart3,
         roles: ["ADMIN", "DIRECTOR", "HEAD"],
+      },
+      {
+        href: "/reports/monthly-survey",
+        label: "รายงานรวมเดือน",
+        icon: FileSpreadsheet,
+        roles: ["ADMIN", "DIRECTOR", "HEAD", "STAFF"],
       },
       {
         href: "/users",

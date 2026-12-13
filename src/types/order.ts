@@ -37,9 +37,17 @@ export interface OrderListItem {
   documentCategory?: DocumentCategory;
   orderNo?: string;
   orderDate?: string | null;
+  bookNoMoe?: string | null;
+  dateMoe?: string | null;
   orderType?: OrderType;
   subject: string;
   status: OrderStatus;
+  data?: string | null;
+  statusHistory?: Array<{
+    toStatus: OrderStatus | "ASSIGNED" | (string & {});
+    createdAt?: string;
+    changedAt?: string;
+  }>;
   slaStatus?: string;
   dueDate?: string | null;
   assignedTo: { id: string; fullname: string } | null;

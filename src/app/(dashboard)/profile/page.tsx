@@ -9,14 +9,14 @@ import {
 } from "@/lib/validation/auth";
 import { useAuthStore } from "@/stores/auth-store";
 import {
-    BadgeCheck,
-    Building2,
-    Loader2,
-    Lock,
-    Mail,
-    Phone,
-    Save,
-    User,
+  BadgeCheck,
+  Building2,
+  Loader2,
+  Lock,
+  Mail,
+  Phone,
+  Save,
+  User,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -25,7 +25,7 @@ const ROLE_LABELS: Record<string, string> = {
   DIRECTOR: "ผู้อำนวยการ",
   HEAD: "หัวหน้ากลุ่ม",
   STAFF: "เจ้าหน้าที่",
-  CLERK: "เสมียน",
+  CLERK: "น้องธุรการ",
   AGENCY: "เจ้าหน้าที่หน่วยงาน",
 };
 
@@ -105,10 +105,10 @@ export default function ProfilePage() {
       const payload =
         user?.affiliationSource === "EDUID"
           ? {
-              fullname: validated.data.fullname,
-              email: validated.data.email,
-              phone: validated.data.phone,
-            }
+            fullname: validated.data.fullname,
+            email: validated.data.email,
+            phone: validated.data.phone,
+          }
           : validated.data;
       const res = await fetch("/api/auth/profile", {
         method: "PUT",

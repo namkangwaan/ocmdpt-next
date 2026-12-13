@@ -23,13 +23,13 @@ const ROLE_LABELS: Record<string, string> = {
   DIRECTOR: "ผู้อำนวยการ",
   HEAD: "หัวหน้ากลุ่ม",
   STAFF: "เจ้าหน้าที่",
-  CLERK: "เสมียน",
+  CLERK: "น้องธุรการ",
   AGENCY: "เจ้าหน้าที่หน่วยงาน",
 };
 
 function useIsClient() {
   return useSyncExternalStore(
-    () => () => {},
+    () => () => { },
     () => true,
     () => false
   );

@@ -8,6 +8,7 @@ export { Input } from "./input";
 export type { InputProps } from "./input";
 
 export { ThaiDatePicker } from "./thai-date-picker";
+export { ThaiDateRangePicker } from "./thai-date-range-picker";
 export { formatThaiDate } from "@/lib/utils/thai-date";
 
 export { EmptyState } from "./empty-state";

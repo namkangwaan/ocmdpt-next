@@ -2,9 +2,9 @@ package handlers
 
 import (
 	"crypto/sha256"
-	"errors"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -25,31 +25,32 @@ import (
 // ── Schemas ───────────────────────────────────────────────────────────
 
 type createOrderInput struct {
-	UnitID           string           `json:"unitId"        example:"uuid-agency-id"`
-	DocumentCategory string           `json:"documentCategory" example:"ORDER"`
-	OrderNo          string           `json:"orderNo"          example:"99/2569"`
-	OrderYear        string           `json:"orderYear"        example:"2569"`
-	OrderDate        string           `json:"orderDate"        example:"2026-12-04"`
-	BookNoMoe        *string          `json:"bookNoMoe"     example:"ศธ 0206.3/1234"`
-	DateMoe          *string          `json:"dateMoe"`
-	BookNoOtepc      *string          `json:"bookNoOtepc"   example:"กคศ 0206.3/5678"`
-	DateOtepc        *string          `json:"dateOtepc"`
-	BookNoMission    string           `json:"bookNoMission" example:"ภารกิจ/999"`
-	DateMission      string           `json:"dateMission"`
-	Subject          string           `json:"subject"       example:"ขออนุมัติเลื่อนวิทยฐานะ ชำนาญการพิเศษ"`
-	OrderType        string           `json:"orderType"     example:"วิทยฐานะ"`
-	OrderTypeID      *string          `json:"orderTypeId"`
-	PositionTitle     string             `json:"positionTitle,omitempty"`
-	AcademicStanding  string             `json:"academicStanding,omitempty"`
-	CriteriaCircular  string             `json:"criteriaCircular,omitempty"`
-	PersonCount       int                `json:"personCount,omitempty"`
-	WitthayatanaItems []WitthayatanaItem `json:"witthayatanaItems,omitempty"`
-	MainFileToken     *string            `json:"mainFileToken"`
-	AttachmentTokens []string         `json:"attachmentTokens"`
-	Status               *string          `json:"status"` // "DRAFT" or "RECEIVED"
-	AttachedItems        []AttachedPerson `json:"attachedItems"`
-	AgencyNote           *string          `json:"agencyNote"`
-	SubmitAdditionalInfo bool             `json:"submitAdditionalInfo"`
+	BatchID              *string            `json:"batchId"`
+	UnitID               string             `json:"unitId"        example:"uuid-agency-id"`
+	DocumentCategory     string             `json:"documentCategory" example:"ORDER"`
+	OrderNo              string             `json:"orderNo"          example:"99/2569"`
+	OrderYear            string             `json:"orderYear"        example:"2569"`
+	OrderDate            string             `json:"orderDate"        example:"2026-12-04"`
+	BookNoMoe            *string            `json:"bookNoMoe"     example:"ศธ 0206.3/1234"`
+	DateMoe              *string            `json:"dateMoe"`
+	BookNoOtepc          *string            `json:"bookNoOtepc"   example:"กคศ 0206.3/5678"`
+	DateOtepc            *string            `json:"dateOtepc"`
+	BookNoMission        string             `json:"bookNoMission" example:"ภารกิจ/999"`
+	DateMission          string             `json:"dateMission"`
+	Subject              string             `json:"subject"       example:"ขออนุมัติเลื่อนวิทยฐานะ ชำนาญการพิเศษ"`
+	OrderType            string             `json:"orderType"     example:"วิทยฐานะ"`
+	OrderTypeID          *string            `json:"orderTypeId"`
+	PositionTitle        string             `json:"positionTitle,omitempty"`
+	AcademicStanding     string             `json:"academicStanding,omitempty"`
+	CriteriaCircular     string             `json:"criteriaCircular,omitempty"`
+	PersonCount          int                `json:"personCount,omitempty"`
+	WitthayatanaItems    []WitthayatanaItem `json:"witthayatanaItems,omitempty"`
+	MainFileToken        *string            `json:"mainFileToken"`
+	AttachmentTokens     []string           `json:"attachmentTokens"`
+	Status               *string            `json:"status"` // "DRAFT" or "RECEIVED"
+	AttachedItems        []AttachedPerson   `json:"attachedItems"`
+	AgencyNote           *string            `json:"agencyNote"`
+	SubmitAdditionalInfo bool               `json:"submitAdditionalInfo"`
 }
 
 type updateStatusInput struct {
@@ -58,9 +59,12 @@ type updateStatusInput struct {
 }
 
 type receiveOrderInput struct {
-	BookNoOtepc string  `json:"bookNoOtepc" binding:"required"`
-	DateOtepc   string  `json:"dateOtepc"   binding:"required"`
-	Note        *string `json:"note"`
+	BookNoOtepc   string  `json:"bookNoOtepc"`
+	BookNoMission string  `json:"bookNoMission"`
+	DateMission   string  `json:"dateMission"`
+	DateOtepc     string  `json:"dateOtepc"`
+	Note          *string `json:"note"`
+	ReceiveBatch  bool    `json:"receiveBatch"`
 }
 
 type WitthayatanaItem struct {
@@ -89,26 +93,27 @@ func generateIDCode(idCard string) string {
 }
 
 type OrderDataSchema struct {
-	DocumentCategory      string           `json:"documentCategory"`
-	DocumentCategoryLabel string           `json:"documentCategoryLabel"`
-	OrderNo               string           `json:"orderNo"`
-	OrderYear             string           `json:"orderYear,omitempty"`
-	OrderDate             string           `json:"orderDate"`
-	BookNoMoe             string           `json:"bookNoMoe"`
-	DateMoe               string           `json:"dateMoe"`
-	BookNoOtepc           string           `json:"bookNoOtepc"`
-	DateOtepc             string           `json:"dateOtepc"`
-	BookNoMission         string           `json:"bookNoMission"`
-	DateMission           string           `json:"dateMission"`
-	OrderType             string           `json:"orderType"`
-	OrderTypeID           string           `json:"orderTypeId,omitempty"`
+	BatchID               string             `json:"batchId,omitempty"`
+	DocumentCategory      string             `json:"documentCategory"`
+	DocumentCategoryLabel string             `json:"documentCategoryLabel"`
+	OrderNo               string             `json:"orderNo"`
+	OrderYear             string             `json:"orderYear,omitempty"`
+	OrderDate             string             `json:"orderDate"`
+	BookNoMoe             string             `json:"bookNoMoe"`
+	DateMoe               string             `json:"dateMoe"`
+	BookNoOtepc           string             `json:"bookNoOtepc"`
+	DateOtepc             string             `json:"dateOtepc"`
+	BookNoMission         string             `json:"bookNoMission"`
+	DateMission           string             `json:"dateMission"`
+	OrderType             string             `json:"orderType"`
+	OrderTypeID           string             `json:"orderTypeId,omitempty"`
 	PositionTitle         string             `json:"positionTitle,omitempty"`
 	AcademicStanding      string             `json:"academicStanding,omitempty"`
 	CriteriaCircular      string             `json:"criteriaCircular,omitempty"`
 	PersonCount           int                `json:"personCount,omitempty"`
 	WitthayatanaItems     []WitthayatanaItem `json:"witthayatanaItems,omitempty"`
 	AuditNotes            string             `json:"auditNotes"`
-	AttachedItems         []AttachedPerson `json:"attachedItems"`
+	AttachedItems         []AttachedPerson   `json:"attachedItems"`
 }
 
 func parseFlexibleDate(raw string) (*time.Time, error) {
@@ -143,28 +148,85 @@ func normalizeOptionalStrPtr(p *string) *string {
 }
 
 func normalizeDocumentCategory(raw string) (models.DocumentCategory, bool) {
-	switch strings.ToUpper(strings.TrimSpace(raw)) {
-	case string(models.DocCategoryOrder):
-		return models.DocCategoryOrder, true
-	case string(models.DocCategoryRequest):
-		return models.DocCategoryRequest, true
-	case string(models.DocCategoryOther):
-		return models.DocCategoryOther, true
-	default:
+	code := strings.ToUpper(strings.TrimSpace(raw))
+	if code == "" {
 		return "", false
 	}
+	if builtinDocumentCategoryCodes[code] {
+		return models.DocumentCategory(code), true
+	}
+	if names := documentCategoryNames(); len(names) > 0 {
+		if _, ok := names[code]; ok {
+			return models.DocumentCategory(code), true
+		}
+	}
+	return "", false
+}
+
+// parseMultiQuery reads repeated query keys and comma-separated values.
+// Example: ?orderType=a&orderType=b or ?orderType=a,b
+func parseMultiQuery(c *gin.Context, key string) []string {
+	seen := make(map[string]struct{})
+	out := make([]string, 0)
+	add := func(raw string) {
+		for _, part := range strings.Split(raw, ",") {
+			v := strings.TrimSpace(part)
+			if v == "" {
+				continue
+			}
+			if _, ok := seen[v]; ok {
+				continue
+			}
+			seen[v] = struct{}{}
+			out = append(out, v)
+		}
+	}
+	for _, v := range c.QueryArray(key) {
+		add(v)
+	}
+	if len(out) == 0 {
+		add(c.Query(key))
+	}
+	return out
 }
 
 func categoryLabel(cat models.DocumentCategory) string {
+	code := strings.ToUpper(strings.TrimSpace(string(cat)))
+	if names := documentCategoryNames(); len(names) > 0 {
+		if name := strings.TrimSpace(names[code]); name != "" {
+			return name
+		}
+	}
+	switch models.DocumentCategory(code) {
+	case models.DocCategoryOrder:
+		return "คำสั่ง"
+	case models.DocCategoryRequest:
+		return "คำขอ"
+	case models.DocCategoryMeetingMinutes:
+		return "รายงานการประชุม"
+	case models.DocCategoryOther:
+		return "อื่น ๆ"
+	default:
+		return code
+	}
+}
+
+func documentTerm(cat models.DocumentCategory) string {
 	switch cat {
 	case models.DocCategoryOrder:
 		return "คำสั่ง"
 	case models.DocCategoryRequest:
 		return "คำขอ"
+	case models.DocCategoryMeetingMinutes:
+		return "รายงานการประชุม"
 	case models.DocCategoryOther:
-		return "อื่น ๆ"
+		return "เอกสาร"
 	default:
-		return ""
+		cleaned := strings.TrimSpace(strings.TrimRight(categoryLabel(cat), "ฯ"))
+		if cleaned != "" {
+			return cleaned
+		}
+		return "เอกสาร"
 	}
 }
 
@@ -187,14 +249,15 @@ func resolveAndValidateOrderInput(input *createOrderInput, isDraft bool, isAgenc
 	docCat, ok := normalizeDocumentCategory(input.DocumentCategory)
 	if !ok {
 		if requireCore {
-			return nil, "กรุณาเลือกรูปแบบเอกสาร / หนังสือราชการ (คำสั่ง / คำขอ / อื่น ๆ)"
+			return nil, "กรุณาเลือกรูปแบบเอกสาร / หนังสือราชการ"
 		}
 		docCat = models.DocCategoryOrder
 	}
+	term := documentTerm(docCat)
 
 	orderDate, err := parseFlexibleDate(input.OrderDate)
 	if err != nil {
-		return nil, "รูปแบบวันที่ลงคำสั่งไม่ถูกต้อง"
+		return nil, fmt.Sprintf("รูปแบบวันที่ลง%sไม่ถูกต้อง", term)
 	}
 	dateMission, err := parseFlexibleDate(input.DateMission)
 	if err != nil {
@@ -216,13 +279,21 @@ func resolveAndValidateOrderInput(input *createOrderInput, isDraft bool, isAgenc
 
 	if requireCore {
 		if orderDate == nil {
-			return nil, "กรุณาระบุวันที่ลงคำสั่ง"
+			return nil, fmt.Sprintf("กรุณาระบุวันที่ลง%s", term)
+		}
+		if isAgency {
+			if input.BookNoMoe == nil || strings.TrimSpace(*input.BookNoMoe) == "" {
+				return nil, "กรุณากรอกเลขที่ / วันที่ (หนังสือนำส่ง)"
+			}
+			if dateMoe == nil {
+				return nil, "กรุณาเลือกวันที่หนังสือส่ง"
+			}
 		}
 		if strings.TrimSpace(input.Subject) == "" {
-			return nil, "กรุณากรอกชื่อเรื่องคำสั่ง"
+			return nil, fmt.Sprintf("กรุณากรอกชื่อเรื่อง%s", term)
 		}
 		if mainToken == nil {
-			return nil, "กรุณาอัปโหลดไฟล์คำสั่งหลัก (PDF)"
+			return nil, fmt.Sprintf("กรุณาอัปโหลดไฟล์%sหลัก (PDF หรือรูปภาพ)", term)
 		}
 	}
 
@@ -254,9 +325,19 @@ func resolveAndValidateOrderInput(input *createOrderInput, isDraft bool, isAgenc
 		if orderTypeName == "" {
 			orderTypeName = "คำขอ"
 		}
+	case models.DocCategoryMeetingMinutes:
+		orderTypeID = nil
+		if orderTypeName == "" {
+			orderTypeName = "รายงานการประชุม"
+		}
 	case models.DocCategoryOther:
 		orderTypeID = nil
 		orderTypeName = "อื่นๆ"
+	default:
+		orderTypeID = nil
+		if orderTypeName == "" {
+			orderTypeName = categoryLabel(docCat)
+		}
 	}
 
 	if docCat == models.DocCategoryOrder && orderTypeName == "วิทยฐานะ" {
@@ -344,6 +425,7 @@ func buildOrderData(input createOrderInput, resolved *resolvedOrderFields, exist
 	}
 
 	dataMap := OrderDataSchema{
+		BatchID:               ptrToString(input.BatchID),
 		DocumentCategory:      string(resolved.Category),
 		DocumentCategoryLabel: categoryLabel(resolved.Category),
 		OrderNo:               resolved.OrderNo,
@@ -419,6 +501,26 @@ func orderAccessDenial(c *gin.Context, order *models.Order, userID string, role 
 	}
 }
 
+func notifyAgencySubmittedOrder(userID string, agencyID string, agencyName string, order *models.Order) {
+	clerks := findAgencyStaffByRole(agencyID, models.RoleClerk)
+	if len(clerks) == 0 {
+		clerks = findGroupUsersByRole(order.GroupID, models.RoleClerk)
+	}
+	if len(clerks) == 0 && isHeadAssignGroup(order.GroupID) {
+		clerks = findGroupUsersByRole(order.GroupID, models.RoleStaff)
+	}
+	createAndPushNotifications(
+		clerks,
+		userID,
+		&order.ID,
+		ws.EventOrderCreated,
+		"คำสั่งใหม่จาก "+agencyName,
+		fmt.Sprintf("%s ส่งคำสั่ง %s (%s) รอลงทะเบียนรับ", agencyName, order.OrderCode, order.Subject),
+		"info",
+		"/orders/"+order.ID,
+	)
+}
+
 func checkOrderAccess(c *gin.Context, order *models.Order, userID string, role models.Role, groupID *string) bool {
 	if msg := orderAccessDenial(c, order, userID, role, groupID); msg != "" {
 		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": msg})
@@ -434,7 +536,10 @@ func ListOrders(c *gin.Context) {
 	search := strings.TrimSpace(c.Query("search"))
 
 	query := db.DB.Model(&models.Order{}).
-		Preload("Unit").Preload("Unit.Group").Preload("AssignedTo")
+		Preload("Unit").Preload("Unit.Group").Preload("AssignedTo").
+		Preload("StatusHistory", func(tx *gorm.DB) *gorm.DB {
+			return tx.Where("to_status = ?", models.StatusReceived).Order("created_at DESC")
+		})
 
 	switch role {
 	case models.RoleClerk:
@@ -479,17 +584,56 @@ func ListOrders(c *gin.Context) {
 		query = query.Where("status != ?", models.StatusDraft)
 	}
 
-	if s := c.Query("status"); s != "" {
-		query = query.Where("orders.status = ?", s)
+	if statuses := parseMultiQuery(c, "status"); len(statuses) > 0 {
+		query = query.Where("orders.status IN ?", statuses)
+	}
+	if cats := parseMultiQuery(c, "documentCategory"); len(cats) > 0 {
+		upper := make([]string, 0, len(cats))
+		for _, cat := range cats {
+			upper = append(upper, strings.ToUpper(cat))
+		}
+		query = query.Where("orders.document_category IN ?", upper)
+	}
+	if ots := parseMultiQuery(c, "orderType"); len(ots) > 0 {
+		query = query.Where("orders.order_type IN ?", ots)
+	}
+	if unitIDs := parseMultiQuery(c, "unitId"); len(unitIDs) > 0 {
+		query = query.Where("orders.unit_id IN ?", unitIDs)
+	}
+	if from := strings.TrimSpace(c.Query("from")); from != "" {
+		query = query.Where("orders.created_at >= ?", from)
+	}
+	if to := strings.TrimSpace(c.Query("to")); to != "" {
+		query = query.Where("orders.created_at < (?::date + INTERVAL '1 day')", to)
 	}
 
 	if search != "" {
 		like := "%" + search + "%"
+		prefix := search + "%"
 		jsonSearch := fmt.Sprintf(`%%"idCard": "%s"%%`, search) // Pre-format for JSON matching
-		query = query.Where("orders.order_code ILIKE ? OR orders.subject ILIKE ? OR orders.data::text ILIKE ?", search, like, like)
+		// order_code = รหัสติดตามที่ AGENCY ได้หลังส่งเข้าระบบ; order_no = เลขที่บนเอกสาร
+		query = query.Where(`
+			orders.order_code ILIKE ? OR
+			orders.order_no ILIKE ? OR
+			orders.subject ILIKE ? OR
+			orders.data::text ILIKE ? OR
+			EXISTS (
+				SELECT 1 FROM agencies a
+				WHERE a.id = orders.unit_id
+				  AND a.deleted_at IS NULL
+				  AND (a.unit_name ILIKE ? OR a.short_name ILIKE ?)
+			)`,
+			like, like, like, like, like, like,
+		)
 		query = query.Order(clause.Expr{
-			SQL: `CASE WHEN orders.order_code = ? THEN 0 WHEN orders.order_code ILIKE ? THEN 1 WHEN orders.data::text ILIKE ? THEN 2 ELSE 3 END`,
-			Vars: []any{search, search + "%", jsonSearch},
+			SQL: `CASE
+				WHEN orders.order_code = ? THEN 0
+				WHEN orders.order_code ILIKE ? THEN 1
+				WHEN orders.order_no ILIKE ? THEN 2
+				WHEN orders.data::text ILIKE ? THEN 3
+				ELSE 4
+			END`,
+			Vars: []any{search, prefix, like, jsonSearch},
 		})
 	}
 
@@ -543,6 +687,10 @@ func CreateOrder(c *gin.Context) {
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "ข้อมูลไม่ถูกต้อง"})
 		return
+	}
+	if role == models.RoleAgency {
+		// Registration numbers are assigned by CLERK on receipt, never by the agency.
+		clearOfficeRegistrationInput(&input)
 	}
 
 	if role == models.RoleAgency {
@@ -612,9 +760,10 @@ func CreateOrder(c *gin.Context) {
 				return err
 			}
 			seq := count + 1
+			docLetter := models.OrderCodeCategoryLetter(resolved.Category)
 			var orderCode string
 			for {
-				orderCode = fmt.Sprintf("%s-%s-%04d-%02d", agency.AffiliationCode, agency.ShortName, seq, (codeYear+543)%100)
+				orderCode = fmt.Sprintf("oCMD-%s-%02d-%s-%04d", docLetter, (codeYear+543)%100, agency.AffiliationCode, seq)
 				var exists int64
 				if err := tx.Unscoped().Model(&models.Order{}).Where("order_code = ?", orderCode).Count(&exists).Error; err != nil {
 					return err
@@ -626,13 +775,14 @@ func CreateOrder(c *gin.Context) {
 			}
 
 			order = models.Order{
-				UnitID:           input.UnitID,
-				OrderCode:        orderCode,
-				DocumentCategory: resolved.Category,
-				OrderNo:          resolved.OrderNo,
-				OrderDate:        resolved.OrderDate,
-				Subject:          strings.TrimSpace(input.Subject),
-				Affiliation:      agency.ParentAffiliation,
+				BatchID:             normalizeOptionalStrPtr(input.BatchID),
+				UnitID:              input.UnitID,
+				OrderCode:           orderCode,
+				DocumentCategory:    resolved.Category,
+				OrderNo:             resolved.OrderNo,
+				OrderDate:           resolved.OrderDate,
+				Subject:             strings.TrimSpace(input.Subject),
+				Affiliation:         agency.ParentAffiliation,
 				OrderType:           resolved.OrderType,
 				OrderTypeID:         resolved.OrderTypeID,
 				CriteriaCircular:    criteriaCircular,
@@ -640,12 +790,15 @@ func CreateOrder(c *gin.Context) {
 				Status:              status,
 				Data:                jsonData,
 				WitthayatanaDetails: witthayatanaJSON,
-				MainFileToken:    resolved.MainToken,
-				AttachmentTokens: input.AttachmentTokens,
-				CreatedByID:      &userID,
-				GroupID:          agency.GroupID,
+				MainFileToken:       resolved.MainToken,
+				AttachmentTokens:    input.AttachmentTokens,
+				CreatedByID:         &userID,
+				GroupID:             agency.GroupID,
 			}
 			if err := tx.Create(&order).Error; err != nil {
+				return err
+			}
+			if err := MarkFilesLinked(tx, order.ID, order.MainFileToken, order.AttachmentTokens); err != nil {
 				return err
 			}
 			return tx.Create(&models.StatusHistory{OrderID: order.ID, ToStatus: status, ChangedBy: userID}).Error
@@ -664,23 +817,7 @@ func CreateOrder(c *gin.Context) {
 		groupStr = *order.GroupID
 	}
 	if role == models.RoleAgency {
-		clerks := findAgencyStaffByRole(agency.ID, models.RoleClerk)
-		if len(clerks) == 0 {
-			clerks = findGroupUsersByRole(order.GroupID, models.RoleClerk)
-		}
-		if len(clerks) == 0 && isHeadAssignGroup(order.GroupID) {
-			clerks = findGroupUsersByRole(order.GroupID, models.RoleStaff)
-		}
-		createAndPushNotifications(
-			clerks,
-			userID,
-			&order.ID,
-			ws.EventOrderCreated,
-			"คำสั่งใหม่จาก "+agency.UnitName,
-			fmt.Sprintf("%s ส่งคำสั่ง %s (%s) รอลงทะเบียนรับ", agency.UnitName, order.OrderCode, order.Subject),
-			"info",
-			"/orders/"+order.ID,
-		)
+		notifyAgencySubmittedOrder(userID, agency.ID, agency.UnitName, &order)
 	} else if status == models.StatusReceived {
 		// CLERK paper-intake follows HEAD_ASSIGN first so HEAD gets notified to assign.
 		heads := findGroupUsersByRole(order.GroupID, models.RoleHead)
@@ -716,6 +853,10 @@ func UpdateOrder(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "ข้อมูลไม่ถูกต้อง"})
 		return
 	}
+	if role == models.RoleAgency {
+		// Registration numbers are assigned by CLERK on receipt, never by the agency.
+		clearOfficeRegistrationInput(&input)
+	}
 
 	if role == models.RoleAgency {
 		agencyID := middleware.GetAgencyID(c)
@@ -740,6 +881,11 @@ func UpdateOrder(c *gin.Context) {
 
 	if !checkOrderAccess(c, &order, userID, role, groupID) {
 		return
+	}
+
+	if role == models.RoleAgency {
+		// Keep whatever CLERK registered; the agency can neither set nor wipe these values.
+		keepOfficeRegistration(&input, order.Data)
 	}
 
 	prevStatus := order.Status
@@ -816,6 +962,9 @@ func UpdateOrder(c *gin.Context) {
 		}
 		if res.RowsAffected == 0 {
 			return errStateConflict
+		}
+		if err := MarkFilesLinked(tx, order.ID, resolved.MainToken, input.AttachmentTokens); err != nil {
+			return err
 		}
 		if agencyNotePtr != nil {
 			if err := tx.Create(&models.OrderNote{
@@ -1022,32 +1171,32 @@ func UpdateOrderStatus(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true})
 }
 
-// POST /api/orders/:id/receive — CLERK registers incoming book number & date to transition DRAFT -> RECEIVED
+// POST /api/orders/:id/receive — CLERK/mapped STAFF registers incoming receipt numbers & date to transition DRAFT -> RECEIVED
 func ReceiveOrder(c *gin.Context) {
 	userID, role, groupID := middleware.GetClaims(c)
-	if role != models.RoleAdmin && role != models.RoleHead && !hasClerkPrivilege(role, groupID) {
-		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "ไม่มีสิทธิ์ลงทะเบียนรับหนังสือ (เฉพาะ CLERK หรือ STAFF กลุ่มงานที่ 3)"})
-		return
-	}
-
 	id := c.Param("id")
 	var input receiveOrderInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "กรุณาระบุเลขที่หนังสือรับและวันที่ลงรับหนังสือ"})
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "ข้อมูลไม่ถูกต้อง"})
 		return
 	}
 
-	bookNo := strings.TrimSpace(input.BookNoOtepc)
-	dateStr := strings.TrimSpace(input.DateOtepc)
-	if bookNo == "" || dateStr == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "เลขที่หนังสือรับและวันที่ลงรับหนังสือต้องไม่ว่าง"})
+	bookNoOtepc := strings.TrimSpace(input.BookNoOtepc)
+	bookNoMission := strings.TrimSpace(input.BookNoMission)
+	dateMissionStr := strings.TrimSpace(input.DateMission)
+	if dateMissionStr == "" {
+		dateMissionStr = strings.TrimSpace(input.DateOtepc)
+	}
+	if bookNoMission == "" || dateMissionStr == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "กรุณาระบุเลขรับ ภต. และวันที่ลงรับ ภต."})
 		return
 	}
-	parsedDate, err := parseFlexibleDate(dateStr)
+	parsedDate, err := parseFlexibleDate(dateMissionStr)
 	if err != nil || parsedDate == nil {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "รูปแบบวันที่ลงรับหนังสือไม่ถูกต้อง"})
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "รูปแบบวันที่ลงรับไม่ถูกต้อง"})
 		return
 	}
+	formattedDate := parsedDate.Format("2006-01-02")
 
 	var order models.Order
 	if err := db.DB.First(&order, "id = ?", id).Error; err != nil {
@@ -1055,15 +1204,27 @@ func ReceiveOrder(c *gin.Context) {
 		return
 	}
 
-	if !checkOrderAccess(c, &order, userID, role, groupID) {
+	isMappedStaff := false
+	if role == models.RoleStaff {
+		var cnt int64
+		if err := db.DB.Model(&models.StaffAgency{}).
+			Where("user_id = ? AND agency_id = ? AND deleted_at IS NULL", userID, order.UnitID).
+			Count(&cnt).Error; err == nil && cnt > 0 {
+			isMappedStaff = true
+		}
+	}
+	if role != models.RoleAdmin && role != models.RoleHead && !hasClerkPrivilege(role, groupID) && !isMappedStaff {
+		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "ไม่มีสิทธิ์ลงทะเบียนรับหนังสือ (เฉพาะ CLERK หรือ STAFF ที่รับผิดชอบหน่วยงาน)"})
+		return
+	}
+
+	if !isMappedStaff && !checkOrderAccess(c, &order, userID, role, groupID) {
 		return
 	}
 
 	if order.Status != models.StatusDraft {
-		// A retry of a receive that already succeeded with the same book number and date
-		// returns success instead of an error.
-		if order.Status == models.StatusReceived && receivedWith(order.Data, bookNo, parsedDate.Format("2006-01-02")) {
-			c.JSON(http.StatusOK, gin.H{"success": true, "message": "ลงทะเบียนรับหนังสือเรียบร้อยแล้ว"})
+		if order.Status == models.StatusReceived && receivedWith(order.Data, bookNoOtepc, formattedDate) {
+			c.JSON(http.StatusOK, gin.H{"success": true, "receivedCount": 1, "message": "ลงทะเบียนรับหนังสือเรียบร้อยแล้ว"})
 			return
 		}
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "สามารถลงทะเบียนรับได้เฉพาะรายการที่รอลงทะเบียนรับเท่านั้น"})
@@ -1077,54 +1238,86 @@ func ReceiveOrder(c *gin.Context) {
 		unitLabel = "หน่วยงาน"
 	}
 
-	var dataMap map[string]any
-	if err := json.Unmarshal([]byte(order.Data), &dataMap); err != nil || dataMap == nil {
-		dataMap = map[string]any{}
-	}
-	dataMap["bookNoOtepc"] = bookNo
-	dataMap["dateOtepc"] = parsedDate.Format("2006-01-02")
-
-	updatedDataBytes, err := json.Marshal(dataMap)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "เตรียมข้อมูลไม่สำเร็จ"})
-		return
-	}
-
-	// Mandatory HEAD assignment gate: order enters RECEIVED awaiting HEAD assignment.
 	finalStatus := models.StatusReceived
 	staffIDs := findAgencyStaffByRole(order.UnitID, models.RoleStaff)
 
-	fromStatus := order.Status
-	noteText := fmt.Sprintf("ลงทะเบียนรับหนังสือเลขที่ %s วันที่ %s", bookNo, parsedDate.Format("2006-01-02"))
+	noteText := fmt.Sprintf("ลงทะเบียนรับหนังสือ เลขรับ ภต. %s วันที่ %s", bookNoMission, formattedDate)
+	if bookNoOtepc != "" {
+		noteText = fmt.Sprintf("ลงทะเบียนรับหนังสือ ก.ค.ศ. %s / ภต. %s วันที่ %s", bookNoOtepc, bookNoMission, formattedDate)
+	}
 	if input.Note != nil && strings.TrimSpace(*input.Note) != "" {
 		noteText = noteText + " — " + strings.TrimSpace(*input.Note)
 	}
+
+	applyReceiveData := func(rawData string) (string, error) {
+		var dataMap map[string]any
+		if err := json.Unmarshal([]byte(rawData), &dataMap); err != nil || dataMap == nil {
+			dataMap = map[string]any{}
+		}
+		if bookNoOtepc != "" {
+			dataMap["bookNoOtepc"] = bookNoOtepc
+		}
+		dataMap["bookNoMission"] = bookNoMission
+		dataMap["dateMission"] = formattedDate
+		if strings.TrimSpace(input.DateOtepc) != "" {
+			dataMap["dateOtepc"] = formattedDate
+		}
+		b, err := json.Marshal(dataMap)
+		return string(b), err
+	}
+
+	var receivedCount int
 	txErr := db.DB.Transaction(func(tx *gorm.DB) error {
-		updateFields := map[string]any{
-			"status": finalStatus,
-			"data":   string(updatedDataBytes),
+		targets := []models.Order{order}
+		if input.ReceiveBatch && order.BatchID != nil && strings.TrimSpace(*order.BatchID) != "" {
+			var siblings []models.Order
+			if err := tx.Where("batch_id = ? AND unit_id = ? AND status = ? AND id != ? AND deleted_at IS NULL",
+				*order.BatchID, order.UnitID, models.StatusDraft, order.ID).Find(&siblings).Error; err != nil {
+				return err
+			}
+			targets = append(targets, siblings...)
 		}
-		res := tx.Model(&order).Where("status = ?", models.StatusDraft).Updates(updateFields)
-		if res.Error != nil {
-			return res.Error
+
+		for _, target := range targets {
+			updatedJSON, err := applyReceiveData(target.Data)
+			if err != nil {
+				return err
+			}
+			fromStatus := target.Status
+			res := tx.Model(&models.Order{}).
+				Where("id = ? AND status = ?", target.ID, models.StatusDraft).
+				Updates(map[string]any{
+					"status": finalStatus,
+					"data":   updatedJSON,
+				})
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected == 0 {
+				if target.ID == order.ID {
+					return errStateConflict
+				}
+				continue
+			}
+			if err := tx.Create(&models.StatusHistory{
+				OrderID:    target.ID,
+				FromStatus: &fromStatus,
+				ToStatus:   models.StatusReceived,
+				ChangedBy:  userID,
+				Note:       &noteText,
+			}).Error; err != nil {
+				return err
+			}
+			receivedCount++
 		}
-		if res.RowsAffected == 0 {
-			return errStateConflict
-		}
-		return tx.Create(&models.StatusHistory{
-			OrderID:    order.ID,
-			FromStatus: &fromStatus,
-			ToStatus:   models.StatusReceived,
-			ChangedBy:  userID,
-			Note:       &noteText,
-		}).Error
+		return nil
 	})
 	if errors.Is(txErr, errStateConflict) {
 		var current models.Order
 		if err := db.DB.Select("status", "data").First(&current, "id = ?", order.ID).Error; err == nil &&
 			current.Status == models.StatusReceived &&
-			receivedWith(current.Data, bookNo, parsedDate.Format("2006-01-02")) {
-			c.JSON(http.StatusOK, gin.H{"success": true, "message": "ลงทะเบียนรับหนังสือเรียบร้อยแล้ว"})
+			receivedWith(current.Data, bookNoOtepc, formattedDate) {
+			c.JSON(http.StatusOK, gin.H{"success": true, "receivedCount": 1, "message": "ลงทะเบียนรับหนังสือเรียบร้อยแล้ว"})
 			return
 		}
 		c.JSON(http.StatusConflict, gin.H{"success": false, "message": "รายการนี้ถูกลงทะเบียนรับโดยผู้อื่นแล้ว"})
@@ -1145,7 +1338,7 @@ func ReceiveOrder(c *gin.Context) {
 		&order.ID,
 		ws.EventStatusChanged,
 		"ลงทะเบียนรับคำสั่งแล้ว",
-		fmt.Sprintf("คำสั่ง %s ลงทะเบียนรับเลขที่ %s แล้ว", order.OrderCode, bookNo),
+		fmt.Sprintf("คำสั่ง %s ลงทะเบียนรับเลข ภต. %s แล้ว", order.OrderCode, bookNoMission),
 		"success",
 		"/orders/"+order.ID,
 	)
@@ -1177,7 +1370,11 @@ func ReceiveOrder(c *gin.Context) {
 		"toStatus":  finalStatus,
 	})
 
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": "ลงทะเบียนรับหนังสือเรียบร้อยแล้ว"})
+	c.JSON(http.StatusOK, gin.H{
+		"success":       true,
+		"receivedCount": receivedCount,
+		"message":       "ลงทะเบียนรับหนังสือเรียบร้อยแล้ว",
+	})
 }
 
 // receivedWith reports whether order data already records this receive book number and date.
@@ -1232,11 +1429,15 @@ func GetSLAOverview(c *gin.Context) {
 }
 
 func ptrToString(s *string) string {
-	if s == nil { return "" }
+	if s == nil {
+		return ""
+	}
 	return *s
 }
 func timePtrToString(t *time.Time) string {
-	if t == nil { return "" }
+	if t == nil {
+		return ""
+	}
 	return t.Format("2006-01-02")
 }
 func strPtr(s string) *string { return &s }
@@ -1369,5 +1570,37 @@ func fillStatusHistoryActors(history []models.StatusHistory) {
 			actor := a
 			history[i].ChangedByUser = &actor
 		}
+	}
+}
+
+// clearOfficeRegistrationInput drops the OTEPC receipt number/date, which only CLERK/STAFF may set.
+// (BookNoMission/DateMission stay: the agency supplies them itself.)
+func clearOfficeRegistrationInput(input *createOrderInput) {
+	input.BookNoOtepc = nil
+	input.DateOtepc = nil
+	input.BookNoMission = ""
+	input.DateMission = ""
+}
+
+// keepOfficeRegistration restores the stored OTEPC receipt numbers/dates after an agency edit.
+func keepOfficeRegistration(input *createOrderInput, storedData string) {
+	clearOfficeRegistrationInput(input)
+	var stored OrderDataSchema
+	if err := json.Unmarshal([]byte(storedData), &stored); err != nil {
+		return
+	}
+	if stored.BookNoOtepc != "" {
+		v := stored.BookNoOtepc
+		input.BookNoOtepc = &v
+	}
+	if stored.DateOtepc != "" {
+		v := stored.DateOtepc
+		input.DateOtepc = &v
+	}
+	if stored.BookNoMission != "" {
+		input.BookNoMission = stored.BookNoMission
+	}
+	if stored.DateMission != "" {
+		input.DateMission = stored.DateMission
 	}
 }

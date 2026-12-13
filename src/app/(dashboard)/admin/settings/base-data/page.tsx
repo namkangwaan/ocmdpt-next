@@ -50,13 +50,33 @@ interface PositionStandingLink {
   standingId: string;
 }
 
-type ActiveTab = "order-types" | "order-subjects" | "positions-standings" | "links";
-type ModalKind = "order-type" | "position" | "standing" | "order-subject";
+interface DocumentCategoryItem {
+  id: string;
+  code: string;
+  name: string;
+  description: string;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+type ActiveTab =
+  | "document-categories"
+  | "order-types"
+  | "order-subjects"
+  | "positions-standings"
+  | "links";
+type ModalKind =
+  | "document-category"
+  | "order-type"
+  | "position"
+  | "standing"
+  | "order-subject";
 
 export default function BaseDataSettingsPage() {
   const { success, error } = useToast();
-  const [activeTab, setActiveTab] = useState<ActiveTab>("order-types");
+  const [activeTab, setActiveTab] = useState<ActiveTab>("document-categories");
 
+  const [documentCategories, setDocumentCategories] = useState<DocumentCategoryItem[]>([]);
   const [types, setTypes] = useState<OrderType[]>([]);
   const [subjects, setSubjects] = useState<MasterItem[]>([]);
   const [positions, setPositions] = useState<MasterItem[]>([]);
@@ -70,10 +90,18 @@ export default function BaseDataSettingsPage() {
   const [showModal, setShowModal] = useState(false);
   const [modalKind, setModalKind] = useState<ModalKind>("order-type");
   const [editingOrderType, setEditingOrderType] = useState<OrderType | null>(null);
+  const [editingDocCategory, setEditingDocCategory] = useState<DocumentCategoryItem | null>(null);
   const [editingMaster, setEditingMaster] = useState<MasterItem | null>(null);
   const [saving, setSaving] = useState(false);
 
   const [orderTypeForm, setOrderTypeForm] = useState({ typeName: "", description: "" });
+  const [docCategoryForm, setDocCategoryForm] = useState({
+    code: "",
+    name: "",
+    description: "",
+    sortOrder: 0,
+    isActive: true,
+  });
   const [masterForm, setMasterForm] = useState({
     name: "",
     orderTypeName: "",
@@ -91,12 +119,23 @@ export default function BaseDataSettingsPage() {
   const fetchAllData = useCallback(async () => {
     setLoading(true);
     try {
-      const [otRes, wRes, subRes] = await Promise.all([
+      const [dcRes, otRes, wRes, subRes] = await Promise.all([
+        fetch("/api/admin/document-categories", { credentials: "include" }),
         fetch("/api/config/order-types", { credentials: "include" }),
         fetch("/api/admin/witthayatana", { credentials: "include" }),
         fetch("/api/admin/order-subjects", { credentials: "include" }),
       ]);
-      const [otData, wData, subData] = await Promise.all([otRes.json(), wRes.json(), subRes.json()]);
+      const [dcData, otData, wData, subData] = await Promise.all([
+        dcRes.json(),
+        otRes.json(),
+        wRes.json(),
+        subRes.json(),
+      ]);
+      if (dcData.success) {
+        setDocumentCategories(Array.isArray(dcData.data) ? dcData.data : []);
+      } else {
+        error("โหลดรูปแบบเอกสารไม่สำเร็จ", dcData.message);
+      }
       if (otData.success) {
         setTypes(Array.isArray(otData.data) ? otData.data : []);
       } else {
@@ -152,6 +191,17 @@ export default function BaseDataSettingsPage() {
     [types, search],
   );
 
+  const filteredDocumentCategories = useMemo(
+    () =>
+      documentCategories.filter(
+        (c) =>
+          c.name.toLowerCase().includes(search.toLowerCase()) ||
+          c.code.toLowerCase().includes(search.toLowerCase()) ||
+          c.description.toLowerCase().includes(search.toLowerCase()),
+      ),
+    [documentCategories, search],
+  );
+
   const filteredSubjects = useMemo(
     () =>
       subjects.filter((s) =>
@@ -160,8 +210,34 @@ export default function BaseDataSettingsPage() {
     [subjects, search],
   );
 
+  const openDocCategoryModal = (item: DocumentCategoryItem | null) => {
+    setModalKind("document-category");
+    setEditingDocCategory(item);
+    setEditingOrderType(null);
+    setEditingMaster(null);
+    setDocCategoryForm(
+      item
+        ? {
+            code: item.code,
+            name: item.name,
+            description: item.description,
+            sortOrder: item.sortOrder,
+            isActive: item.isActive,
+          }
+        : {
+            code: "",
+            name: "",
+            description: "",
+            sortOrder: documentCategories.length + 1,
+            isActive: true,
+          },
+    );
+    setShowModal(true);
+  };
+
   const openOrderTypeModal = (item: OrderType | null) => {
     setModalKind("order-type");
+    setEditingDocCategory(null);
     setEditingOrderType(item);
     setEditingMaster(null);
     setOrderTypeForm(
@@ -202,7 +278,23 @@ export default function BaseDataSettingsPage() {
     let method: "POST" | "PUT" = "POST";
     let bodyJson = "";
 
-    if (modalKind === "order-type") {
+    if (modalKind === "document-category") {
+      if (!docCategoryForm.name.trim()) {
+        error("ข้อมูลไม่ถูกต้อง", "กรุณาระบุชื่อรูปแบบเอกสาร / หนังสือราชการ");
+        return;
+      }
+      url = editingDocCategory
+        ? `/api/admin/document-categories/${editingDocCategory.id}`
+        : "/api/admin/document-categories";
+      method = editingDocCategory ? "PUT" : "POST";
+      bodyJson = JSON.stringify({
+        code: docCategoryForm.code.trim(),
+        name: docCategoryForm.name.trim(),
+        description: docCategoryForm.description.trim(),
+        sortOrder: Number(docCategoryForm.sortOrder) || 0,
+        isActive: docCategoryForm.isActive,
+      });
+    } else if (modalKind === "order-type") {
       const validated = validateOrderTypeForm(orderTypeForm);
       if (!validated.success) {
         error("ข้อมูลไม่ถูกต้อง", validated.firstError);
@@ -256,6 +348,25 @@ export default function BaseDataSettingsPage() {
       error("เกิดข้อผิดพลาด", "ไม่สามารถบันทึกข้อมูลได้");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleDeleteDocCategory = async (item: DocumentCategoryItem) => {
+    if (!confirm(`ยืนยันการลบรูปแบบเอกสาร "${item.name}"?`)) return;
+    try {
+      const res = await fetch(`/api/admin/document-categories/${item.id}`, {
+        method: "DELETE",
+        headers: { "X-Requested-With": "XMLHttpRequest" },
+      });
+      const data = await res.json();
+      if (data.success) {
+        success("ลบรูปแบบเอกสารเรียบร้อยแล้ว");
+        fetchAllData();
+      } else {
+        error("ลบไม่สำเร็จ", data.message);
+      }
+    } catch {
+      error("เกิดข้อผิดพลาดในการลบ");
     }
   };
 
@@ -361,6 +472,15 @@ export default function BaseDataSettingsPage() {
           </div>
         </div>
 
+        {activeTab === "document-categories" && (
+          <button
+            type="button"
+            onClick={() => openDocCategoryModal(null)}
+            className="flex items-center gap-2 px-5 py-2.5 bg-primary text-white rounded-xl font-bold text-sm hover:bg-primary-700 shadow-sm transition-colors"
+          >
+            <Plus className="w-4 h-4" aria-hidden="true" /> เพิ่มรูปแบบเอกสาร
+          </button>
+        )}
         {activeTab === "order-types" && (
           <button
             type="button"
@@ -420,6 +540,20 @@ export default function BaseDataSettingsPage() {
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
         <button
           type="button"
+          aria-pressed={activeTab === "document-categories"}
+          onClick={() => setActiveTab("document-categories")}
+          className={cn(
+            "px-4 py-2 rounded-xl text-sm font-bold transition-colors border flex items-center gap-2",
+            activeTab === "document-categories"
+              ? "bg-primary-50 text-primary border-primary hover:bg-primary-100"
+              : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-primary",
+          )}
+        >
+          <FileText className="w-4 h-4" aria-hidden="true" />
+          รูปแบบเอกสาร / หนังสือราชการ ({documentCategories.length})
+        </button>
+        <button
+          type="button"
           aria-pressed={activeTab === "order-types"}
           onClick={() => setActiveTab("order-types")}
           className={cn(
@@ -475,6 +609,101 @@ export default function BaseDataSettingsPage() {
           ความเชื่อมโยงตำแหน่ง ↔ วิทยฐานะ
         </button>
       </div>
+
+      {/* Tab 0: Document Categories */}
+      {activeTab === "document-categories" && (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="p-6 border-b border-slate-100 flex items-center gap-4">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" aria-hidden="true" />
+              <input
+                type="text"
+                placeholder="ค้นหารูปแบบเอกสาร / หนังสือราชการ..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-100"
+              />
+            </div>
+          </div>
+
+          {loading ? (
+            <div className="py-20 text-center">
+              <Loader2 className="w-8 h-8 animate-spin mx-auto text-slate-300" aria-hidden="true" />
+            </div>
+          ) : filteredDocumentCategories.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead>
+                  <tr className="bg-slate-50">
+                    <th className="px-6 py-4 text-xs font-bold tracking-wider text-slate-500 w-20">ลำดับ</th>
+                    <th className="px-6 py-4 text-xs font-bold tracking-wider text-slate-500">รูปแบบเอกสาร / หนังสือราชการ</th>
+                    <th className="px-6 py-4 text-xs font-bold tracking-wider text-slate-500 w-44">รหัสอ้างอิง</th>
+                    <th className="px-6 py-4 text-xs font-bold tracking-wider text-slate-500 w-32">สถานะ</th>
+                    <th className="px-6 py-4 text-right text-xs font-bold tracking-wider text-slate-500 w-32">จัดการ</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredDocumentCategories.map((c) => (
+                    <tr key={c.id} className="group hover:bg-slate-50/70 transition-colors">
+                      <td className="px-6 py-4 text-xs font-mono text-slate-500">{c.sortOrder}</td>
+                      <td className="px-6 py-4">
+                        <span className="text-sm font-semibold text-slate-900">{c.name}</span>
+                        {c.description && (
+                          <p className="text-xs text-slate-500 mt-0.5">{c.description}</p>
+                        )}
+                      </td>
+                      <td className="px-6 py-4">
+                        <span className="inline-flex px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-mono font-semibold">
+                          {c.code}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4">
+                        <span
+                          className={cn(
+                            "inline-flex px-2.5 py-1 rounded-full text-xs font-bold border",
+                            c.isActive
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : "bg-slate-100 text-slate-600 border-slate-200",
+                          )}
+                        >
+                          {c.isActive ? "เปิดใช้งาน" : "ปิดใช้งาน"}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            aria-label={`แก้ไข ${c.name}`}
+                            onClick={() => openDocCategoryModal(c)}
+                            className="p-2 hover:bg-primary-50 rounded-lg text-slate-500 hover:text-primary transition-colors"
+                          >
+                            <Edit2 className="w-4 h-4" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`ลบ ${c.name}`}
+                            onClick={() => handleDeleteDocCategory(c)}
+                            className="p-2 hover:bg-rose-50 rounded-lg text-slate-500 hover:text-rose-600 transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="py-20 text-center space-y-3">
+              <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mx-auto text-slate-300">
+                <AlertCircle className="w-8 h-8" aria-hidden="true" />
+              </div>
+              <p className="text-sm font-medium text-slate-500">ไม่พบข้อมูลที่ค้นหา</p>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Tab 1: Order Types */}
       {activeTab === "order-types" && (
@@ -889,7 +1118,11 @@ export default function BaseDataSettingsPage() {
           <div className="relative bg-white rounded-2xl p-8 w-full max-w-md shadow-2xl border border-slate-200 animate-in zoom-in-95">
             <div className="flex items-center justify-between mb-6">
               <h3 className="text-xl font-bold text-slate-900">
-                {modalKind === "order-type"
+                {modalKind === "document-category"
+                  ? editingDocCategory
+                    ? "แก้ไขรูปแบบเอกสาร / หนังสือราชการ"
+                    : "เพิ่มรูปแบบเอกสาร / หนังสือราชการ"
+                  : modalKind === "order-type"
                   ? editingOrderType
                     ? "แก้ไขประเภทคำสั่ง"
                     : "เพิ่มประเภทคำสั่งใหม่"
@@ -916,7 +1149,79 @@ export default function BaseDataSettingsPage() {
             </div>
 
             <form onSubmit={handleSaveModal} className="space-y-5">
-              {modalKind === "order-type" ? (
+              {modalKind === "document-category" ? (
+                <>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-600">
+                      ชื่อรูปแบบเอกสาร / หนังสือราชการ *
+                    </label>
+                    <input
+                      required
+                      value={docCategoryForm.name}
+                      onChange={(e) => setDocCategoryForm({ ...docCategoryForm, name: e.target.value })}
+                      className="shadcn-input"
+                      placeholder="เช่น คำสั่ง, คำขอฯ, รายงานการประชุม..."
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-600">
+                      รหัสอ้างอิง (ไม่บังคับ — ระบบสร้างอัตโนมัติหากเว้นว่าง)
+                    </label>
+                    <input
+                      value={docCategoryForm.code}
+                      onChange={(e) => setDocCategoryForm({ ...docCategoryForm, code: e.target.value })}
+                      className="shadcn-input font-mono"
+                      placeholder="เช่น MEETING_MINUTES"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-600">คำอธิบาย</label>
+                    <textarea
+                      value={docCategoryForm.description}
+                      onChange={(e) =>
+                        setDocCategoryForm({ ...docCategoryForm, description: e.target.value })
+                      }
+                      className="shadcn-input min-h-[88px] resize-none"
+                      placeholder="รายละเอียดเพิ่มเติมที่แสดงใต้ตัวเลือก..."
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-slate-600">ลำดับการแสดงผล</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={docCategoryForm.sortOrder}
+                        onChange={(e) =>
+                          setDocCategoryForm({
+                            ...docCategoryForm,
+                            sortOrder: Number(e.target.value) || 0,
+                          })
+                        }
+                        className="shadcn-input"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-slate-600">สถานะ</label>
+                      <button
+                        type="button"
+                        aria-pressed={docCategoryForm.isActive}
+                        onClick={() =>
+                          setDocCategoryForm((p) => ({ ...p, isActive: !p.isActive }))
+                        }
+                        className={cn(
+                          "h-10 w-full rounded-md border px-3 text-xs font-bold transition-colors",
+                          docCategoryForm.isActive
+                            ? "bg-primary-50 border-primary text-primary hover:bg-primary-100"
+                            : "bg-slate-100 border-slate-300 text-slate-600",
+                        )}
+                      >
+                        {docCategoryForm.isActive ? "เปิดใช้งาน" : "ปิดใช้งาน"}
+                      </button>
+                    </div>
+                  </div>
+                </>
+              ) : modalKind === "order-type" ? (
                 <>
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold text-slate-600">ชื่อประเภทคำสั่ง *</label>

@@ -75,7 +75,7 @@ export function OrderDocumentViewer({
         {previewType === "pdf" ? (
           <iframe
             key={`${fileToken}-${reloadKey}`}
-            src={blobUrl ? `${blobUrl}#toolbar=0` : undefined}
+            src={blobUrl ?? undefined}
             className="w-full h-full border-none bg-white"
             title="PDF Viewer"
           />

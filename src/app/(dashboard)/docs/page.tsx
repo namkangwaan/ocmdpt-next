@@ -8,7 +8,7 @@ import { useAuthStore } from "@/stores/auth-store";
 
 const ROLE_GUIDES = [
   {
-    role: "เสมียน (CLERK)",
+    role: "น้องธุรการ (CLERK)",
     icon: Plus,
     href: "/orders/new",
     summary: "ลงทะเบียนรับคำสั่งใหม่ แนบไฟล์ PDF หลัก และตรวจสอบความครบถ้วนก่อนส่งเข้าคิวมอบหมาย",

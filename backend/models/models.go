@@ -68,10 +68,25 @@ type OrderType struct {
 type DocumentCategory string
 
 const (
-	DocCategoryOrder   DocumentCategory = "ORDER"
-	DocCategoryRequest DocumentCategory = "REQUEST"
-	DocCategoryOther   DocumentCategory = "OTHER"
+	DocCategoryOrder          DocumentCategory = "ORDER"
+	DocCategoryRequest        DocumentCategory = "REQUEST"
+	DocCategoryMeetingMinutes DocumentCategory = "MEETING_MINUTES"
+	DocCategoryOther          DocumentCategory = "OTHER"
 )
+
+// OrderCodeCategoryLetter maps a DocumentCategory to the single-letter code used in orderCode.
+func OrderCodeCategoryLetter(cat DocumentCategory) string {
+	switch cat {
+	case DocCategoryOrder:
+		return "C"
+	case DocCategoryRequest:
+		return "R"
+	case DocCategoryMeetingMinutes:
+		return "E"
+	default:
+		return "A"
+	}
+}
 
 var StatusTransitions = map[OrderStatus]OrderStatus{
 	StatusDraft:           StatusReceived,
@@ -94,7 +109,7 @@ func IsValidTransition(from, to OrderStatus) bool {
 }
 
 var StatusLabels = map[OrderStatus]string{
-	StatusDraft:           "รอลงทะเบียนรับ/บันทึกร่าง",
+	StatusDraft:           "รอลงทะเบียนรับ",
 	StatusReceived:        "รับเรื่อง/รอรับมอบหมาย",
 	StatusAssigned:        "มอบหมายงานแล้ว",
 	StatusAuditing:        "อยู่ระหว่างตรวจสอบข้อมูล",
@@ -171,11 +186,12 @@ type Agency struct {
 
 type Order struct {
 	BaseUUID
+	BatchID          *string          `gorm:"index;size:64" json:"batchId,omitempty"`
 	OrderCode        string           `gorm:"uniqueIndex" json:"orderCode"`
 	UnitID           string           `gorm:"index" json:"unitId"`
 	Unit             Agency           `json:"unit"`
 	Affiliation      string           `gorm:"index" json:"affiliation"` // สพฐ, สอศ, สกร, สป.ศธ
-	DocumentCategory DocumentCategory `gorm:"size:20;index;default:'ORDER'" json:"documentCategory"`
+	DocumentCategory DocumentCategory `gorm:"size:64;index;default:'ORDER'" json:"documentCategory"`
 	OrderNo          string           `gorm:"size:100;index" json:"orderNo"`
 	OrderDate        *time.Time       `gorm:"index" json:"orderDate"`
 	Subject          string           `json:"subject"`
@@ -206,12 +222,52 @@ type Order struct {
 	StatusHistory []StatusHistory `gorm:"foreignKey:OrderID" json:"statusHistory,omitempty"`
 }
 
-// FileUpload records who uploaded a file token, so a file that is not yet linked to an order
-// (e.g. previewed while the order is still being created) is only readable by its uploader.
+// OrderDraft stores uncommitted AGENCY and OTEPC clerk form drafts in a separate
+// staging table so the orders table only records completed submissions with accurate timestamps.
+type OrderDraft struct {
+	BaseUUID
+	OwnerScope       string     `gorm:"index;size:20;not null;default:'AGENCY'" json:"ownerScope"` // AGENCY | OTEPC
+	GroupID          *string    `gorm:"index" json:"groupId,omitempty"`
+	UnitID           *string    `gorm:"index" json:"unitId,omitempty"`
+	Unit             *Agency    `gorm:"foreignKey:UnitID" json:"unit,omitempty"`
+	CreatedByID      string     `gorm:"index;not null" json:"createdById"`
+	CreatedBy        *User      `gorm:"foreignKey:CreatedByID" json:"createdBy,omitempty"`
+	UpdatedByID      string     `gorm:"index;not null" json:"updatedById"`
+	UpdatedBy        *User      `gorm:"foreignKey:UpdatedByID" json:"updatedBy,omitempty"`
+	DocumentCategory string     `gorm:"size:64" json:"documentCategory"`
+	OrderType        string     `gorm:"size:120" json:"orderType"`
+	BookNoMoe        string     `gorm:"size:120" json:"bookNoMoe"`
+	DateMoe          string     `gorm:"size:32" json:"dateMoe"`
+	BookNoMission    string     `gorm:"size:120" json:"bookNoMission"`
+	DateMission      string     `gorm:"size:32" json:"dateMission"`
+	SummarySubject   string     `gorm:"type:text" json:"summarySubject"`
+	SetCount         int        `gorm:"default:1" json:"setCount"`
+	TotalPersons     int        `gorm:"default:0" json:"totalPersons"`
+	Payload          string     `gorm:"type:jsonb;not null;default:'{}'" json:"payload"`
+	SubmittedAt      *time.Time `gorm:"index" json:"submittedAt,omitempty"`
+	SubmittedBatchID *string    `gorm:"size:64" json:"submittedBatchId,omitempty"`
+}
+
+// FileUpload records who uploaded a file token and tracks its lifecycle
+// (STAGED -> LINKED / CLEARED / PURGED) for quarterly orphan file audits.
 type FileUpload struct {
 	BaseUUID
-	Token      string `gorm:"size:64;uniqueIndex;not null" json:"token"`
-	UploadedBy string `gorm:"index;not null" json:"uploadedBy"`
+	Token        string     `gorm:"size:64;uniqueIndex;not null" json:"token"`
+	UploadedBy   string     `gorm:"index;not null" json:"uploadedBy"`
+	Uploader     *User      `gorm:"foreignKey:UploadedBy" json:"uploader,omitempty"`
+	OriginalName string     `gorm:"size:255" json:"originalName"`
+	StoragePath  string     `gorm:"size:500" json:"storagePath"`
+	Ext          string     `gorm:"size:20" json:"ext"`
+	SizeBytes    int64      `json:"sizeBytes"`
+	OrderID      *string    `gorm:"index" json:"orderId,omitempty"`
+	Status       string     `gorm:"index;size:20;default:'STAGED'" json:"status"` // STAGED, LINKED, CLEARED, PURGED
+	ClearedAt    *time.Time `gorm:"index" json:"clearedAt,omitempty"`
+	ClearedByID  *string    `gorm:"index" json:"clearedById,omitempty"`
+	ClearedBy    *User      `gorm:"foreignKey:ClearedByID" json:"clearedBy,omitempty"`
+	ClearReason  string     `gorm:"size:100" json:"clearReason,omitempty"`
+	PurgedAt     *time.Time `json:"purgedAt,omitempty"`
+	PurgedByID   *string    `gorm:"index" json:"purgedById,omitempty"`
+	PurgedBy     *User      `gorm:"foreignKey:PurgedByID" json:"purgedBy,omitempty"`
 }
 
 type FileLog struct {
@@ -377,6 +433,16 @@ type OrderSubjectItem struct {
 	DefaultStanding string `gorm:"size:150" json:"defaultStanding"`
 	SortOrder       int    `gorm:"default:0;index" json:"sortOrder"`
 	IsActive        bool   `gorm:"default:true" json:"isActive"`
+}
+
+// DocumentCategoryItem stores configurable document categories (รูปแบบเอกสาร / หนังสือราชการ).
+type DocumentCategoryItem struct {
+	BaseUUID
+	Code        string `gorm:"uniqueIndex;size:64;not null" json:"code"`
+	Name        string `gorm:"size:200;not null" json:"name"`
+	Description string `gorm:"size:500" json:"description"`
+	SortOrder   int    `gorm:"default:0;index" json:"sortOrder"`
+	IsActive    bool   `gorm:"default:true" json:"isActive"`
 }
 
 // Notification stores real-time workflow alerts persisted per user.

@@ -21,6 +21,8 @@ function makeBaseNewOrderForm(
     documentCategory: "ORDER",
     orderNo: "100/2569",
     orderDate: "2026-12-01",
+    bookNoMoe: "ศธ 04009/100",
+    dateMoe: "2026-12-01",
     bookNoMission: "ภต. 123/2569",
     dateMission: "2026-12-02",
     subject: "คำสั่งเลื่อนวิทยฐานะ",
@@ -125,9 +127,17 @@ test("validateNewOrder enforces AGENCY non-witthayatana personCount and REQUEST 
     orderType: "ประเภทไม่อยู่ในรายการ",
     orderTypeId: "",
     orderNo: "",
-    personCount: "1.5",
-    subject: " ",
-    mainFileToken: "",
+    clerkOrderSets: [
+      {
+        orderNo: "",
+        orderDate: "2026-12-01",
+        positionTitle: "",
+        academicStanding: "",
+        personCount: "1.5",
+        subject: " ",
+        mainFileToken: "",
+      },
+    ],
   });
 
   const res = validateNewOrder(invalidAgency, {
@@ -137,10 +147,10 @@ test("validateNewOrder enforces AGENCY non-witthayatana personCount and REQUEST 
   assert.equal(res.success, false);
   if (!res.success) {
     assert.deepEqual(Object.keys(res.fieldErrors).sort(), [
-      "mainFileToken",
       "orderType",
-      "personCount",
-      "subject",
+      "set_0_mainFileToken",
+      "set_0_subject",
+      "set_0_witthayatana",
     ]);
   }
 
@@ -220,22 +230,27 @@ test("validateAgencyOrderEdit normalizes payload and enforces Witthayatana rows"
 test("validateReceiveOrder and InfoRequest validators trim valid data and reject missing fields", () => {
   const badReceive = validateReceiveOrder({
     bookNoOtepc: " ",
-    dateOtepc: "2026-12-01",
+    bookNoMission: " ",
+    dateMission: "2026-12-01",
   });
   assert.equal(badReceive.success, false);
-  if (!badReceive.success) assert.ok(badReceive.fieldErrors.bookNoOtepc);
+  if (!badReceive.success) assert.ok(badReceive.fieldErrors.bookNoMission);
 
   const okReceive = validateReceiveOrder({
-    bookNoOtepc: " ศธ 0206/10 ",
-    dateOtepc: "2026-12-01",
+    bookNoOtepc: " 1234 ",
+    bookNoMission: " 5678 ",
+    dateMission: "2026-12-01",
     note: "  ",
+    receiveBatch: true,
   });
   assert.equal(okReceive.success, true);
   if (okReceive.success) {
     assert.deepEqual(okReceive.data, {
-      bookNoOtepc: "ศธ 0206/10",
-      dateOtepc: "2026-12-01",
+      bookNoOtepc: "1234",
+      bookNoMission: "5678",
+      dateMission: "2026-12-01",
       note: undefined,
+      receiveBatch: true,
     });
   }
 

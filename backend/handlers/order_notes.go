@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/ocmdpt/backend/db"
 	"github.com/ocmdpt/backend/middleware"
 	"github.com/ocmdpt/backend/models"
+	"github.com/ocmdpt/backend/ws"
 )
 
 // verifyOrderAccess loads the order and checks caller's access based on role/group/assignment.
@@ -49,9 +51,14 @@ func GetOrderNotes(c *gin.Context) {
 // POST /api/orders/:id/notes
 func CreateOrderNote(c *gin.Context) {
 	orderID := c.Param("id")
-	userID, _, _ := middleware.GetClaims(c)
+	userID, role, groupID := middleware.GetClaims(c)
 
-	if !verifyOrderAccess(c, orderID) {
+	var order models.Order
+	if err := db.DB.Preload("Unit").First(&order, "id = ?", orderID).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"success": false, "message": "ไม่พบรายการคำสั่ง"})
+		return
+	}
+	if !checkOrderAccess(c, &order, userID, role, groupID) {
 		return
 	}
 
@@ -70,6 +77,22 @@ func CreateOrderNote(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "เนื้อหาหมายเหตุต้องไม่ว่าง"})
 		return
 	}
+	if len([]rune(content)) > 2000 {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "ข้อความยาวเกินไป (สูงสุด 2,000 ตัวอักษร)"})
+		return
+	}
+
+	// The conversation with the agency is open only while staff are asking for more information.
+	// Internal (private) notes are for OTEPC staff only and are not part of that conversation.
+	if input.IsPrivate {
+		if role == models.RoleAgency {
+			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "ไม่มีสิทธิ์สร้างหมายเหตุภายใน"})
+			return
+		}
+	} else if order.Status != models.StatusRequestingInfo {
+		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "ช่องสนทนาเปิดเมื่อเจ้าหน้าที่ขอข้อมูลเพิ่มเติมเท่านั้น"})
+		return
+	}
 
 	note := models.OrderNote{
 		OrderID:   orderID,
@@ -82,6 +105,8 @@ func CreateOrderNote(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "บันทึกหมายเหตุไม่สำเร็จ"})
 		return
 	}
+
+	notifyOrderNoteRecipients(&order, &note, userID, role)
 
 	if err := db.DB.Preload("Author").First(&note, "id = ?", note.ID).Error; err != nil {
 		c.JSON(http.StatusCreated, gin.H{"success": true, "data": gin.H{
@@ -124,4 +149,48 @@ func DeleteOrderNote(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "ลบหมายเหตุสำเร็จ"})
+}
+
+// notifyOrderNoteRecipients tells the other side of the conversation about a new message:
+// the agency's users when staff write, the assigned staff (and whoever asked for the
+// information) when the agency replies. Internal notes notify nobody.
+func notifyOrderNoteRecipients(order *models.Order, note *models.OrderNote, authorID string, authorRole models.Role) {
+	if note.IsPrivate {
+		return
+	}
+	var recipients []string
+	title := "มีข้อความใหม่จากเจ้าหน้าที่ ก.ค.ศ."
+	if authorRole == models.RoleAgency {
+		title = "หน่วยงานตอบกลับข้อความในรายการคำสั่ง"
+		if order.AssignedToID != nil {
+			recipients = append(recipients, *order.AssignedToID)
+		}
+		var requesterIDs []string
+		if err := db.DB.Model(&models.OrderInfoRequest{}).
+			Where("order_id = ?", order.ID).Order("created_at DESC").Limit(1).
+			Pluck("requested_by_id", &requesterIDs).Error; err == nil {
+			recipients = append(recipients, requesterIDs...)
+		}
+	} else {
+		recipients = findAgencyUsers(order.UnitID)
+	}
+
+	unitName := order.Unit.UnitName
+	if unitName == "" {
+		unitName = "หน่วยงาน"
+	}
+	preview := []rune(note.Content)
+	if len(preview) > 80 {
+		preview = append(preview[:80], '…')
+	}
+	createAndPushNotifications(
+		recipients,
+		authorID,
+		&order.ID,
+		ws.EventStatusChanged,
+		title,
+		fmt.Sprintf("คำสั่ง %s (%s): %s", order.OrderCode, unitName, string(preview)),
+		"info",
+		"/orders/"+order.ID+"#order-notes-title",
+	)
 }

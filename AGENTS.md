@@ -153,3 +153,22 @@ cd backend
 ```
 
 <!-- END:swagger-documentation-rules -->
+
+<!-- BEGIN:tasklist-workflow-rules -->
+
+# Task List & Changelog Tracking Rules (MUST ALWAYS FOLLOW)
+
+กฎถาวรสำหรับ Agent ทุกตัวในโปรเจกต์ oCMD Platform:
+
+1. **วิเคราะห์และแตก Tasklist ลง `TASKLIST_TODO.md` เสมอ**:
+   - ทุกงานที่มีการวิเคราะห์เพิ่มเติม (ขอบเขตงาน ขั้นตอน รายละเอียด และงานย่อย) **ต้อง**แตกเป็น tasklist และบันทึกลงใน `TASKLIST_TODO.md` เสมอ
+   - ใช้ `- [ ]` สำหรับงานที่ยังไม่เริ่ม/กำลังวางแผน หรือจัดไว้ในหมวด `### Backlog (Upcoming Features)` หากเป็นงานที่รอเรียกใช้งานในอนาคต
+2. **ปิดงานด้วยขีดฆ่า + วันที่ + ชื่อ Branch**:
+   - เมื่อดำเนินการ task ใดเสร็จสิ้นแล้ว **ต้อง**อัปเดตรายการนั้นใน `TASKLIST_TODO.md` โดยติ๊กถูก ขีดฆ่า และระบุสัญลักษณ์ว่าดำเนินการแล้ว, วันที่ดำเนินการ (`YYYY-MM-DD`), และชื่อ git branch (ตรวจสอบด้วย `git branch --show-current`) ตามรูปแบบมาตรฐาน:
+     ```markdown
+     - [x] ~~ชื่องาน / รายละเอียด~~ — ✅ ดำเนินการแล้ว YYYY-MM-DD (branch: <branch-name>)
+     ```
+3. **อัปเดต `CHANGELOG.md` ควบคู่เสมอ**:
+   - ทุกครั้งที่ปิด task ที่มีการเปลี่ยนแปลงในระบบ **ต้อง**อัปเดต `CHANGELOG.md` (พร้อมไฟล์ memory ที่เกี่ยวข้องตาม Mandatory Update Rule ใน `GEMINI.md`) เพื่อบันทึกสิ่งที่เปลี่ยนแปลงลงไปด้วยเสมอ
+
+<!-- END:tasklist-workflow-rules -->

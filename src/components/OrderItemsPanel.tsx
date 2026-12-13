@@ -270,6 +270,7 @@ export function createEmptyClerkOrderItemSet(localId?: string): ClerkOrderItemSe
 
 interface ClerkOrderItemsPanelProps {
   mode?: "edit" | "view";
+  documentTerm?: string;
   requireOrderNo?: boolean;
   requireWitthayatana?: boolean;
   sets: ClerkOrderItemSet[];
@@ -278,7 +279,8 @@ interface ClerkOrderItemsPanelProps {
   errors?: Record<string, string>;
   onChange?: (nextSets: ClerkOrderItemSet[]) => void;
   onClearError?: (key: string) => void;
-  onPreviewFile?: (token: string) => void;
+  onPreviewFile?: (token: string, setIndex?: number) => void;
+  activePreviewToken?: string;
 }
 
 /** Per-subject position & standing rules for CLERK order items. */
@@ -300,6 +302,7 @@ function getSubjectFieldRules(subject: string): {
 /** CLERK bundled order items panel (เลขที่/วันที่ + รายการเรื่อง + ตำแหน่ง/วิทยฐานะ/จำนวนราย + ไฟล์แนบ). */
 export function ClerkOrderItemsPanel({
   mode = "edit",
+  documentTerm = "คำสั่ง",
   requireOrderNo = true,
   requireWitthayatana = true,
   sets,
@@ -309,6 +312,7 @@ export function ClerkOrderItemsPanel({
   onChange,
   onClearError,
   onPreviewFile,
+  activePreviewToken,
 }: ClerkOrderItemsPanelProps) {
   const safeSets = sets.length > 0 ? sets : [createEmptyClerkOrderItemSet("set-initial")];
   const totalPersons = safeSets.reduce((sum, item) => {
@@ -320,14 +324,14 @@ export function ClerkOrderItemsPanel({
     return (
       <div className="p-5 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-4">
         <div className="flex items-center justify-between gap-2">
-          <p className="text-xs font-bold text-slate-600 tracking-wider">รายการคำสั่ง</p>
-          <span className="text-xs text-slate-500">{safeSets.length} ชุดคำสั่ง</span>
+          <p className="text-xs font-bold text-slate-600 tracking-wider">รายการ{documentTerm}</p>
+          <span className="text-xs text-slate-500">{safeSets.length} ชุด{documentTerm}</span>
         </div>
         <div className="space-y-3">
           {safeSets.map((item, idx) => (
             <div key={item.localId} className="bg-white p-4 rounded-xl border border-slate-200 space-y-2 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-primary">
-                <span>ชุดคำสั่งที่ {idx + 1}: {item.orderNo || "—"}</span>
+                <span>ชุด{documentTerm}ที่ {idx + 1}: {item.orderNo || "—"}</span>
                 <span className="text-slate-500 font-medium">{item.orderDate || "—"}</span>
               </div>
               <p className="text-slate-700">
@@ -363,9 +367,9 @@ export function ClerkOrderItemsPanel({
     <div className="p-5 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-4">
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs font-bold text-slate-600 tracking-wider">
-          รายการคำสั่ง <span className="text-rose-500" aria-hidden="true">*</span>
+          รายการ{documentTerm} <span className="text-rose-500" aria-hidden="true">*</span>
         </p>
-        <span className="text-xs text-slate-500">{safeSets.length} ชุดคำสั่ง</span>
+        <span className="text-xs text-slate-500">{safeSets.length} ชุด{documentTerm}</span>
       </div>
 
       <div className="space-y-4">
@@ -389,14 +393,14 @@ export function ClerkOrderItemsPanel({
               {/* Card Header + Add / Remove buttons */}
               <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
                 <span className="text-xs font-bold text-primary tracking-wider">
-                  ชุดคำสั่งที่ {idx + 1}
+                  ชุด{documentTerm}ที่ {idx + 1}
                 </span>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={addSet}
-                    aria-label="เพิ่มชุดรายการคำสั่ง"
-                    title="เพิ่มชุดคำสั่ง"
+                    aria-label={`เพิ่มชุดรายการ${documentTerm}`}
+                    title={`เพิ่มชุด${documentTerm}`}
                     className="h-9 w-9 rounded-xl bg-primary-50 text-primary border border-primary-200 hover:bg-primary hover:text-white flex items-center justify-center transition-colors"
                   >
                     <Plus className="w-4 h-4" aria-hidden="true" />
@@ -405,8 +409,8 @@ export function ClerkOrderItemsPanel({
                     type="button"
                     onClick={() => removeSet(idx)}
                     disabled={safeSets.length <= 1}
-                    aria-label={`ลบชุดคำสั่งที่ ${idx + 1}`}
-                    title="ลบชุดคำสั่ง"
+                    aria-label={`ลบชุด${documentTerm}ที่ ${idx + 1}`}
+                    title={`ลบชุด${documentTerm}`}
                     className="h-9 w-9 rounded-xl bg-white text-slate-500 border border-slate-200 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 disabled:opacity-40 disabled:pointer-events-none flex items-center justify-center transition-colors"
                   >
                     <Minus className="w-4 h-4" aria-hidden="true" />
@@ -421,7 +425,7 @@ export function ClerkOrderItemsPanel({
                     htmlFor={`clerk-set-${idx}-order-no`}
                     className="text-xs font-bold text-slate-500 block"
                   >
-                    เลขที่คำสั่ง {requireOrderNo && <span className="text-rose-500" aria-hidden="true">*</span>}
+                    เลขที่{documentTerm} {requireOrderNo && <span className="text-rose-500" aria-hidden="true">*</span>}
                   </label>
                   <input
                     id={`clerk-set-${idx}-order-no`}
@@ -441,12 +445,12 @@ export function ClerkOrderItemsPanel({
                     htmlFor={`clerk-set-${idx}-order-date`}
                     className="text-xs font-bold text-slate-500 block"
                   >
-                    วันที่ออกคำสั่ง <span className="text-rose-500" aria-hidden="true">*</span>
+                    วันที่ออก{documentTerm} <span className="text-rose-500" aria-hidden="true">*</span>
                   </label>
                   <ThaiDatePicker
                     id={`clerk-set-${idx}-order-date`}
                     value={item.orderDate}
-                    placeholder="เลือกวันที่ออกคำสั่ง..."
+                    placeholder={`เลือกวันที่ออก${documentTerm}...`}
                     onChange={(v) => {
                       updateSet(idx, { orderDate: v });
                       if (orderDateErr) onClearError?.(`set_${idx}_orderDate`);
@@ -616,15 +620,17 @@ export function ClerkOrderItemsPanel({
               <div className="pt-2 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-1.5">
                   <FileUpload
-                    label="ไฟล์คำสั่งหลัก (PDF / รูปภาพ) *"
-                    accept=".pdf,.jpg,.jpeg,.png"
-                    allowedExts={[".pdf", ".jpg", ".jpeg", ".png"]}
-                    helperText="PDF, JPG, PNG สูงสุด 10MB"
+                    label={`ไฟล์${documentTerm}หลัก (PDF) *`}
+                    accept=".pdf,application/pdf"
+                    allowedExts={[".pdf"]}
+                    helperText="เฉพาะไฟล์ PDF สูงสุด 10MB"
                     onUploadSuccess={(t) => {
                       updateSet(idx, { mainFileToken: t });
                       if (mainFileErr) onClearError?.(`set_${idx}_mainFileToken`);
-                      onPreviewFile?.(t);
+                      onPreviewFile?.(t, idx);
                     }}
+                    onPreview={(t) => onPreviewFile?.(t, idx)}
+                    isPreviewActive={Boolean(item.mainFileToken && activePreviewToken === item.mainFileToken)}
                     onClear={() => updateSet(idx, { mainFileToken: "" })}
                     existingToken={item.mainFileToken}
                   />
@@ -641,7 +647,10 @@ export function ClerkOrderItemsPanel({
                   onUploadSuccess={(t) =>
                     updateSet(idx, { attachmentTokens: [...item.attachmentTokens, t] })
                   }
+                  onPreview={(t) => onPreviewFile?.(t, idx)}
+                  isPreviewActive={Boolean(activePreviewToken && item.attachmentTokens.includes(activePreviewToken))}
                   onClear={() => updateSet(idx, { attachmentTokens: [] })}
+                  existingToken={item.attachmentTokens[item.attachmentTokens.length - 1] || ""}
                 />
               </div>
             </div>
@@ -653,7 +662,7 @@ export function ClerkOrderItemsPanel({
       <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-200/80">
         <span className="text-xs font-bold text-slate-600">รวมทั้งหมด:</span>
         <span className="inline-flex items-center px-3 py-1 rounded-lg bg-primary-50 border border-primary-200 text-sm font-bold text-primary tabular-nums">
-          {safeSets.length} คำสั่ง • {totalPersons.toLocaleString("th-TH")} ราย
+          {safeSets.length} {documentTerm} • {totalPersons.toLocaleString("th-TH")} ราย
         </span>
       </div>
     </div>

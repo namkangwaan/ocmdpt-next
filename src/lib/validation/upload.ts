@@ -32,12 +32,13 @@ export function normalizeExtensions(
         ? accept
             .split(",")
             .map((s) => s.trim())
-            .filter(Boolean)
+            .filter((s) => Boolean(s) && !s.includes("/"))
         : [".pdf"];
 
-  return rawList.map((ext) =>
+  const normalized = rawList.map((ext) =>
     ext.startsWith(".") ? ext.toLowerCase() : `.${ext.toLowerCase()}`,
   );
+  return normalized.length > 0 ? normalized : [".pdf"];
 }
 
 const uploadFileBaseSchema = z.object({

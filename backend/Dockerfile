@@ -7,6 +7,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -o /ocmdpt-api .
+RUN CGO_ENABLED=0 GOOS=linux go build -o /seed-test-orders ./cmd/seed_test_orders
 
 # ── Stage 2: Final ───────────────────────────────────────────────────
 FROM debian:bookworm-slim
@@ -39,6 +40,7 @@ RUN mkdir -p /app/uploads && chown -R ocmd:ocmd /app/uploads
 USER ocmd
 
 COPY --from=builder /ocmdpt-api /app/ocmdpt-api
+COPY --from=builder /seed-test-orders /app/seed-test-orders
 
 EXPOSE 8090
 ENTRYPOINT ["/app/ocmdpt-api"]

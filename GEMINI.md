@@ -70,16 +70,17 @@ pnpm dev
 
 ## Project Memory & Rules
 - **Memory Index:** ดูรายละเอียดกฎและสถานะโปรเจกต์ได้ที่ [MEMORY.md](MEMORY.md)
-- **Versioning:** [Project Versioning](project_versioning.md) (Current: v0.49)
+- **Versioning:** [Project Versioning](project_versioning.md) (Current: v0.54)
 - **Critical Rules:** [Feedback Patterns](feedback_patterns.md) (ห้ามใช้ arbitrary grid, focus trap deps, staging state, active hover contrast)
 - **Technical Specs:** [Project Assign Panels](project_assign_panels.md) (Auto-save & Layout patterns)
 
 ### Mandatory Update Rule
-เมื่อมีการแจ้งให้ "บันทึกความคืบหน้า" หรืออัปเดต "@CHANGELOG.md" ต้องดำเนินการอัปเดตไฟล์ดังต่อไปนี้ให้สอดคล้องกันเสมอ:
-1. **CHANGELOG.md**: บันทึกรายละเอียดการเปลี่ยนแปลงตามรูปแบบเวอร์ชันที่กำหนด
-2. **project_versioning.md**: อัปเดตเวอร์ชันและสถานะล่าสุด
-3. **feedback_patterns.md**: เพิ่มกฎหรือบทเรียนใหม่ที่พบจากการพัฒนา (ถ้ามี)
-4. **project_assign_panels.md**: ปรับปรุง specs หากมีการแก้ไขระบบ Assign Panels
-5. **MEMORY.md**: ตรวจสอบว่าลิงก์และคำอธิบายดัชนียังถูกต้อง
-6. **GEMINI.md**: อัปเดตส่วนสรุปใน Project Memory & Rules ให้ตรงกับปัจจุบัน
+เมื่อมีการวิเคราะห์งานเพิ่มเติม แจ้งให้ "บันทึกความคืบหน้า" หรืออัปเดต "@CHANGELOG.md" ต้องดำเนินการอัปเดตไฟล์ดังต่อไปนี้ให้สอดคล้องกันเสมอ:
+1. **TASKLIST_TODO.md (บังคับทุกงานที่วิเคราะห์และดำเนินการ)**: ทุกครั้งที่มีการวิเคราะห์งานเพิ่มเติม ต้องแตก tasklist ลงใน `TASKLIST_TODO.md` และเมื่อทำ task ใดเสร็จแล้วต้องขีดฆ่า (`- [x] ~~...~~`) พร้อมระบุวันที่และ branch (`— ✅ ดำเนินการแล้ว YYYY-MM-DD (branch: <branch>)`) ควบคู่กับการอัปเดต `CHANGELOG.md` เสมอ
+2. **CHANGELOG.md**: บันทึกรายละเอียดการเปลี่ยนแปลงตามรูปแบบเวอร์ชันที่กำหนด
+3. **project_versioning.md**: อัปเดตเวอร์ชันและสถานะล่าสุด
+4. **feedback_patterns.md**: เพิ่มกฎหรือบทเรียนใหม่ที่พบจากการพัฒนา (ถ้ามี)
+5. **project_assign_panels.md**: ปรับปรุง specs หากมีการแก้ไขระบบ Assign Panels
+6. **MEMORY.md**: ตรวจสอบว่าลิงก์และคำอธิบายดัชนียังถูกต้อง
+7. **GEMINI.md**: อัปเดตส่วนสรุปใน Project Memory & Rules ให้ตรงกับปัจจุบัน
 *ดำเนินการต่อเนื่องจนกว่าจะจบโปรเจกต์ทั้งหมด*

@@ -42,7 +42,7 @@ const ROLE_LABELS: Record<string, string> = {
   DIRECTOR: "ผู้อำนวยการ",
   HEAD: "หัวหน้ากลุ่ม",
   STAFF: "เจ้าหน้าที่",
-  CLERK: "เสมียน",
+  CLERK: "น้องธุรการ",
   AGENCY: "เจ้าหน้าที่หน่วยงาน",
 };
 
@@ -232,7 +232,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div data-role-theme={roleTheme} className="min-h-screen bg-background text-foreground">
+    <div data-role-theme={roleTheme} className="flex h-dvh flex-col overflow-hidden bg-background text-foreground print:h-auto print:overflow-visible">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-3 focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:ring-2 focus:ring-ring"
@@ -240,7 +240,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         ข้ามไปเนื้อหาหลัก
       </a>
 
-      <header className="flex h-[72px] items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 text-slate-800 md:px-8 print:hidden">
+      <header className="relative z-40 flex h-[72px] shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 text-slate-800 md:px-8 print:hidden">
         <div className="flex min-w-0 items-center gap-3">
           <button
             type="button"
@@ -363,14 +363,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <div className="flex items-center justify-center gap-2 border-b border-amber-200/50 bg-amber-50/80 px-4 py-2 text-xs font-medium text-amber-800 md:px-8 print:hidden">
+      <div className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-200/50 bg-amber-50/80 px-4 py-2 text-xs font-medium text-amber-800 md:px-8 print:hidden">
         <LockKeyhole size={14} className="text-amber-600" aria-hidden />
         <span>เอกสารนี้ใช้ภายในสำนักงาน ก.ค.ศ.</span>
         <span className="text-amber-400" aria-hidden>·</span>
         <span>การเข้าถึงถูกบันทึกใน audit log</span>
       </div>
 
-      <div className="relative flex w-full min-h-[calc(100vh-108px)]">
+      <div className="relative flex min-h-0 flex-1 w-full print:block print:overflow-visible">
         {isMobileOpen && !isDocs && (
           <button
             type="button"
@@ -381,10 +381,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
         <aside
           className={cn(
-            "z-30 flex w-64 shrink-0 flex-col border-r border-border bg-background px-4 py-4 transition-all duration-200 md:static md:translate-x-0 print:hidden",
-            "fixed inset-y-[108px] left-0 md:inset-auto",
-            // Desktop: pin to the viewport so the footer (logout) stays visible on long pages.
-            "md:sticky md:top-0 md:h-[calc(100vh-108px)] md:self-start",
+            "z-30 flex w-64 shrink-0 flex-col border-r border-border bg-background px-4 py-4 transition-all duration-200 print:hidden",
+            "fixed inset-y-[108px] left-0 md:static md:inset-auto md:h-full md:translate-x-0",
             collapsed ? "lg:w-[72px] lg:px-2" : "lg:w-64 lg:px-4",
             isMobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0",
             isDocs && "hidden",
@@ -392,7 +390,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         >
           <div
             className={cn(
-              "mb-3 hidden items-center lg:flex",
+              "mb-3 hidden shrink-0 items-center lg:flex",
               collapsed ? "justify-center" : "justify-end",
             )}
           >
@@ -412,7 +410,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
           </div>
 
-          <nav aria-label="เมนูหลัก" className="flex flex-1 flex-col gap-5 overflow-y-auto pb-4">
+          <nav aria-label="เมนูหลัก" className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pb-4">
             {visibleSections.map((section, sectionIdx) => (
               <div key={section.title} className="flex flex-col gap-1">
                 {sectionIdx > 0 && collapsed && (
@@ -462,7 +460,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             ))}
           </nav>
 
-          <div className="mt-auto border-t border-slate-200 pt-3">
+          <div className="mt-auto shrink-0 border-t border-slate-200 pt-3">
             <button
               type="button"
               onClick={() => void handleLogout()}
@@ -479,7 +477,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </aside>
 
-        <main id="main" className="min-w-0 flex-1 px-4 py-6 md:px-8 md:py-8">
+        <main id="main" className="min-w-0 flex-1 overflow-y-auto px-4 py-6 md:px-8 md:py-8 print:overflow-visible">
           {children}
         </main>
       </div>

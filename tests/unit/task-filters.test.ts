@@ -7,27 +7,30 @@ import {
   normalizeDocumentCategory,
 } from "../../src/lib/utils/task-filters.ts";
 
-test("normalizeDocumentCategory defaults missing or unknown categories to ORDER", () => {
+test("normalizeDocumentCategory defaults missing categories to ORDER and preserves uppercase codes", () => {
   assert.equal(normalizeDocumentCategory("ORDER"), "ORDER");
   assert.equal(normalizeDocumentCategory("REQUEST"), "REQUEST");
+  assert.equal(normalizeDocumentCategory("MEETING_MINUTES"), "MEETING_MINUTES");
   assert.equal(normalizeDocumentCategory("OTHER"), "OTHER");
   assert.equal(normalizeDocumentCategory(undefined), "ORDER");
   assert.equal(normalizeDocumentCategory(null), "ORDER");
-  assert.equal(normalizeDocumentCategory("UNKNOWN"), "ORDER");
+  assert.equal(normalizeDocumentCategory("custom_cat"), "CUSTOM_CAT");
 });
 
-test("countByDocumentCategory totals ALL, ORDER, REQUEST, and OTHER accurately", () => {
+test("countByDocumentCategory totals ALL, ORDER, REQUEST, MEETING_MINUTES, and OTHER accurately", () => {
   const orders = [
     { documentCategory: "ORDER" },
     { documentCategory: "REQUEST" },
+    { documentCategory: "MEETING_MINUTES" },
     { documentCategory: "OTHER" },
     { documentCategory: null },
   ];
 
   assert.deepEqual(countByDocumentCategory(orders), {
-    ALL: 4,
+    ALL: 5,
     ORDER: 2,
     REQUEST: 1,
+    MEETING_MINUTES: 1,
     OTHER: 1,
   });
 });

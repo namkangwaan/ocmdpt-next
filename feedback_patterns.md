@@ -21,10 +21,14 @@
 - **pnpm on PowerShell:** รัน `pnpm` โดยตรงได้ทันที (`pnpm dev`, `pnpm build`, `pnpm lint`, `pnpm exec ...`) โดยไม่ต้องใช้ `cmd /c` (เนื่องจาก `nvm` สร้าง shim เป็น `pnpm.exe` หลัง `nvm reshim`)
 - **Pure Light Theme Only:** ห้ามใช้พื้นทึบมืด/ดำ (`bg-slate-900`, `bg-slate-800`, `bg-black`, `bg-ink`) ใน UI; ใช้ฉากหลัง Modal แบบสว่าง (`bg-slate-200/60 backdrop-blur-sm`) และสลับธีมตามบทบาทใน `globals.css` (`:root` = Celadon `#0F766E` สำหรับ ก.ค.ศ., `[data-role-theme="agency"]` = Soft Navy `#244B94` สำหรับ `AGENCY`)
 - **Editable Input vs Disabled Styling:** ช่อง Textbox/Textarea และ `ThaiDatePicker` ที่แก้ไขได้ต้องใช้พื้นขาว (`bg-white`) ความสูง `h-11` เท่ากัน และสงวนพื้นเทา (`bg-slate-100`) ไว้เฉพาะสถานะ `disabled` เท่านั้น
+- **Dynamic Document Terminology (`getDocumentCategoryTerm`):** ใช้ `getDocumentCategoryTerm()` จาก `src/lib/constants/document-categories.ts` แทนการฮาร์ดโค้ดคำว่า `"คำสั่ง"` ในฟอร์มและ `ClerkOrderItemsPanel` เพื่อให้คำเรียกเปลี่ยนตามรูปแบบเอกสารที่เลือก (`คำสั่ง` / `คำขอ` / `รายงานการประชุม` / `เอกสาร` / ชื่อที่แอดมินตั้ง)
+- **Shared Settings Navigation (`settings-nav.ts`):** ใช้ `src/app/(dashboard)/admin/settings/settings-nav.ts` เป็นแหล่งข้อมูลเดียวร่วมกันระหว่าง Settings Hub, เมนูด้านซ้าย และ Sidebar เพื่อไม่ให้เมนูตั้งค่าคลาดเคลื่อน
 - **Avoid PowerShell HTTP Scripts:** ห้ามรันคำสั่ง PowerShell `Invoke-WebRequest`/`Invoke-RestMethod`/`WebRequestSession` ในการทดสอบ เพื่อหลีกเลี่ยงการแจ้งเตือน false-positive จาก Windows Defender (`Trojan:Win32/PShellDown.SC`) ใช้ Node `fetch` ใน `tests/e2e/` หรือ `curl.exe` แทน
 - **GORM JSONB Map Updates:** เมื่ออัปเดตคอลัมน์ `jsonb` ที่เป็น `[]string` ผ่าน `Updates(map[string]any{...})` ต้อง marshal เป็น JSON array string (`marshalTokenListJSON`) ก่อน มิฉะนั้น PostgreSQL จะได้ SQL tuple และเกิด `SQLSTATE 22P02`
 - **Google Magika CLI Schema:** Magika CLI v1.1.0 (`--json`) ส่งออกผลลัพธ์ที่ `result.value.output.label` แทน `output.ct_label` ใน v0.5 (`backend/utils/magika.go` รองรับทั้ง 2 รูปแบบ)
 - **Automated Test Commands:** รัน Unit Test ฝั่ง Frontend ด้วย `pnpm test:unit`, Go Backend ด้วย `cd backend; go test -v ./...`, และ Live E2E API ด้วย `pnpm test:e2e`
+- **JSONB Draft Staging (`order_drafts`):** บันทึกร่างฟอร์มของทั้ง `AGENCY` และ `OTEPC` ไว้ในตาราง `order_drafts` (JSONB) แยกจากตาราง `orders` จริง จนกว่าจะกดส่ง/ยืนยันสมบูรณ์ เพื่อไม่ให้กระทบ `createdAt`/`updatedAt` และปิดร่างทันทีหลัง commit (`/api/order-drafts/:id/complete`)
+- **Tasklist & Changelog Rule (`TASKLIST_TODO.md`):** ทุกงานที่มีการวิเคราะห์เพิ่มเติมต้องแตก tasklist บันทึกลง `TASKLIST_TODO.md`; เมื่องานเสร็จให้ขีดฆ่าพร้อมระบุวันที่และ branch (`- [x] ~~...~~ — ✅ ดำเนินการแล้ว YYYY-MM-DD (branch: <branch>)`) และอัปเดต `CHANGELOG.md` ทุกครั้ง
 - **Session Config:** 
   - Access token expiry: 8 Hours (`8 * time.Hour`)
   - Cookie `access_token` max-age: 28800 seconds

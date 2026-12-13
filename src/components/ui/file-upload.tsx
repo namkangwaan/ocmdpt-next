@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { FileUp, X, CheckCircle2, Loader2 } from "lucide-react";
+import { FileUp, X, CheckCircle2, Loader2, Eye } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   normalizeExtensions,
@@ -18,9 +18,12 @@ interface FileUploadProps {
   accept?: string;
   helperText?: string;
   allowedExts?: string[];
+  onPreview?: (token: string) => void;
+  isPreviewActive?: boolean;
+  clearReason?: string;
 }
 
-function getVerifiedBadge(fileName: string | undefined, isPdfOnly: boolean): string {
+function getVerifiedTypeLabel(fileName: string | undefined, isPdfOnly: boolean): string {
   const lower = (fileName || "").toLowerCase();
   if (lower.endsWith(".pdf") || (!lower && isPdfOnly)) return "Verified PDF";
   if (lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png")) {
@@ -39,6 +42,9 @@ export function FileUpload({
   accept,
   helperText,
   allowedExts,
+  onPreview,
+  isPreviewActive = false,
+  clearReason = "USER_CLEARED",
 }: FileUploadProps) {
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -51,6 +57,7 @@ export function FileUpload({
 
   const acceptAttr = accept ?? normalizedExts.join(",");
   const isPdfOnly = normalizedExts.length === 1 && normalizedExts[0] === ".pdf";
+  const verifiedLabel = getVerifiedTypeLabel(file?.name || existingName, isPdfOnly);
 
   useEffect(() => {
     if (existingToken !== undefined) {
@@ -128,36 +135,42 @@ export function FileUpload({
     }
   };
 
-  const clearFile = () => {
+  const clearFile = async () => {
+    const tokenToClear = uploadedToken;
     setFile(null);
     setUploadedToken(null);
     setLocalError(null);
     onClear();
     if (fileInputRef.current) fileInputRef.current.value = "";
+    if (tokenToClear) {
+      try {
+        await fetch(`/api/files/${tokenToClear}/clear`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Requested-With": "XMLHttpRequest",
+          },
+          body: JSON.stringify({ reason: clearReason }),
+        });
+      } catch {
+        // Non-blocking: orphan file sweep will still detect STAGED files
+      }
+    }
   };
 
   return (
     <div className="space-y-2">
-      <label className="field-label flex justify-between items-center">
+      <label className="field-label block">
         {label}
-        {uploadedToken && (
-          <button 
-            type="button" 
-            onClick={clearFile}
-            className="text-xs font-medium text-rose-500 hover:text-rose-600 flex items-center gap-1 bg-rose-50 px-2 py-0.5 rounded"
-          >
-            <X className="w-3 h-3" aria-hidden="true" /> ลบเพื่ออัปโหลดใหม่
-          </button>
-        )}
       </label>
-      
-      <div 
+
+      <div
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         className={cn(
-          "relative group border-2 border-dashed rounded-xl p-5 transition-all duration-200 min-h-[100px] flex flex-col justify-center",
-          uploadedToken ? "border-emerald-200 bg-emerald-50/20" : "border-slate-200 bg-white",
+          "relative group border-2 border-dashed rounded-xl transition-all duration-200 min-h-[100px] flex flex-col justify-center",
+          uploadedToken ? "border-emerald-200 bg-emerald-50/20 p-4" : "border-slate-200 bg-white p-5",
           isDragging && "border-indigo-400 bg-indigo-50/50 scale-[1.01] shadow-lg",
           (localError || error) && "border-rose-200 bg-rose-50/30"
         )}
@@ -174,57 +187,109 @@ export function FileUpload({
           />
         )}
 
-        <div className="flex items-center gap-4">
-          <div className={cn(
-            "w-14 h-14 rounded-xl flex items-center justify-center transition-all duration-300",
-            uploading ? "bg-indigo-100 text-indigo-600" :
-            uploadedToken ? "bg-emerald-100 text-emerald-600" : 
-            isDragging ? "bg-indigo-600 text-white animate-pulse" :
-            "bg-slate-50 text-slate-400 group-hover:bg-indigo-50 group-hover:text-indigo-500"
-          )} role="img" aria-label={uploading ? "กำลังอัปโหลด" : uploadedToken ? "อัปโหลดสำเร็จ" : "อัปโหลดไฟล์"}>
-            {uploading ? (
-              <Loader2 className="w-7 h-7 animate-spin" aria-hidden="true" />
-            ) : uploadedToken ? (
-              <CheckCircle2 className="w-7 h-7" aria-hidden="true" />
-            ) : (
-              <FileUp className="w-7 h-7" aria-hidden="true" />
-            )}
-          </div>
+        {uploadedToken && (
+          <button
+            type="button"
+            onClick={clearFile}
+            title="ลบไฟล์เพื่ออัปโหลดใหม่"
+            aria-label="ลบไฟล์เพื่ออัปโหลดใหม่"
+            className="absolute -top-2.5 -right-2.5 z-10 h-6 w-6 rounded-full bg-rose-100 text-rose-500 border border-rose-200 opacity-50 hover:opacity-100 hover:bg-rose-600 hover:text-white hover:border-rose-600 hover:shadow-sm focus-visible:opacity-100 focus-visible:bg-rose-600 focus-visible:text-white focus-visible:border-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300 flex items-center justify-center transition-all"
+          >
+            <X className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
+          </button>
+        )}
 
-          <div className="flex-1 min-w-0">
-            {uploadedToken ? (
-              <div>
-                <p className="text-sm font-bold text-slate-900 truncate">
-                  {file?.name || existingName || "เอกสารแนบเรียบร้อย"}
-                </p>
-                <div className="flex items-center gap-2 mt-0.5">
-                  <span className="flex items-center gap-1 text-xs font-medium bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded">
-                    {getVerifiedBadge(file?.name || existingName, isPdfOnly)}
-                  </span>
-                  <p className="text-xs text-slate-400">ขนาด {file ? (file.size / 1024 / 1024).toFixed(2) : "?"} MB</p>
+        {uploadedToken ? (
+          <div className="flex flex-col gap-3">
+            <div className="flex items-start gap-3">
+              <div
+                className="relative group/verify shrink-0"
+                tabIndex={0}
+                role="img"
+                aria-label={`ผ่านการตรวจสอบแล้ว (${verifiedLabel})`}
+                title={`ผ่านการตรวจสอบแล้ว (${verifiedLabel})`}
+              >
+                <div className="w-11 h-11 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center ring-1 ring-emerald-200/70 cursor-help">
+                  <CheckCircle2 className="w-6 h-6" aria-hidden="true" />
+                </div>
+                <div className="pointer-events-none opacity-0 invisible group-hover/verify:opacity-100 group-hover/verify:visible group-focus-within/verify:opacity-100 group-focus-within/verify:visible transition-all duration-150 absolute left-0 bottom-full mb-2 z-30 w-64 rounded-xl border border-emerald-200 bg-white p-2.5 shadow-lg">
+                  <p className="text-xs font-bold text-emerald-800">
+                    ผ่านการตรวจสอบแล้ว ({verifiedLabel})
+                  </p>
+                  <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                    ตรวจสอบชนิดไฟล์และความปลอดภัยด้วย Google Magika เรียบร้อย
+                  </p>
                 </div>
               </div>
-            ) : (
-              <div>
-                <p className="text-sm font-bold text-slate-700 group-hover:text-indigo-600 transition-colors">
-                  {uploading
-                    ? "กำลังตรวจสอบและอัปโหลด..."
-                    : isDragging
-                      ? "วางไฟล์ลงที่นี่"
-                      : isPdfOnly
-                        ? "คลิกหรือลากไฟล์ PDF มาวาง"
-                        : "คลิกหรือลากไฟล์มาวาง"}
-                </p>
-                <p className="text-xs text-slate-400 mt-1 font-medium">
-                  {helperText ||
-                    (isPdfOnly
-                      ? "PDF เท่านั้น สูงสุด 10MB"
-                      : `${normalizedExts.map((ext) => ext.replace(".", "").toUpperCase()).join(", ")} สูงสุด 10MB`)}
+
+              <div className="flex-1 min-w-0 pr-2">
+                <p className="text-sm font-bold text-slate-900 leading-snug break-words [overflow-wrap:anywhere]">
+                  {file?.name || existingName || "เอกสารแนบเรียบร้อย"}
                 </p>
               </div>
-            )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-emerald-100/80">
+              <p className="text-xs font-medium text-slate-500">
+                {file ? `ขนาด ${(file.size / 1024 / 1024).toFixed(2)} MB` : "อัปโหลดไฟล์แล้ว"}
+              </p>
+
+              <div className="ml-auto flex items-center gap-1.5 shrink-0">
+                {onPreview && (
+                  <button
+                    type="button"
+                    onClick={() => onPreview(uploadedToken)}
+                    aria-pressed={isPreviewActive}
+                    title={isPreviewActive ? "กำลังแสดงในหน้าต่างตัวอย่างเอกสาร" : "ดูตัวอย่างเอกสาร"}
+                    aria-label={isPreviewActive ? "กำลังแสดงในหน้าต่างตัวอย่างเอกสาร" : "ดูตัวอย่างเอกสาร"}
+                    className={cn(
+                      "h-7 px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+                      isPreviewActive
+                        ? "bg-primary text-white border-primary hover:bg-primary-700 hover:text-white shadow-sm"
+                        : "bg-primary-50 text-primary border-primary-200 hover:bg-primary hover:text-white"
+                    )}
+                  >
+                    <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>ดูไฟล์</span>
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="flex items-center gap-4">
+            <div className={cn(
+              "w-14 h-14 rounded-xl flex items-center justify-center transition-all duration-300 shrink-0",
+              uploading ? "bg-indigo-100 text-indigo-600" :
+                isDragging ? "bg-indigo-600 text-white animate-pulse" :
+                  "bg-slate-50 text-slate-400 group-hover:bg-indigo-50 group-hover:text-indigo-500"
+            )} role="img" aria-label={uploading ? "กำลังอัปโหลด" : "อัปโหลดไฟล์"}>
+              {uploading ? (
+                <Loader2 className="w-7 h-7 animate-spin" aria-hidden="true" />
+              ) : (
+                <FileUp className="w-7 h-7" aria-hidden="true" />
+              )}
+            </div>
+
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-bold text-slate-700 group-hover:text-indigo-600 transition-colors">
+                {uploading
+                  ? "กำลังตรวจสอบและอัปโหลด..."
+                  : isDragging
+                    ? "วางไฟล์ลงที่นี่"
+                    : isPdfOnly
+                      ? "คลิกหรือลากไฟล์ PDF มาวาง"
+                      : "คลิกหรือลากไฟล์มาวาง"}
+              </p>
+              <p className="text-xs text-slate-400 mt-1 font-medium">
+                {helperText ||
+                  (isPdfOnly
+                    ? "PDF เท่านั้น สูงสุด 10MB"
+                    : `${normalizedExts.map((ext) => ext.replace(".", "").toUpperCase()).join(", ")} สูงสุด 10MB`)}
+              </p>
+            </div>
+          </div>
+        )}
       </div>
 
       {(localError || error) && (

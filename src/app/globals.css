@@ -121,9 +121,11 @@ button {
 }
 
 /* ── Flat Vivid Ops Card & Form Helpers ─────────────────────────────────── */
-.glass-card,
-.doc-card {
-  @apply bg-card border border-border rounded-xl p-6 transition-colors duration-150;
+@layer components {
+  .glass-card,
+  .doc-card {
+    @apply bg-card border border-border rounded-xl p-6 transition-colors duration-150;
+  }
 }
 
 .field-label {

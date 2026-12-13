@@ -11,23 +11,26 @@ export interface OrderTypeOption {
 export function normalizeDocumentCategory(
   category?: string | null,
 ): DocumentCategory {
-  if (category === "ORDER" || category === "REQUEST" || category === "OTHER") {
-    return category;
+  const normalized = category?.trim().toUpperCase();
+  if (normalized) {
+    return normalized;
   }
   return "ORDER";
 }
 
 export function countByDocumentCategory(
   orders: ReadonlyArray<{ documentCategory?: string | null }>,
-): Record<CategoryFilter, number> {
-  const counts: Record<CategoryFilter, number> = {
+): Record<string, number> {
+  const counts: Record<string, number> = {
     ALL: orders.length,
     ORDER: 0,
     REQUEST: 0,
+    MEETING_MINUTES: 0,
     OTHER: 0,
   };
   for (const order of orders) {
-    counts[normalizeDocumentCategory(order.documentCategory)] += 1;
+    const key = normalizeDocumentCategory(order.documentCategory);
+    counts[key] = (counts[key] ?? 0) + 1;
   }
   return counts;
 }

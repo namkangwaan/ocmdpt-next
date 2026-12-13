@@ -10,11 +10,13 @@ import {
   type OrderItemRow,
   OrderItemsPanel,
 } from "@/components/OrderItemsPanel";
+import { OrderNotesChat } from "@/components/OrderNotesChat";
 import OrderProgress from "@/components/OrderProgress";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import { FileUpload } from "@/components/ui/file-upload";
 import { ThaiDatePicker } from "@/components/ui/thai-date-picker";
 import { useToast } from "@/hooks/use-toast";
+import { getDocumentCategoryTerm } from "@/lib/constants/document-categories";
 import {
   PILOT_REQUEST_TYPES,
   applyRequestTypeToSubject,
@@ -54,7 +56,6 @@ import {
   FolderOpen,
   Loader2,
   MapPin,
-  MessageSquare,
   Paperclip,
   Pencil,
   Save,
@@ -74,7 +75,7 @@ const OrderDocumentViewer = dynamic(
   { ssr: false },
 );
 
-const MAIN_FILE_EXTS = [".pdf", ".jpg", ".jpeg", ".png"];
+const MAIN_FILE_EXTS = [".pdf"];
 const ATTACHMENT_EXTS = [
   ".pdf",
   ".jpg",
@@ -110,6 +111,7 @@ interface OrderTypeOption {
 }
 
 interface OrderDetail extends OrderListItem {
+  batchId?: string | null;
   orderType?: string;
   orderTypeId?: string | null;
   bookNoMoe?: string | null;
@@ -142,7 +144,10 @@ export default function OrderDetailPage() {
   const { success, error } = useToast();
   const user = useAuthStore((s) => s.user);
   const canReceiveOrder =
-    user?.role === "ADMIN" || user?.role === "HEAD" || hasClerkPrivilege(user);
+    user?.role === "ADMIN" ||
+    user?.role === "HEAD" ||
+    user?.role === "STAFF" ||
+    hasClerkPrivilege(user);
   const isAgency = user?.role === "AGENCY";
 
   const [order, setOrder] = useState<OrderDetail | null>(null);
@@ -166,7 +171,9 @@ export default function OrderDetailPage() {
   const [savingEdit, setSavingEdit] = useState(false);
   const [submittingInfo, setSubmittingInfo] = useState(false);
   const [bookNoOtepc, setBookNoOtepc] = useState("");
-  const [dateOtepc, setDateOtepc] = useState(() => new Date().toISOString().slice(0, 10));
+  const [bookNoMission, setBookNoMission] = useState("");
+  const [dateMission, setDateMission] = useState(() => new Date().toISOString().slice(0, 10));
+  const [receiveBatch, setReceiveBatch] = useState(true);
   const [receiveNote, setReceiveNote] = useState("");
   const [receiving, setReceiving] = useState(false);
 
@@ -319,8 +326,10 @@ export default function OrderDetailPage() {
     e.preventDefault();
     const validated = validateReceiveOrder({
       bookNoOtepc,
-      dateOtepc,
+      bookNoMission,
+      dateMission,
       note: receiveNote,
+      receiveBatch: order?.batchId ? receiveBatch : false,
     });
     if (!validated.success) {
       error("ข้อมูลไม่ครบถ้วน", validated.firstError);
@@ -335,8 +344,15 @@ export default function OrderDetailPage() {
       });
       const data = await res.json();
       if (data.success) {
-        success("ลงทะเบียนรับหนังสือสำเร็จ", `เปลี่ยนสถานะเป็น: ${STATUS_LABELS.RECEIVED}`);
+        const count = Number(data.receivedCount || 1);
+        success(
+          "ลงทะเบียนรับหนังสือสำเร็จ",
+          count > 1
+            ? `ลงรับ ${count} คำสั่งในชุดหนังสือส่งนี้เป็นสถานะ: ${STATUS_LABELS.RECEIVED}`
+            : `เปลี่ยนสถานะเป็น: ${STATUS_LABELS.RECEIVED}`
+        );
         setBookNoOtepc("");
+        setBookNoMission("");
         setReceiveNote("");
         fetchOrder();
       } else {
@@ -549,7 +565,41 @@ export default function OrderDetailPage() {
     </div>
   );
 
+  const handleSendNote = async (content: string): Promise<boolean> => {
+    try {
+      const res = await fetch(`/api/orders/${id}/notes`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
+        body: JSON.stringify({ content }),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        error("ส่งข้อความไม่สำเร็จ", data.message);
+        return false;
+      }
+      await fetchNotes();
+      return true;
+    } catch {
+      error("ส่งข้อความไม่สำเร็จ", "กรุณาลองใหม่อีกครั้ง");
+      return false;
+    }
+  };
+
   if (!order) return null;
+
+  // Registration data exists only after a CLERK/STAFF has registered the incoming document.
+  const isOrderRegistered =
+    order.status !== "DRAFT" || Boolean(parsedData.bookNoOtepc || order.bookNoOtepc);
+  const receivedHistory = order.statusHistory?.find((h) => h.toStatus === "RECEIVED");
+  const receivedAt = receivedHistory?.createdAt || null;
+  const docTerm = getDocumentCategoryTerm(
+    order.documentCategory,
+    parsedData.documentCategoryLabel
+      ? [{ code: order.documentCategory ?? "ORDER", name: parsedData.documentCategoryLabel }]
+      : undefined,
+  );
+  const editDocTerm = getDocumentCategoryTerm(editForm.documentCategory);
 
   return (
     <div className="animate-in space-y-8 pb-20">
@@ -693,7 +743,7 @@ export default function OrderDetailPage() {
         <div className="xl:col-span-5 space-y-6">
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs font-bold text-slate-600 tracking-wider">
-              รายละเอียดคำสั่งและเอกสาร
+              รายละเอียด{docTerm}และเอกสาร
             </span>
             <button
               type="button"
@@ -734,48 +784,86 @@ export default function OrderDetailPage() {
               onClick={() =>
                 setExpandedCards((prev) => ({ ...prev, summary: !prev.summary }))
               }
-              className="w-full p-6 text-left flex items-start justify-between gap-4 hover:bg-slate-50/70 transition-colors"
+              className="w-full p-6 text-left space-y-3 hover:bg-slate-50/70 transition-colors"
             >
-              <div className="space-y-2.5 min-w-0">
+              <div className="flex items-center justify-between gap-4">
                 <span className="inline-block text-xs font-bold bg-primary text-white px-3 py-1 rounded-full font-mono tracking-tight">
                   {order.orderCode}
                 </span>
-                <h1 className="text-xl font-bold text-primary leading-snug tracking-tight">
+                <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600 shrink-0">
+                  {expandedCards.summary ? (
+                    <>
+                      <span>ย่อ</span>
+                      <ChevronUp className="w-4 h-4" aria-hidden="true" />
+                    </>
+                  ) : (
+                    <>
+                      <span>ขยาย</span>
+                      <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                    </>
+                  )}
+                </span>
+              </div>
+
+              <div className="flex items-baseline justify-between gap-4">
+                <h1 className="text-xl font-bold text-primary leading-snug tracking-tight min-w-0">
                   {order.subject}
                 </h1>
+                {Boolean(order.personCount || parsedData.personCount) && (
+                  <span
+                    className="text-2xl font-extrabold text-primary tabular-nums shrink-0 leading-none"
+                    title="จำนวน (ราย)"
+                    aria-label={`จำนวน ${(order.personCount || Number(parsedData.personCount) || 1).toLocaleString("th-TH")} ราย`}
+                  >
+                    {(order.personCount || Number(parsedData.personCount) || 1).toLocaleString("th-TH")}
+                  </span>
+                )}
               </div>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600 shrink-0">
-                {expandedCards.summary ? (
+
+              <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-700 leading-tight">
+                <div className="flex items-center gap-2">
+                  <MapPin className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
+                  <span>{order.unit?.shortName || order.unit?.unitName || "—"}</span>
+                </div>
+                {(parsedData.bookNoMoe || order.bookNoMoe || parsedData.dateMoe || order.dateMoe) && (
                   <>
-                    <span>ย่อ</span>
-                    <ChevronUp className="w-4 h-4" aria-hidden="true" />
-                  </>
-                ) : (
-                  <>
-                    <span>ขยาย</span>
-                    <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                    <span className="inline-flex items-center px-3 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200/80 text-xs font-bold">
+                      {parsedData.bookNoMoe || order.bookNoMoe || "—"}
+                    </span>
+                    {(parsedData.dateMoe || order.dateMoe) && (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-200/80 text-xs font-bold">
+                        <Calendar className="w-3.5 h-3.5 text-purple-600 shrink-0" aria-hidden="true" />
+                        <span>
+                          {formatThaiDate((parsedData.dateMoe || order.dateMoe) ?? "", { long: true })}
+                        </span>
+                      </span>
+                    )}
                   </>
                 )}
-              </span>
+              </div>
             </button>
 
             {expandedCards.summary && (
               <div id="order-summary-card" className="px-6 pb-6 space-y-6">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-5 border-t border-slate-100">
-                  <div className="space-y-1.5">
-                    <p className="text-xs font-bold text-slate-500">หน่วยงานที่ออกคำสั่ง</p>
+                  {/* <div className="space-y-1.5">
+                    <p className="text-xs font-bold text-slate-500">ลงวันที่ (หนังสือ ศธ)</p>
                     <div className="flex items-center gap-2 text-sm font-bold text-slate-700 leading-tight">
-                      <MapPin className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
-                      <span>{order.unit?.unitName || order.unit?.shortName || "—"}</span>
+                      <Calendar className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
+                      <span>
+                        {(parsedData.dateMoe || order.dateMoe)
+                          ? formatThaiDate((parsedData.dateMoe || order.dateMoe) ?? "")
+                          : "—"}
+                      </span>
                     </div>
                   </div>
                   <div className="space-y-1.5">
                     <p className="text-xs font-bold text-slate-500">วันที่รับเข้าสู่ระบบ</p>
                     <div className="flex items-center gap-2 text-sm font-bold text-slate-700 leading-tight">
                       <Calendar className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
-                      <span>{formatThaiDate(order.createdAt)}</span>
+                      <span>{receivedAt ? formatThaiDate(receivedAt) : "รอลงทะเบียนรับ"}</span>
                     </div>
-                  </div>
+                  </div> */}
                   <div className="space-y-1.5">
                     <p className="text-xs font-bold text-slate-500">รูปแบบเอกสาร / ประเภท</p>
                     <div className="text-sm font-bold text-slate-700 leading-tight">
@@ -783,20 +871,12 @@ export default function OrderDetailPage() {
                     </div>
                   </div>
                   <div className="space-y-1.5">
-                    <p className="text-xs font-bold text-slate-500">เลขที่คำสั่ง / วันที่ลงคำสั่ง</p>
+                    <p className="text-xs font-bold text-slate-500">เลขที่{docTerm} / วันที่ลง{docTerm}</p>
                     <div className="text-sm font-bold text-slate-700 leading-tight">
                       {(order.orderNo || parsedData.orderNo || "—")}
                       {(order.orderDate || parsedData.orderDate) ? ` (${formatThaiDate((order.orderDate || parsedData.orderDate) ?? "")})` : ""}
                     </div>
                   </div>
-                  {Boolean(order.personCount || parsedData.personCount) && (
-                    <div className="space-y-1.5">
-                      <p className="text-xs font-bold text-slate-500">จำนวน (ราย)</p>
-                      <div className="text-sm font-bold text-primary tabular-nums">
-                        {(order.personCount || Number(parsedData.personCount) || 1).toLocaleString("th-TH")} ราย
-                      </div>
-                    </div>
-                  )}
                   {parsedWitthayatanaRows.length > 0 && (
                     <div className="sm:col-span-2 space-y-3">
                       {(() => {
@@ -823,95 +903,17 @@ export default function OrderDetailPage() {
                   )}
                 </div>
 
-                <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 flex items-center gap-4">
-                  <div className="w-11 h-11 bg-primary-50 rounded-xl flex items-center justify-center text-primary border border-primary-200 shrink-0">
-                    <User className="w-5 h-5" aria-hidden="true" />
+                {!isAgency && (
+                  <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 flex items-center gap-4">
+                    <div className="w-11 h-11 bg-primary-50 rounded-xl flex items-center justify-center text-primary border border-primary-200 shrink-0">
+                      <User className="w-5 h-5" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-500 mb-0.5">ผู้รับผิดชอบดำเนินการ</p>
+                      <p className="text-sm font-bold text-slate-900 truncate">{order.assignedTo?.fullname || "รอการมอบหมายงาน"}</p>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-slate-500 mb-0.5">ผู้รับผิดชอบดำเนินการ</p>
-                    <p className="text-sm font-bold text-slate-900 truncate">{order.assignedTo?.fullname || "รอการมอบหมายงาน"}</p>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Collapsible Card 2: ข้อมูลทะเบียนหนังสือรับ */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-            <button
-              type="button"
-              aria-expanded={expandedCards.registration}
-              aria-controls="order-registration-card"
-              onClick={() =>
-                setExpandedCards((prev) => ({
-                  ...prev,
-                  registration: !prev.registration,
-                }))
-              }
-              className="w-full px-6 py-4 text-left flex items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <FileText className="w-4 h-4 text-amber-600 shrink-0" aria-hidden="true" />
-                <span className="text-sm font-bold text-slate-800">ข้อมูลทะเบียนหนังสือรับ</span>
-                {(parsedData.bookNoOtepc || order.bookNoOtepc) && (
-                  <span className="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold font-mono truncate">
-                    รับ ก.ค.ศ. {parsedData.bookNoOtepc || order.bookNoOtepc}
-                  </span>
                 )}
-              </div>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600 shrink-0">
-                {expandedCards.registration ? (
-                  <>
-                    <span>ย่อ</span>
-                    <ChevronUp className="w-4 h-4" aria-hidden="true" />
-                  </>
-                ) : (
-                  <>
-                    <span>ขยาย</span>
-                    <ChevronDown className="w-4 h-4" aria-hidden="true" />
-                  </>
-                )}
-              </span>
-            </button>
-
-            {expandedCards.registration && (
-              <div id="order-registration-card" className="px-6 pb-6 pt-4 border-t border-slate-100">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 bg-slate-50 rounded-2xl border border-slate-100">
-                  <div className="space-y-1">
-                    <p className="text-xs font-medium text-slate-500">ที่ ศธ</p>
-                    <p className="text-sm font-bold text-slate-800">
-                      {parsedData.bookNoMoe || order.bookNoMoe || "—"}
-                    </p>
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-xs font-medium text-slate-500">ลงวันที่ (หนังสือ ศธ)</p>
-                    <p className="text-sm font-bold text-slate-800">
-                      {(parsedData.dateMoe || order.dateMoe)
-                        ? formatThaiDate((parsedData.dateMoe || order.dateMoe) ?? "")
-                        : "—"}
-                    </p>
-                  </div>
-                  <div className="space-y-1 sm:col-span-2">
-                    <p className="text-xs font-medium text-slate-500">เลขรับ ก.ค.ศ.</p>
-                    <p className="text-sm font-bold text-slate-800">
-                      {parsedData.bookNoOtepc || order.bookNoOtepc || "—"}
-                    </p>
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-xs font-medium text-slate-500">เลขรับ ภต.</p>
-                    <p className="text-sm font-bold text-slate-800">
-                      {parsedData.bookNoMission || order.bookNoMission || "—"}
-                    </p>
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-xs font-medium text-slate-500">ลงวันที่ (รับ ภต.)</p>
-                    <p className="text-sm font-bold text-slate-800">
-                      {(parsedData.dateMission || order.dateMission)
-                        ? formatThaiDate((parsedData.dateMission || order.dateMission) ?? "")
-                        : "—"}
-                    </p>
-                  </div>
-                </div>
               </div>
             )}
           </div>
@@ -929,7 +931,7 @@ export default function OrderDetailPage() {
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <FolderOpen className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
-                <span className="text-sm font-bold text-slate-800">ไฟล์เอกสารประกอบคำสั่ง</span>
+                <span className="text-sm font-bold text-slate-800">ไฟล์เอกสารประกอบ{docTerm}</span>
                 <span className="px-2 py-0.5 rounded-lg bg-primary-50 text-primary border border-primary-200 text-xs font-bold">
                   {(order.mainFileToken ? 1 : 0) + otherAttachmentTokens.length} ไฟล์
                 </span>
@@ -953,7 +955,7 @@ export default function OrderDetailPage() {
               <div id="order-documents-card" className="px-6 pb-6 pt-4 border-t border-slate-100 space-y-5">
                 {/* ไฟล์คำสั่งหลัก */}
                 <div className="space-y-2.5">
-                  <p className="text-xs font-bold text-slate-600">ไฟล์คำสั่งหลัก</p>
+                  <p className="text-xs font-bold text-slate-600">ไฟล์{docTerm}หลัก</p>
                   {order.mainFileToken ? (
                     <div className="flex flex-wrap items-center gap-2.5">
                       <button
@@ -970,11 +972,11 @@ export default function OrderDetailPage() {
                         className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 hover:border-primary-200 hover:text-primary transition-colors"
                       >
                         <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
-                        <span>ดาวน์โหลดไฟล์คำสั่งหลัก</span>
+                        <span>ดาวน์โหลดไฟล์{docTerm}หลัก</span>
                       </a>
                     </div>
                   ) : (
-                    <p className="text-xs text-slate-500">ไม่พบไฟล์คำสั่งหลักในระบบ</p>
+                    <p className="text-xs text-slate-500">ไม่พบไฟล์{docTerm}หลักในระบบ</p>
                   )}
                 </div>
 
@@ -1006,6 +1008,90 @@ export default function OrderDetailPage() {
             )}
           </div>
 
+          {/* Collapsible Card 2: ข้อมูลทะเบียนหนังสือรับ (only after CLERK/STAFF registration) */}
+          {isOrderRegistered && (
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <button
+                type="button"
+                aria-expanded={expandedCards.registration}
+                aria-controls="order-registration-card"
+                onClick={() =>
+                  setExpandedCards((prev) => ({
+                    ...prev,
+                    registration: !prev.registration,
+                  }))
+                }
+                className="w-full px-6 py-4 text-left flex items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <FileText className="w-4 h-4 text-amber-600 shrink-0" aria-hidden="true" />
+                  <span className="text-sm font-bold text-slate-800">ข้อมูลทะเบียนหนังสือรับ</span>
+                  {(parsedData.bookNoOtepc || order.bookNoOtepc) && (
+                    <span className="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold font-mono truncate">
+                      รับ ก.ค.ศ. {parsedData.bookNoOtepc || order.bookNoOtepc}
+                    </span>
+                  )}
+                </div>
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600 shrink-0">
+                  {expandedCards.registration ? (
+                    <>
+                      <span>ย่อ</span>
+                      <ChevronUp className="w-4 h-4" aria-hidden="true" />
+                    </>
+                  ) : (
+                    <>
+                      <span>ขยาย</span>
+                      <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                    </>
+                  )}
+                </span>
+              </button>
+
+              {expandedCards.registration && (
+                <div id="order-registration-card" className="px-6 pb-6 pt-4 border-t border-slate-100">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 bg-slate-50 rounded-2xl border border-slate-100">
+                    <div className="space-y-1">
+                      <p className="text-xs font-medium text-slate-500">
+                        {isAgency ? "เลขที่ / วันที่ (หนังสือนำส่ง)" : "ที่ ศธ"}
+                      </p>
+                      <p className="text-sm font-bold text-slate-800">
+                        {parsedData.bookNoMoe || order.bookNoMoe || "—"}
+                      </p>
+                    </div>
+                    <div className="space-y-1">
+                      <p className="text-xs font-medium text-slate-500">ลงวันที่ (หนังสือ ศธ)</p>
+                      <p className="text-sm font-bold text-slate-800">
+                        {(parsedData.dateMoe || order.dateMoe)
+                          ? formatThaiDate((parsedData.dateMoe || order.dateMoe) ?? "")
+                          : "—"}
+                      </p>
+                    </div>
+                    <div className="space-y-1 sm:col-span-2">
+                      <p className="text-xs font-medium text-slate-500">เลขรับ ก.ค.ศ.</p>
+                      <p className="text-sm font-bold text-slate-800">
+                        {parsedData.bookNoOtepc || order.bookNoOtepc || "—"}
+                      </p>
+                    </div>
+                    <div className="space-y-1">
+                      <p className="text-xs font-medium text-slate-500">เลขรับ ภต.</p>
+                      <p className="text-sm font-bold text-slate-800">
+                        {parsedData.bookNoMission || order.bookNoMission || "—"}
+                      </p>
+                    </div>
+                    <div className="space-y-1">
+                      <p className="text-xs font-medium text-slate-500">ลงวันที่ (รับ ภต.)</p>
+                      <p className="text-sm font-bold text-slate-800">
+                        {(parsedData.dateMission || order.dateMission)
+                          ? formatThaiDate((parsedData.dateMission || order.dateMission) ?? "")
+                          : "—"}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* AGENCY Inline EditMode Card (DRAFT & REQUESTING_INFO only) */}
           {canAgencyEdit && isEditing && (
             <div className="bg-white rounded-2xl p-6 border border-primary-200 shadow-sm space-y-6">
@@ -1018,7 +1104,7 @@ export default function OrderDetailPage() {
                   <p className="text-xs text-slate-500 mt-1">
                     {order.status === "REQUESTING_INFO"
                       ? "แก้ไขข้อมูล อัปโหลดเอกสารเพิ่มเติม และกรอกหมายเหตุเพื่อส่งกลับให้เจ้าหน้าที่ ก.ค.ศ."
-                      : "แก้ไขข้อมูลและเอกสารคำสั่งก่อนเจ้าหน้าที่ธุรการลงทะเบียนรับ"}
+                      : `แก้ไขข้อมูลและเอกสาร${editDocTerm}ก่อนเจ้าหน้าที่ธุรการลงทะเบียนรับ`}
                   </p>
                 </div>
               </div>
@@ -1027,7 +1113,7 @@ export default function OrderDetailPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <label htmlFor="edit-order-no" className="text-xs font-bold text-slate-600 block">
-                    เลขที่คำสั่ง {editForm.documentCategory === "ORDER" && <span className="text-rose-500" aria-hidden="true">*</span>}
+                    เลขที่{editDocTerm} {editForm.documentCategory === "ORDER" && <span className="text-rose-500" aria-hidden="true">*</span>}
                   </label>
                   <input
                     id="edit-order-no"
@@ -1040,12 +1126,12 @@ export default function OrderDetailPage() {
                 </div>
                 <div className="space-y-1.5">
                   <label htmlFor="edit-order-date" className="text-xs font-bold text-slate-600 block">
-                    วันที่ออกคำสั่ง <span className="text-rose-500" aria-hidden="true">*</span>
+                    วันที่ออก{editDocTerm} <span className="text-rose-500" aria-hidden="true">*</span>
                   </label>
                   <ThaiDatePicker
                     id="edit-order-date"
                     value={editForm.orderDate}
-                    placeholder="เลือกวันที่ออกคำสั่ง..."
+                    placeholder={`เลือกวันที่ออก${editDocTerm}...`}
                     onChange={(v) => setEditForm({ ...editForm, orderDate: v })}
                   />
                 </div>
@@ -1053,21 +1139,27 @@ export default function OrderDetailPage() {
 
               {/* 5 Receive-Register Fields */}
               <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
-                <p className="text-xs font-bold text-slate-600">ข้อมูลทะเบียนหนังสือรับ (ถ้ามี)</p>
+                <p className="text-xs font-bold text-slate-600">
+                  {isAgency ? "ข้อมูลหนังสือส่ง" : "ข้อมูลทะเบียนหนังสือรับ (ถ้ามี)"}
+                </p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <label htmlFor="edit-book-no-moe" className="text-xs font-semibold text-slate-600 block">ที่ ศธ</label>
+                    <label htmlFor="edit-book-no-moe" className="text-xs font-semibold text-slate-600 block">
+                      {isAgency ? "เลขที่ / วันที่ (หนังสือนำส่ง)" : "ที่ ศธ"}
+                    </label>
                     <input
                       id="edit-book-no-moe"
                       type="text"
                       value={editForm.bookNoMoe}
                       onChange={(e) => setEditForm({ ...editForm, bookNoMoe: e.target.value })}
-                      placeholder=" 04009/..."
+                      placeholder={isAgency ? "เช่น ศธ 04009/..." : "04009/..."}
                       className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:font-normal placeholder:text-slate-400 transition-colors hover:border-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-500"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label htmlFor="edit-date-moe" className="text-xs font-semibold text-slate-600 block">ลงวันที่ (หนังสือ ศธ)</label>
+                    <label htmlFor="edit-date-moe" className="text-xs font-semibold text-slate-600 block">
+                      ลงวันที่ (หนังสือ ศธ)
+                    </label>
                     <ThaiDatePicker
                       id="edit-date-moe"
                       value={editForm.dateMoe}
@@ -1075,37 +1167,41 @@ export default function OrderDetailPage() {
                       onChange={(v) => setEditForm({ ...editForm, dateMoe: v })}
                     />
                   </div>
-                  <div className="space-y-1.5 md:col-span-2">
-                    <label htmlFor="edit-book-no-otepc" className="text-xs font-semibold text-slate-600 block">เลขรับ ก.ค.ศ.</label>
-                    <input
-                      id="edit-book-no-otepc"
-                      type="text"
-                      value={editForm.bookNoOtepc}
-                      onChange={(e) => setEditForm({ ...editForm, bookNoOtepc: e.target.value })}
-                      placeholder="เช่น 1234"
-                      className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:font-normal placeholder:text-slate-400 transition-colors hover:border-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-500"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label htmlFor="edit-book-no-mission" className="text-xs font-semibold text-slate-600 block">เลขรับ ภต.</label>
-                    <input
-                      id="edit-book-no-mission"
-                      type="text"
-                      value={editForm.bookNoMission}
-                      onChange={(e) => setEditForm({ ...editForm, bookNoMission: e.target.value })}
-                      placeholder="เช่น 5678"
-                      className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:font-normal placeholder:text-slate-400 transition-colors hover:border-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-500"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label htmlFor="edit-date-mission" className="text-xs font-semibold text-slate-600 block">ลงวันที่ (รับ ภต.)</label>
-                    <ThaiDatePicker
-                      id="edit-date-mission"
-                      value={editForm.dateMission}
-                      placeholder="เลือกวันที่รับ ภต...."
-                      onChange={(v) => setEditForm({ ...editForm, dateMission: v })}
-                    />
-                  </div>
+                  {!isAgency && (
+                    <>
+                      <div className="space-y-1.5 md:col-span-2">
+                        <label htmlFor="edit-book-no-otepc" className="text-xs font-semibold text-slate-600 block">เลขรับ ก.ค.ศ.</label>
+                        <input
+                          id="edit-book-no-otepc"
+                          type="text"
+                          value={editForm.bookNoOtepc}
+                          onChange={(e) => setEditForm({ ...editForm, bookNoOtepc: e.target.value })}
+                          placeholder="เช่น 1234"
+                          className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:font-normal placeholder:text-slate-400 transition-colors hover:border-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-500"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label htmlFor="edit-book-no-mission" className="text-xs font-semibold text-slate-600 block">เลขรับ ภต.</label>
+                        <input
+                          id="edit-book-no-mission"
+                          type="text"
+                          value={editForm.bookNoMission}
+                          onChange={(e) => setEditForm({ ...editForm, bookNoMission: e.target.value })}
+                          placeholder="เช่น 5678"
+                          className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:font-normal placeholder:text-slate-400 transition-colors hover:border-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-500"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label htmlFor="edit-date-mission" className="text-xs font-semibold text-slate-600 block">ลงวันที่ (รับ ภต.)</label>
+                        <ThaiDatePicker
+                          id="edit-date-mission"
+                          value={editForm.dateMission}
+                          placeholder="เลือกวันที่รับ ภต...."
+                          onChange={(v) => setEditForm({ ...editForm, dateMission: v })}
+                        />
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -1209,7 +1305,7 @@ export default function OrderDetailPage() {
               {/* Subject */}
               <div className="space-y-1.5">
                 <label htmlFor="edit-subject" className="text-xs font-bold text-slate-600 block">
-                  ชื่อเรื่องคำสั่ง <span className="text-rose-500" aria-hidden="true">*</span>
+                  ชื่อเรื่อง{editDocTerm} <span className="text-rose-500" aria-hidden="true">*</span>
                 </label>
                 <textarea
                   id="edit-subject"
@@ -1218,7 +1314,7 @@ export default function OrderDetailPage() {
                   onChange={(e) =>
                     setEditForm((prev) => ({ ...prev, subject: e.target.value }))
                   }
-                  placeholder="ระบุชื่อเรื่องคำสั่งตามหนังสือ..."
+                  placeholder={`ระบุชื่อเรื่อง${editDocTerm}ตามหนังสือ...`}
                   className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:font-normal placeholder:text-slate-400 transition-colors hover:border-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-500"
                 />
               </div>
@@ -1226,10 +1322,10 @@ export default function OrderDetailPage() {
               {/* File Uploads */}
               <div className="space-y-4">
                 <FileUpload
-                  label="ไฟล์คำสั่งหลัก (PDF / รูปภาพ) *"
-                  accept=".pdf,.jpg,.jpeg,.png"
+                  label={`ไฟล์${editDocTerm}หลัก (PDF) *`}
+                  accept=".pdf,application/pdf"
                   allowedExts={MAIN_FILE_EXTS}
-                  helperText="PDF, JPG, PNG สูงสุด 10MB"
+                  helperText="เฉพาะไฟล์ PDF สูงสุด 10MB"
                   existingToken={editForm.mainFileToken}
                   onUploadSuccess={(t) =>
                     setEditForm((prev) => ({ ...prev, mainFileToken: t }))
@@ -1325,88 +1421,109 @@ export default function OrderDetailPage() {
           />
 
           {/* Notes / Communication with OTEPC Staff */}
-          <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
-            <h3 className="text-sm font-bold text-primary flex items-center gap-2">
-              <MessageSquare className="w-4 h-4 text-primary" aria-hidden="true" />
-              หมายเหตุ / การสื่อสารกับเจ้าหน้าที่ ก.ค.ศ.
-            </h3>
-            {notes.length === 0 ? (
-              <p className="text-xs text-slate-500 py-2">ยังไม่มีข้อความหรือหมายเหตุในรายการนี้</p>
-            ) : (
-              <div className="space-y-3">
-                {notes.map((n) => (
-                  <div
-                    key={n.id}
-                    className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-1.5"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
-                        <span>{n.author?.fullname || "ผู้ใช้งานระบบ"}</span>
-                        {n.author?.role && (
-                          <span className="rounded bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700">
-                            {n.author.role}
-                          </span>
-                        )}
-                      </div>
-                      <time className="text-xs text-slate-500">
-                        {new Date(n.createdAt).toLocaleString("th-TH", {
-                          day: "2-digit",
-                          month: "short",
-                          year: "2-digit",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </time>
-                    </div>
-                    <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">
-                      {n.content}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          {(order.status === "REQUESTING_INFO" || notes.length > 0) && (
+            <OrderNotesChat
+              notes={notes}
+              currentUserId={user?.id}
+              canSend={order.status === "REQUESTING_INFO"}
+              onSend={handleSendNote}
+            />
+          )}
 
           {order.status === "DRAFT" && canReceiveOrder && (
             <form onSubmit={handleReceiveOrder} className="bg-white rounded-2xl p-6 border border-primary-200 shadow-sm space-y-4">
               <div>
-                <h3 className="text-sm font-bold text-primary">ลงทะเบียนรับหนังสือ (CLERK)</h3>
-                <p className="text-xs text-slate-500 mt-1">บันทึกเลขที่หนังสือรับและวันที่ลงรับหนังสือเพื่อเปลี่ยนสถานะเป็น &ldquo;{STATUS_LABELS.RECEIVED}&rdquo;</p>
+                <h3 className="text-sm font-bold text-primary">ลงทะเบียนรับหนังสือ (ก.ค.ศ. / ภต.)</h3>
+                <p className="text-xs text-slate-500 mt-1">
+                  บันทึกเลขรับ ภต. และวันที่ลงรับเพื่อเปลี่ยนสถานะเป็น &ldquo;{STATUS_LABELS.RECEIVED}&rdquo;
+                </p>
               </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 rounded-xl bg-slate-50 border border-slate-200 p-3.5">
+                <div>
+                  <span className="block text-xs font-medium text-slate-500">ที่ ศธ</span>
+                  <span className="mt-0.5 block text-sm font-semibold text-slate-900">
+                    {parsedData.bookNoMoe || order.bookNoMoe || "—"}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-xs font-medium text-slate-500">ลงวันที่ (หนังสือ ศธ)</span>
+                  <span className="mt-0.5 block text-sm font-semibold text-slate-900">
+                    {(parsedData.dateMoe || order.dateMoe)
+                      ? formatThaiDate((parsedData.dateMoe || order.dateMoe) ?? "")
+                      : "—"}
+                  </span>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label htmlFor="bookNoOtepc" className="text-xs font-semibold text-slate-700">เลขที่หนังสือรับ</label>
+                  <label htmlFor="bookNoOtepc" className="text-xs font-semibold text-slate-700">
+                    เลขรับ ก.ค.ศ. (ถ้ามี)
+                  </label>
                   <input
                     id="bookNoOtepc"
                     type="text"
-                    required
                     value={bookNoOtepc}
                     onChange={(e) => setBookNoOtepc(e.target.value)}
-                    placeholder=" 0206.3/..."
+                    placeholder="เช่น 1234"
                     className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:font-normal placeholder:text-slate-400 transition-colors hover:border-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-500"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label htmlFor="dateOtepc" className="text-xs font-semibold text-slate-700">วันที่ลงรับหนังสือ</label>
+                  <label htmlFor="bookNoMission" className="text-xs font-semibold text-slate-700">
+                    เลขรับ ภต. <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    id="bookNoMission"
+                    type="text"
+                    required
+                    value={bookNoMission}
+                    onChange={(e) => setBookNoMission(e.target.value)}
+                    placeholder="เช่น 5678"
+                    className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:font-normal placeholder:text-slate-400 transition-colors hover:border-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-500"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="dateMission" className="text-xs font-semibold text-slate-700">
+                    ลงวันที่ (รับ ภต.) <span className="text-rose-500">*</span>
+                  </label>
                   <ThaiDatePicker
-                    id="dateOtepc"
-                    value={dateOtepc}
-                    placeholder="เลือกวันที่ลงรับหนังสือ..."
-                    onChange={(v) => setDateOtepc(v)}
+                    id="dateMission"
+                    value={dateMission}
+                    placeholder="เลือกวันที่รับ ภต...."
+                    onChange={(v) => setDateMission(v)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="receiveNote" className="text-xs font-semibold text-slate-700">หมายเหตุ (ถ้ามี)</label>
+                  <input
+                    id="receiveNote"
+                    type="text"
+                    value={receiveNote}
+                    onChange={(e) => setReceiveNote(e.target.value)}
+                    placeholder="ระบุรายละเอียดเพิ่มเติม..."
+                    className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:font-normal placeholder:text-slate-400 transition-colors hover:border-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-500"
                   />
                 </div>
               </div>
-              <div className="space-y-1.5">
-                <label htmlFor="receiveNote" className="text-xs font-semibold text-slate-700">หมายเหตุ (ถ้ามี)</label>
-                <input
-                  id="receiveNote"
-                  type="text"
-                  value={receiveNote}
-                  onChange={(e) => setReceiveNote(e.target.value)}
-                  placeholder="ระบุรายละเอียดเพิ่มเติม..."
-                  className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:font-normal placeholder:text-slate-400 transition-colors hover:border-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-500"
-                />
-              </div>
+
+              {order.batchId && (
+                <label
+                  htmlFor="receiveBatch"
+                  className="flex items-center gap-2.5 rounded-xl border border-primary-100 bg-primary-50/60 px-3.5 py-2.5 text-xs font-semibold text-primary-900 cursor-pointer"
+                >
+                  <input
+                    id="receiveBatch"
+                    type="checkbox"
+                    checked={receiveBatch}
+                    onChange={(e) => setReceiveBatch(e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary"
+                  />
+                  <span>ลงรับพร้อมกันทั้งชุดหนังสือส่งนี้</span>
+                </label>
+              )}
+
               <button
                 type="submit"
                 disabled={receiving}
@@ -1426,7 +1543,7 @@ export default function OrderDetailPage() {
               <OrderDocumentViewer
                 mode="panel"
                 fileToken={order.mainFileToken}
-                subtitle={`ไฟล์คำสั่งหลัก • ${order.orderCode}`}
+                subtitle={`ไฟล์${docTerm}หลัก • ${order.orderCode}`}
                 reloadKey={viewerLoadKey}
                 onClose={user?.role === "STAFF" ? () => setViewerOverride(false) : undefined}
               />
@@ -1437,10 +1554,10 @@ export default function OrderDetailPage() {
                 </div>
                 <div className="space-y-2 max-w-md">
                   <h2 className="text-lg font-bold text-slate-900">
-                    พร้อมแสดงไฟล์คำสั่งหลักใน PDF Viewer
+                    พร้อมแสดงไฟล์{docTerm}หลักใน PDF Viewer
                   </h2>
                   <p className="text-xs font-medium text-slate-600 leading-relaxed">
-                    คลิกปุ่ม &ldquo;ดูเอกสาร&rdquo; เพื่อโหลดเอกสารคำสั่งหลักขึ้นมาตรวจสอบทันที หรือเลือกดาวน์โหลดไฟล์คำสั่งหลักลงในเครื่อง
+                    คลิกปุ่ม &ldquo;ดูเอกสาร&rdquo; เพื่อโหลดเอกสาร{docTerm}หลักขึ้นมาตรวจสอบทันที หรือเลือกดาวน์โหลดไฟล์{docTerm}หลักลงในเครื่อง
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center justify-center gap-3">
@@ -1458,7 +1575,7 @@ export default function OrderDetailPage() {
                     className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 transition-colors"
                   >
                     <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>ดาวน์โหลดไฟล์คำสั่งหลัก</span>
+                    <span>ดาวน์โหลดไฟล์{docTerm}หลัก</span>
                   </a>
                 </div>
               </div>

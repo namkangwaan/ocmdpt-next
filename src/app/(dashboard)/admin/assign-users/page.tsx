@@ -34,7 +34,7 @@ const ROLE_LABELS: Record<string, string> = {
   DIRECTOR: "ผู้อำนวยการ",
   HEAD: "หัวหน้ากลุ่ม",
   STAFF: "เจ้าหน้าที่",
-  CLERK: "เสมียน",
+  CLERK: "น้องธุรการ",
 };
 
 const ASSIGNABLE_ROLES = ["CLERK", "STAFF", "HEAD"];

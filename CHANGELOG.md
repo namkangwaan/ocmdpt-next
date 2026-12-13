@@ -8,12 +8,17 @@
 
 ## 📊 Project Progress Summary
 
-**Current Version:** v0.49  
-**Last Updated:** 2026-12-06  
-**Development Status:** ✅ Phase 14 — STAFF Audit Workflow (10-Point Spec), HEAD-Approved Info Requests, Collapsible Card Layout & Document Viewer, Real-Time Notifications & Automated Test Suite
+**Current Version:** v0.54  
+**Last Updated:** 2026-12-13  
+**Development Status:** ✅ Phase 20 — Agency-Scoped Orders & Requests Survey Reports, Multi-Sheet Excel Export & Public Open Data API
 
 ### Recent Milestones
 
+- ✅ **v0.54** — ขยายรายงาน `/reports/monthly-survey` เป็น 4 แท็บครบวงจร (**คำสั่ง · รายเดือน**, **คำสั่ง · แยกพื้นที่รับผิดชอบ**, **คำขอฯ · รายเดือน**, **คำขอฯ · แยกพื้นที่รับผิดชอบ**) พร้อมส่งออก Excel ครบทุกชีท (5 ชีทสำหรับ `HEAD`/`DIRECTOR`/`ADMIN`) และเพิ่ม **Public Open Data / Data Governance API** (`GET /api/public/reports/monthly-survey` รองรับ JSON + CSV แบบ Zero PII)
+- ✅ **v0.53** — เพิ่มรายงาน **จำนวนคำสั่ง คำขอ และรายงาน แบบรวมเดือน ประจำปีงบประมาณ** (`/reports/monthly-survey`, `GET /api/reports/monthly-survey`) แยก 12 เดือน (ต.ค.–ก.ย.) × 13 ประเภทคำสั่ง + คำขอฯ + รายงานการประชุม (คำสั่ง/ราย) รองรับสิทธิ์ `STAFF` (เฉพาะของตนเอง), `HEAD` (รวมกลุ่ม + ตารางสรุปรายเจ้าหน้าที่ในกลุ่มเดียวกัน + คลิกดูรายบุคคล), `DIRECTOR`/`ADMIN` พร้อมส่งออกไฟล์ Excel (`.xlsx`) แบบหัวตารางผสาน 3 ชั้น
+- ✅ **v0.52** — ปรับรูปแบบรหัสติดตามคำสั่งเป็น `oCMD-{C|R|E|A}-{YY}-{affiliationCode}-{seq}` พร้อม migration อัปเดตข้อมูลเดิมในฐานข้อมูล, เพิ่มตัวสลับมุมมอง `Card Grid` / `Data Table` ใน `/orders` (สำหรับ `CLERK`/`STAFF`/`HEAD`), ปรับเลย์เอาต์การ์ด `/orders` และ `/orders/[id]` (จำนวนราย, หน่วยงาน, badge เลขที่/วันที่หนังสือนำส่ง, การ์ดเตือนรอลงทะเบียนรับ, hover micro-interaction), คืนแถบเครื่องมือ PDF Viewer, ขยาย `/api/reports/summary` และ `/dashboard` สำหรับ `CLERK`/`STAFF`/`HEAD`/`DIRECTOR` (แสดงยอด `รอลงทะเบียนรับ`, จำนวนคำสั่ง/รายตามประเภท, รายเจ้าหน้าที่ และงานของฉัน), เพิ่มเครื่องมือ `seed-test-orders` สำหรับทดสอบ >500 รายการ และบันทึก Backlog บัญชีแนบท้ายคำสั่ง + HRMS API + PDPA
+- ✅ **v0.51** — รูปแบบเอกสาร / หนังสือราชการตั้งค่าได้จากแอดมิน (`document_category_items` 4 ค่าเริ่มต้น + CRUD) พร้อมคำเรียกในฟอร์มแบบไดนามิก (`คำสั่ง` / `คำขอ` / `รายงานการประชุม` / `เอกสาร`), ระบบบันทึกร่าง JSONB (`order_drafts`) แยกสำหรับ AGENCY และ OTEPC, รื้อโครงสร้างฟอร์ม `/orders/new` แบบหนังสือส่งหลัก, ปรับปรุง Upload UX / PDF Viewer Tools, ระบบติดตามและลบไฟล์ค้างรายไตรมาส (`/admin/settings/orphan-files`) และรวมเมนู Settings เป็นแหล่งเดียว (`settings-nav.ts`)
+- ✅ **v0.50** — Security hardening (file download authorization, WebSocket tickets, secrets via `mustGetEnv`), Order Progress panel & status-history fix, Agency chat (open only during information requests) + notifications, persistent `uploads` volume, git repository on GitHub
 - ✅ **v0.49** — STAFF Audit Workflow (10-Point Spec), HEAD-Approved `OrderInfoRequest` (`InfoRequestPanel`), Collapsible Card Layout & `OrderDocumentViewer`, Real-Time Bell/WebSocket Notifications, PWA Install & Automated Unit/Go/E2E Test Suite
 - ✅ **v0.48** — Witthayatana Master Config & Links, Inline `/users/manage/[id]` Account Controls (2FA/Passkey/Reset Token), `OrderItemsPanel` (Edit/View Modes + JSONB), CLERK Bundled Multi-Order Entry & Searchable `รายการเรื่อง` (46 Templates + Auto-Fill)
 - ✅ **v0.47** — Affiliation-Based Dual Light Theme (Option 1 Sapphire `#1D4ED8` for ก.ค.ศ. + Option 3 Soft Navy `#244B94` for External/AGENCY), Profile Affiliation Selector (`MANUAL`/`EDUID`), 62 สพม. Deduplication, 251 `AGENCY` Pilot Accounts & `CLERK` Group Intake Visibility
@@ -26,6 +31,113 @@
 - ✅ **v0.40** — API Hub Perfection: Fixed Swagger Refusal + Added Technical Infrastructure Docs
 - ✅ **v0.39** — User Management Hub: Bulk Import (Excel/CSV) + Dynamic Sorting + Sidebar Sub-menu Fixed
 ...
+
+---
+
+## [v0.54] — 2026-12-13
+
+### 🌐 Agency-Scoped Orders & Requests Survey Reports + Public Open Data API
+- **Backend (`backend/handlers/reports.go`, `backend/main.go`)**:
+  - ขยาย `GET /api/reports/monthly-survey` เพิ่ม `orderByAgency` (คำสั่งแยกตามพื้นที่รับผิดชอบจาก `staff_agencies` / `agencies.group_id` × 13 ประเภท), `requestMonths` (คำขอฯ 12 เดือน × ประเภทคำขอฯ), `requestByAgency` (คำขอฯ แยกตามพื้นที่รับผิดชอบ × ประเภทคำขอฯ) และตัวเลือก `groups` สำหรับ `DIRECTOR`/`ADMIN`
+  - เพิ่ม **Public Open Data API** `GET /api/public/reports/monthly-survey` (`PublicMonthlySurveyReport`) ส่งออกข้อมูลสรุปรวมระดับสถิติแบบไม่ระบุตัวบุคคล (`piiContained: false`, `classification: "PUBLIC_AGGREGATE"`, `Cache-Control: public, max-age=300`) รองรับตัวกรอง `year`, `category`, `affiliation` และรูปแบบ `format=json` / `format=csv` (UTF-8 BOM + `Content-Disposition: attachment`)
+- **Frontend (`src/app/(dashboard)/reports/monthly-survey/page.tsx`)**:
+  - เพิ่ม 4 แท็บรายงาน (`คำสั่ง · รายเดือน`, `คำสั่ง · แยกพื้นที่รับผิดชอบ`, `คำขอฯ · รายเดือน`, `คำขอฯ · แยกพื้นที่รับผิดชอบ`), ช่องค้นหาเขตพื้นที่/ผู้รับผิดชอบ, ตัวกรองกลุ่มงานสำหรับ `DIRECTOR`/`ADMIN`, ปุ่มส่งออก Excel ครบทุกชีท (`คำสั่ง_รายเดือน`, `คำสั่ง_แยกพื้นที่`, `คำขอ_รายเดือน`, `คำขอ_แยกพื้นที่`, `สรุปรายเจ้าหน้าที่`) และแถบลิงก์ Open Data API (JSON/CSV)
+  - `src/app/(dashboard)/dashboard/page.tsx`: ปรับการ์ดสรุปประเภทคำสั่ง 13 ประเภทโดยนำข้อความ `ประเภทที่ 1–13` ออก เพิ่มไอคอนเฉพาะแต่ละประเภท (`ORDER_TYPE_ICONS`) และขยายขนาดฟอนต์เป็น `text-base`
+
+---
+
+## [v0.53] — 2026-12-13
+
+### 📊 Monthly Fiscal-Year Survey Report (`STAFF` & `HEAD`) + Excel Export
+- **Backend API (`backend/main.go`, `backend/handlers/reports.go`)**:
+  - เพิ่ม `GET /api/reports/monthly-survey` (`MonthlySurveyReport`) สำหรับ `STAFF`, `HEAD`, `DIRECTOR`, `ADMIN`
+  - คำนวณช่วงปีงบประมาณไทย (`currentThaiFiscalYearBE`: ต.ค.–ก.ย.) และนับยอด `คำสั่ง` + `ราย` แยก 12 เดือน × 13 ประเภทคำสั่ง + `คำขอฯ` + `รายงานการประชุม`
+  - Enforce RBAC scoping: `STAFF` เห็นเฉพาะคำสั่งที่มอบหมายให้ตนเอง (`assigned_to_id = userID`), `HEAD` เห็นรวมทั้งกลุ่ม (`agencies.group_id = *groupID`) พร้อม `staffSummaries` แสดงจำนวนรวมของเจ้าหน้าที่แต่ละคนในกลุ่มเดียวกัน
+- **Frontend Page & Excel Export (`src/app/(dashboard)/reports/monthly-survey/page.tsx`, `src/components/layout/sidebar.tsx`)**:
+  - เพิ่มเมนู **รายงานรวมเดือน** ใน Sidebar สำหรับ `STAFF`, `HEAD`, `DIRECTOR`, `ADMIN`
+  - แสดงตาราง 3 ชั้นแบบแยกสีตามประเภทคำสั่ง (ต.ค.–ก.ย. + แถวรวม), ตัวเลือกปีงบประมาณ/รูปแบบเอกสาร/เจ้าหน้าที่ (สำหรับ `HEAD`/`DIRECTOR`/`ADMIN`) และตาราง **สรุปจำนวนรวมรายเจ้าหน้าที่** ในกลุ่มเดียวกัน
+  - รองรับส่งออกเป็น Excel (`.xlsx`) ด้วย `xlsx` + `file-saver` ที่มีหัวตารางผสาน 3 ชั้นตรงตามแบบฟอร์ม และ Sheet 2 `สรุปรายเจ้าหน้าที่` สำหรับ `HEAD`/`DIRECTOR`/`ADMIN`
+
+---
+
+## [v0.52] — 2026-12-13
+
+### 🏷️ `oCMD` Order Code Policy, Orders Table/Card UX, Role-Scoped Dashboard Analytics & Test Seed CLI
+- **New `orderCode` Policy & Idempotent Migration**:
+  - `backend/models/models.go` (`OrderCodeCategoryLetter`) และ `backend/handlers/orders.go`: ปรับรูปแบบรหัสติดตามคำสั่งเป็น `oCMD-{C|R|E|A}-{YY}-{agency.AffiliationCode}-{seq}` (`ORDER` → `C`, `REQUEST` → `R`, `MEETING_MINUTES` → `E`, อื่นๆ → `A`)
+  - `backend/db/db.go` (`migrateOrderCodesToPolicy`): อัปเดตรายการเดิมที่ `order_code NOT LIKE 'oCMD-%'` ใน transaction เดียวอัตโนมัติ (migrate สำเร็จ 11 รายการในฐานข้อมูล)
+- **`/orders` & `/orders/[id]` UX Improvements & PDF Viewer Toolbar**:
+  - `src/app/(dashboard)/orders/page.tsx` & `src/types/order.ts`: แสดงชื่อย่อหน่วยงานและช่อง `เลขที่ / วันที่ (หนังสือนำส่ง)` เหมือนกันทุกบทบาท, ซ่อนช่อง `วันที่รับเข้าสู่ระบบ` จนกว่าจะกดยืนยันลงทะเบียนรับ (`receivedAt`), แสดงแถบแจ้งเตือนสีอำพัน `"ต้องยืนยันการลงทะเบียนรับหนังสือ"` เมื่อสถานะเป็น `DRAFT` สำหรับฝั่ง ก.ค.ศ., เพิ่ม hover lift/shadow (`globals.css` ย้าย `.doc-card` เข้า `@layer components`), และเพิ่มปุ่มสลับมุมมอง **Card Grid / Data Table** สำหรับ `CLERK`, `STAFF`, `HEAD`
+  - `src/app/(dashboard)/orders/[id]/page.tsx`: ย้ายตัวเลข `จำนวน (ราย)` ไปชิดขวาแถวเดียวกับชื่อเรื่อง, ย้ายชื่อหน่วยงานไว้ใต้ชื่อเรื่องพร้อม badge เลขที่และวันที่หนังสือนำส่ง (2 pill badges แสดงทุกบทบาทเมื่อมีข้อมูล)
+  - `src/components/OrderDocumentViewer.tsx`: นำ `#toolbar=0` ออกจาก `<iframe>` เพื่อให้แถบเครื่องมือ PDF Viewer แสดงใช้งานได้ตามปกติ
+- **Role-Scoped Dashboard & Summary Analytics (`CLERK`, `STAFF`, `HEAD`, `DIRECTOR`)**:
+  - `backend/main.go` & `backend/handlers/reports.go` (`SummaryReport`, `scopeSummaryQuery`): เปิดสิทธิ์ `CLERK` และ `STAFF` เข้าถึง `GET /api/reports/summary` โดย scope ข้อมูลตามกลุ่มงาน/สิทธิ์ของแต่ละบทบาท, เพิ่ม `totalPersons`, `byStatusPersons`, `byCategory`, `byTypeStats`, `byStaff` (สำหรับ `HEAD`/`ADMIN`/`DIRECTOR`) และ `myAssigned` (สำหรับ `STAFF`/`CLERK`/`HEAD`)
+  - `src/app/(dashboard)/dashboard/page.tsx`: เพิ่มการ์ดและขั้นแรก **รอลงทะเบียนรับ (`DRAFT`)** ใน Pipeline View พร้อมจำนวนราย, แสดงสรุปตามรูปแบบเอกสารและประเภทคำสั่ง (จำนวนคำสั่ง + จำนวนราย), แผง **รายการที่ได้รับมอบหมายของฉัน** สำหรับ `STAFF`, และตาราง **สรุปการมอบหมายงานรายเจ้าหน้าที่** สำหรับ `HEAD`
+- **Rerunnable Test Orders Seed CLI (`seed-test-orders`) & Backlog**:
+  - `backend/cmd/seed_test_orders/main.go` & `backend/Dockerfile`: สร้าง CLI `/app/seed-test-orders` (`-mode=seed|clean|reset`) สุ่มข้อมูลคำสั่งจากรูปแบบ `01a26b40-9858-7958-a21d-c1f2a7b8161c` ใช้ `test.pdf` (`uploads/seed-test.pdf`) ครอบคลุม 409 หน่วยงาน (830 คำสั่ง / 409 หนังสือนำส่ง, เว้น `MEETING_MINUTES`) พร้อม soft delete ด้วย `deleted_by_id = "SYSTEM"`
+  - `TASKLIST_TODO.md`: บันทึก Backlog ฟีเจอร์ **บัญชีแนบท้ายคำสั่งรายบุคคล + เชื่อมต่อ HRMS API + PDPA Compliance (`TeacherCode` & PDPA Audit Log)** (รอระบบพัฒนา > 90% จึงเรียกใช้งาน)
+- **Project Agent Tracking Rules (`AGENTS.md`, `GEMINI.md`, `feedback_patterns.md`, `TASKLIST_TODO.md`)**:
+  - กำหนดกฎถาวรให้ทุกงานที่มีการวิเคราะห์เพิ่มเติมต้องแตก tasklist ลงใน `TASKLIST_TODO.md`, เมื่อดำเนินการเสร็จให้ขีดฆ่าพร้อมระบุวันที่และ git branch (`- [x] ~~...~~ — ✅ ดำเนินการแล้ว YYYY-MM-DD (branch: <branch>)`), และอัปเดต `CHANGELOG.md` ควบคู่กันทุกครั้ง
+
+---
+
+## [v0.51] — 2026-12-13
+
+### 🗂️ Configurable Document Categories, Dynamic Terminology, JSONB Draft Staging & Orphan File Audit
+- **Configurable Document Categories (`document_category_items`) & Dynamic Form Terminology**:
+  - Backend (`backend/models/models.go`, `backend/db/db.go`): เพิ่มโมเดล `DocumentCategoryItem` และ `DocCategoryMeetingMinutes = "MEETING_MINUTES"`, ขยายคอลัมน์ `orders.document_category` และ `order_drafts.document_category` เป็น `varchar(64)`, พร้อม `seedDocumentCategories` สำหรับ 4 รูปแบบเริ่มต้น (`ORDER` คำสั่ง, `REQUEST` คำขอฯ, `MEETING_MINUTES` รายงานการประชุม, `OTHER` อื่น ๆ)
+  - API (`backend/handlers/document_categories.go`, `backend/main.go`, `backend/handlers/orders.go`): เพิ่ม `GET /api/config/document-categories` และ CRUD สำหรับแอดมิน (`/api/admin/document-categories` ใช้ `crypto/rand` สร้างรหัสอัตโนมัติและบันทึก `deleted_by_id` ก่อน soft delete) พร้อมอัปเดต `normalizeDocumentCategory`, `categoryLabel` และ `resolveAndValidateOrderInput` ให้รองรับหมวดหมู่จากฐานข้อมูล
+  - Admin UI (`src/app/(dashboard)/admin/settings/base-data/page.tsx`): เพิ่มแท็บ **รูปแบบเอกสาร / หนังสือราชการ** เป็นแท็บแรกในหน้าตั้งค่าข้อมูลพื้นฐาน รองรับค้นหา เพิ่ม แก้ไขข้อความ/คำอธิบาย/ลำดับ/สถานะ และลบรายการได้ครบถ้วน
+  - Dynamic Form Terminology (`src/lib/constants/document-categories.ts`, `src/components/OrderItemsPanel.tsx`, `src/app/(dashboard)/orders/new/page.tsx`, `src/lib/validation/order.ts`): เพิ่ม `getDocumentCategoryTerm()` และ prop `documentTerm` ใน `ClerkOrderItemsPanel` ให้คำเรียกในหน้าบันทึกข้อมูล (`/orders/new`) และข้อความตรวจสอบความถูกต้องเปลี่ยนตามรูปแบบเอกสารที่เลือกทั้งฝั่ง `AGENCY`, `CLERK` และ `STAFF` (`คำสั่ง` ↔ `คำขอ` ↔ `รายงานการประชุม` ↔ `เอกสาร` ↔ ชื่อที่แอดมินกำหนด) พร้อมอัปเดต `src/types/enums.ts`, `src/lib/utils/task-filters.ts`, `src/app/(dashboard)/tasks/page.tsx`
+- **JSONB Draft Staging (`order_drafts`) สำหรับ AGENCY และ OTEPC Clerks**:
+  - แยกข้อมูลร่างที่ยังไม่ส่งออกจากตาราง `orders` มาเก็บใน `order_drafts` (`OrderDraft`, `backend/handlers/order_drafts.go`, `/api/order-drafts` CRUD + `/complete`) รองรับทั้ง `AGENCY` และเจ้าหน้าที่ `OTEPC` (`CLERK` / `STAFF` ที่มีสิทธิ์ clerk) เพื่อไม่ให้กระทบ `createdAt` / `updatedAt` ของคำสั่งจริง พร้อม migrate ข้อมูล `AGENCY_DRAFT` เดิมอัตโนมัติ (`migrateLegacyAgencyDrafts`)
+  - เพิ่มป้ายสถานะสีเทา `บันทึกร่าง` และแบนเนอร์สถานะร่างด้านบนฟอร์ม `/orders/new`, รองรับการกลับมาแก้ไขร่างต่อจาก `/orders` และ `/dashboard`, และแก้ไขสิทธิ์ให้ `AGENCY` แก้ไขรายการสถานะ `DRAFT` บน `/orders/[id]` ได้
+- **Redesigned `/orders/new` Form Layout, Upload UX & PDF Preview Tools**:
+  - ปรับโครงสร้างฟอร์มฝั่ง `AGENCY` ให้บันทึก **หนังสือส่ง** (`bookNoMoe` ที่ ศธ., `dateMoe` ลงวันที่) เป็นส่วนหลักก่อน แล้วต่อด้วยชุดรายการย่อย (`ClerkOrderItemsPanel`) ที่คำนวณจำนวนรายรวมทุกชุดอัตโนมัติ และแยกการ์ด `รายละเอียดเนื้อหา...` ออกมาชัดเจน
+  - ปรับปรุง `FileUpload` (`src/components/ui/file-upload.tsx`): แสดงไอคอนติ๊กถูกสีเขียวพร้อม tooltip ยืนยันการตรวจสอบไฟล์, ปุ่ม `ดูไฟล์` ด้านล่างขวาแสดงสถานะ Active Primary เมื่อกำลังเปิดดู, ปุ่มกากบาทสีแดงจางมุมขวาบนสำหรับลบ/เปลี่ยนไฟล์ที่เข้มขึ้นเมื่อ hover, กรองไฟล์เฉพาะ `.pdf` สำหรับไฟล์หลัก, เพิ่มปุ่มดูเต็มหน้าจอ / เปิดหน้าต่างใหม่ในตัวดู PDF และเปลี่ยนปุ่มรีเซ็ตเป็น `ล้างค่าข้อมูล` โทนแดงพร้อมหน้าต่างยืนยัน
+- **Orphan File Lifecycle Audit & Unified Admin Settings Navigation**:
+  - ขยาย `FileUpload` (`STAGED` → `LINKED` / `CLEARED` / `PURGED`), เพิ่ม `POST /api/files/:token/clear` เพื่อบันทึกประวัติไฟล์ที่ถูกเคลียร์หรือไม่ถูกใช้งาน และหน้า `/admin/settings/orphan-files` สำหรับผู้ดูแลระบบตรวจสอบและลบไฟล์ค้างรายไตรมาส
+  - รวมเมนูตั้งค่าใน Settings Hub, เมนูด้านซ้ายของหน้าตั้งค่า และ Sidebar ให้ใช้แหล่งข้อมูลเดียวกันจาก `src/app/(dashboard)/admin/settings/settings-nav.ts`
+- **Role-Specific Dispatch Labels & Code-Review Follow-ups**:
+  - ปรับ label ช่องหนังสือส่งตามบทบาทใน `/orders/[id]` ให้ตรงกับ `/orders` และ `/orders/new`: ฝั่ง `AGENCY` แสดงชื่อหน่วยงานจริงใน Summary Card (ไม่ซ่อนเป็น `—`) และใช้ `เลขที่ / วันที่ (หนังสือนำส่ง)` / `ลงวันที่หนังสือส่ง` ส่วนฝั่ง `CLERK` / `STAFF` ใช้ `ที่ ศธ` / `ลงวันที่ (หนังสือ ศธ)` ตลอดทั้งการ์ดรับเรื่องและฟอร์มแก้ไข
+  - ขยายคำเรียกแบบไดนามิก (`getDocumentCategoryTerm`) ไปยังหน้ารายละเอียดคำสั่ง (`/orders/[id]`), การ์ดร่างบน `/dashboard` และ `/orders`, รวมถึงข้อความตรวจสอบฝั่ง client (`src/lib/validation/order.ts`) และฝั่ง Go (`resolveAndValidateOrderInput`)
+  - Backend guards & cache (`backend/handlers/document_categories.go`, `document_category_cache.go`, `order_drafts.go`): ป้องกันการลบหรือเปลี่ยนรหัสของหมวดหมู่มาตรฐาน 4 ตัวและหมวดหมู่ที่ถูกใช้งานอยู่ (HTTP 409), ห้ามปิดใช้งาน `ORDER`, รักษาค่า `sortOrder` เมื่อไม่ได้ส่งมา, เพิ่ม TTL cache 30 วินาทีลด N+1 query และตรวจสอบ `documentCategory` ใน `/api/order-drafts` (พร้อม unit tests `document_categories_test.go` และ `tests/unit/document-categories.test.ts`)
+  - **Known / not done**: ยังไม่ได้เพิ่ม Swagger `@Router` annotations ใน `document_categories.go` (โปรเจกต์ปัจจุบันมี `@Router` เพียง 4 จุด) และข้อความแจ้งเตือนบางจุดใน `orders.go` ยังคงใช้คำว่า `"คำสั่ง"`
+
+---
+
+## [v0.50] — 2026-12-12
+
+### 🔐 Security Hardening, Order Progress Panel, Agency Chat & Repository Setup
+- **Security review fixes (`rules/security.md`)**:
+  - Secrets: `SALT_KEY` และ `ENCRYPTION_KEY` ใช้ `mustGetEnv` (ไม่มี default ในโค้ดอีกต่อไป, `ENCRYPTION_KEY` ต้องยาว ≥ 32 ตัวอักษร) เพิ่ม `SALT_KEY_OLD` (ไม่บังคับ) สำหรับถอดรหัสข้อมูลที่เข้ารหัสด้วยค่าเดิม — ลำดับถอดรหัส: `ENCRYPTION_KEY` → `SALT_KEY` (ข้อมูลเดิม) → `SALT_KEY_OLD`; เพิ่ม `backend/utils/crypto_test.go`; อัปเดต `docker-compose.yml`, `.env.example`, `DOCKER_REBUILD_GUIDE.md`
+  - File download: `GET /api/files/download/:token` ตรวจ token รูปแบบ hex (`^[0-9a-f]{32,64}$`) และสิทธิ์ผ่าน `canDownloadFile` (ADMIN, ผู้อัปโหลด, template ที่เปิดใช้งาน, หรือผู้มีสิทธิ์เข้าถึงคำสั่งที่อ้างอิงไฟล์นั้น), ตอบ `Content-Disposition: attachment` + `Cache-Control: no-store` เสมอ (ยกเลิกโหมด inline `?view=1`), ข้อความ 403/404 เป็นภาษาไทย
+  - Upload ownership: ตารางใหม่ `file_uploads` (`token`, `uploaded_by`) บันทึกหลังอัปโหลดสำเร็จ
+  - Annotations (`backend/handlers/annotations.go`): ตรวจสิทธิ์เข้าถึงคำสั่ง, token ต้องอยู่ในคำสั่งนั้น, ลบได้เฉพาะผู้เขียนหรือ ADMIN; `GetFileVersionHistory` ตรวจสิทธิ์ผ่าน `verifyOrderAccess`
+  - Auth: ยกเลิกการรับ JWT ผ่าน `?token=`; WebSocket ใช้ ticket ใช้ครั้งเดียว อายุ 30 วินาที (`POST /api/auth/ws-ticket`, `backend/middleware/wsticket.go`, ทดสอบด้วย `wsticket_test.go`) และตรวจ `Origin` แบบตรงตัวใน `backend/ws/hub.go`; แทนที่ `GET /api/auth/token`
+  - `generateIDCode` ใช้ `config.C.SaltKey`
+  - Rate limit (`backend/middleware/ratelimit.go`): production คงเดิม 5 req/s (burst 10) ต่อ IP; นอก production ผ่อนเป็น 100 req/s (burst 200) เพื่อการทดสอบ — **ต้องตรวจ trusted proxy / IP จริงก่อนขึ้น production**
+- **Document preview (`src/hooks/use-file-blob.ts`)**: โหลดไฟล์เป็น `blob:` URL เพื่อแสดง PDF/รูปภาพ (API ไม่เสิร์ฟ inline), ข้อความผิดพลาดแยกกรณี ไม่มีสิทธิ์ / ไม่พบไฟล์ / โหลดไม่สำเร็จ, retry อัตโนมัติเมื่อได้ 429; ใช้ใน `OrderDocumentViewer` และหน้า `/orders/new` (`LiveFilePreview`); WebSocket client retry แบบ backoff 3→30 วินาที
+- **Order Progress panel (`src/components/OrderProgress.tsx`)**: ย้าย "ติดตามความคืบหน้า" ขึ้นด้านบนของ `/orders/[id]` — สถานะปัจจุบัน, ประโยคอธิบายขั้นตอน, วัน-เวลาและผู้ดำเนินการล่าสุด, แถบ 8 ขั้นตอน (มือถือเป็นแถบความคืบหน้า) และประวัติทั้งหมดแบบพับ; รองรับสถานะ `ASSIGNED`
+- **Status history fix**: `GetOrder` เรียงประวัติใหม่→เก่า และแนบ `changedByUser` (ชื่อ+บทบาท) แก้อาการ "Invalid Date" และ "SYSTEM" (หน้าเว็บอ่านชื่อฟิลด์ไม่ตรงกับ API)
+- **Order detail layout**: การ์ด "ไฟล์เอกสารประกอบคำสั่ง" มาก่อน และการ์ด "ข้อมูลทะเบียนหนังสือรับ" แสดงเมื่อ CLERK/STAFF ลงทะเบียนแล้วเท่านั้น (สถานะพ้น `DRAFT` หรือมีเลขรับ)
+- **Agency chat & notifications (`src/components/OrderNotesChat.tsx`, `backend/handlers/order_notes.go`)**: "หมายเหตุ / การสื่อสารกับเจ้าหน้าที่ ก.ค.ศ." เป็นไทม์ไลน์แบบแชท (คั่นวัน, ข้อความตนเองชิดขวา) เปิดให้ส่งข้อความได้เฉพาะเมื่อสถานะ `REQUESTING_INFO` — บังคับที่ API (403 เมื่อไม่เปิด), ข้อความยาวสุด 2,000 ตัวอักษร, หมายเหตุภายใน (`isPrivate`) ไม่ใช่ AGENCY; ส่งข้อความแล้วแจ้งเตือนอีกฝ่ายผ่าน DB + WebSocket (AGENCY → STAFF ที่ได้รับมอบหมายและผู้ขอข้อมูลล่าสุด; เจ้าหน้าที่ → ผู้ใช้ AGENCY ของหน่วยงาน)
+- **Layout**: `AppShell` — แถบเมนูซ้ายติดขอบจอบน desktop (`md:sticky`) ทำให้ปุ่ม `ออกจากระบบ` ที่ footer มองเห็นเสมอในหน้ายาว
+- **Docker / Infra**: เพิ่ม named volume `uploads:/app/uploads` — ไฟล์ที่อัปโหลดไม่หายเมื่อ rebuild image (เดิมหายทุกครั้งที่ `docker compose build`; **production ต้องเพิ่ม volume นี้เช่นกัน**)
+- **Repository**: เริ่ม git repository และ push ไป GitHub (private) `namkangwaan/ocmdpt-next`; ปรับ `.gitignore` (`.env*`, `backups/`, `bin/`, `uploads/`, `*.dump`, `*.xlsx`, `*.csv`, `.claude/settings.local.json`); ไฟล์ที่มีอีเมลบุคคลจริงหรือค่า secret เดิมเก็บไว้เฉพาะในเครื่อง (`backend/db/seed_group2.go`, `seed_groups_134.go`, `seed_heads.go`, `backend/scripts/randomize_users.sql`, `security_best_practices_report.md`)
+
+### ✅ Role access re-test (AGENCY / CLERK / STAFF / HEAD)
+- ทดสอบสิทธิ์ดู/แก้ไข/ลงทะเบียนรับ/มอบหมาย/ขอข้อมูลเพิ่มเติม/แชท/แจ้งเตือน ตลอด flow DRAFT → INFO_RECEIVED ผ่านทั้งหมด
+- fix(orders): AGENCY ตั้งหรือแก้ เลขรับ ก.ค.ศ. / วันที่ลงรับ ก.ค.ศ. ไม่ได้อีก (เซิร์ฟเวอร์ทิ้งค่า และคงค่าที่ CLERK บันทึก); ซ่อนช่องในฟอร์ม AGENCY; การ์ดทะเบียนรับแสดงเมื่อพ้น DRAFT หรือมีเลขรับ ก.ค.ศ.
+- เลขรับ ภต. ยังเป็นข้อมูลที่ AGENCY กรอกเอง
+
+### ⚠️ Known issues / Follow-ups
+- Clone ใหม่จะ build backend ไม่ผ่าน จนกว่าจะมีไฟล์ `seed_group2.go`, `seed_groups_134.go`, `seed_heads.go` (ถูกเก็บนอก git) — ควรทำไฟล์ seed แบบไม่มีข้อมูลจริงมาแทน
+- `GET /api/files/history/:orderId` ยังไม่ได้ลงทะเบียนใน `backend/main.go` ขณะที่หน้า `orders/[id]/diff` เรียกใช้
+- ค่า `SALT_KEY` / JWT secret เดิมที่เคยเป็น default ในโค้ดถือว่ารั่วแล้ว — ควรเปลี่ยนบน production (ดู `SALT_KEY_OLD` ใน `DOCKER_REBUILD_GUIDE.md`)
+- ยังไม่มี handler-level test ของ `canDownloadFile`, annotations, file history (ต้องมี test DB)
+- ยังไม่ได้ทดสอบ: แจ้งเตือนเรียลไทม์เมื่อเจ้าหน้าที่ส่งข้อความหา AGENCY, ปุ่มดาวน์โหลด/modal ของตัวดูเอกสารในเบราว์เซอร์, มุมมองมือถือของแชท
+- รายงานหน้าอื่นที่ใช้ `statusHistory` (`reports.go`, `tasks.go`) อาจใช้ชื่อฟิลด์ไม่ตรงกับหน้าเว็บแบบเดียวกัน (ยังไม่ได้ตรวจ)
 
 ---
 
