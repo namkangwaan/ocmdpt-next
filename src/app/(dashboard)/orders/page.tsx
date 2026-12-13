@@ -19,6 +19,7 @@ import {
   DEFAULT_ORDER_PAGE_SIZE,
   filterAgencyActiveOrders,
   getPageWindow,
+  hasCommittedStatusSelection,
   ORDER_PAGE_SIZE_OPTIONS,
   resolveOrdersPagination,
   shouldHideAgencyProposed,
@@ -203,12 +204,7 @@ export default function OrdersPage() {
 
   useEffect(() => {
     const t = setTimeout(() => {
-      setDebouncedSearch((prev) => {
-        if (prev !== search) {
-          setPage(1);
-        }
-        return search;
-      });
+      setDebouncedSearch(search);
     }, 300);
     return () => clearTimeout(t);
   }, [search]);
@@ -328,21 +324,10 @@ export default function OrdersPage() {
       .catch(() => { });
   }, []);
 
-  const fetchOrders = useCallback(async () => {
-    setLoading(true);
-    try {
-      const wantsDraft =
-        statusFilters.length === 0 || statusFilters.includes("ORDER_DRAFT");
+  const buildOrdersFilterParams = useCallback(
+    (extra?: { page?: number; pageSize?: number; all?: boolean }) => {
       const committedStatuses = statusFilters.filter((s): s is OrderStatus => s !== "ORDER_DRAFT");
-      const fetchCommitted = statusFilters.length === 0 || committedStatuses.length > 0;
-      const fetchDrafts = canAccessDrafts && wantsDraft;
-      const hideAgencyProposed = shouldHideAgencyProposed(
-        isAgency,
-        agencyHideCompleted,
-        statusFilters.length,
-      );
-
-      const params = buildOrdersQueryParams({
+      return buildOrdersQueryParams({
         search: debouncedSearch,
         committedStatuses,
         hasExplicitStatusFilter: statusFilters.length > 0,
@@ -354,9 +339,37 @@ export default function OrdersPage() {
         groupId: groupFilter,
         isAgency,
         agencyHideCompleted,
-        page,
-        pageSize,
+        ...extra,
       });
+    },
+    [
+      debouncedSearch,
+      statusFilters,
+      documentCategoryFilters,
+      orderTypeFilters,
+      agencyFilters,
+      dateFrom,
+      dateTo,
+      groupFilter,
+      isAgency,
+      agencyHideCompleted,
+    ],
+  );
+
+  const fetchOrders = useCallback(async () => {
+    setLoading(true);
+    try {
+      const wantsDraft =
+        statusFilters.length === 0 || statusFilters.includes("ORDER_DRAFT");
+      const fetchCommitted = hasCommittedStatusSelection(statusFilters);
+      const fetchDrafts = canAccessDrafts && wantsDraft;
+      const hideAgencyProposed = shouldHideAgencyProposed(
+        isAgency,
+        agencyHideCompleted,
+        statusFilters.length,
+      );
+
+      const params = buildOrdersFilterParams({ page, pageSize });
 
       const draftParams = new URLSearchParams();
       if (debouncedSearch) draftParams.set("search", debouncedSearch);
@@ -407,9 +420,7 @@ export default function OrdersPage() {
     documentCategoryFilters,
     orderTypeFilters,
     agencyFilters,
-    dateFrom,
-    dateTo,
-    groupFilter,
+    buildOrdersFilterParams,
     isAgency,
     agencyHideCompleted,
     page,
@@ -487,28 +498,18 @@ export default function OrdersPage() {
 
   const handleExportExcel = async () => {
     if (exportingExcel) return;
+    if (!hasCommittedStatusSelection(statusFilters)) {
+      error("ไม่สามารถส่งออกรายการร่างได้", "กรุณาเลือกสถานะคำสั่งที่ส่งเข้าระบบแล้ว หรือแสดงทั้งหมดเพื่อส่งออก Excel");
+      return;
+    }
     setExportingExcel(true);
     try {
-      const committedStatuses = statusFilters.filter((s): s is OrderStatus => s !== "ORDER_DRAFT");
       const hideAgencyProposed = shouldHideAgencyProposed(
         isAgency,
         agencyHideCompleted,
         statusFilters.length,
       );
-      const exportParams = buildOrdersQueryParams({
-        search: debouncedSearch,
-        committedStatuses,
-        hasExplicitStatusFilter: statusFilters.length > 0,
-        documentCategories: documentCategoryFilters,
-        orderTypes: orderTypeFilters,
-        unitIds: agencyFilters,
-        from: dateFrom,
-        to: dateTo,
-        groupId: groupFilter,
-        isAgency,
-        agencyHideCompleted,
-        all: true,
-      });
+      const exportParams = buildOrdersFilterParams({ all: true });
 
       const res = await fetch(`/api/orders?${exportParams}`, { credentials: "include" });
       if (!res.ok) {
@@ -884,7 +885,10 @@ export default function OrdersPage() {
             type="text"
             placeholder="ค้นหารหัสติดตาม, เลขที่คำสั่ง, ชื่อเรื่อง หรือหน่วยงาน..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setPage(1);
+              setSearch(e.target.value);
+            }}
             className="w-full bg-slate-50 border-none rounded-2xl py-5 pl-14 pr-6 text-sm font-bold focus:ring-4 focus:ring-primary/5 transition-all placeholder:text-slate-300"
           />
           {loading && (
@@ -1005,7 +1009,7 @@ export default function OrdersPage() {
         )}
 
       {/* Grid Content */}
-      {loading && orders.length === 0 && drafts.length === 0 ? (
+      {loading ? (
         canSwitchViewMode && viewMode === "table" ? (
           <SkeletonTable rows={8} />
         ) : (

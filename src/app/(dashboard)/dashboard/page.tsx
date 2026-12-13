@@ -48,7 +48,18 @@ import { PageHeader } from "@/components/PageHeader";
 import { Card } from "@/components/Card";
 import { Button } from "@/components/ui/button";
 
-const ResponsiveContainer = dynamic(() => import("recharts").then((mod) => mod.ResponsiveContainer), { ssr: false });
+const ResponsiveContainer = dynamic(
+  () => import("recharts").then((mod) => mod.ResponsiveContainer),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        className="h-full w-full rounded-xl bg-slate-100 animate-pulse"
+        aria-label="กำลังโหลดกราฟ"
+      />
+    ),
+  },
+);
 const BarChart = dynamic(() => import("recharts").then((mod) => mod.BarChart), { ssr: false });
 const Bar = dynamic(() => import("recharts").then((mod) => mod.Bar), { ssr: false });
 const XAxis = dynamic(() => import("recharts").then((mod) => mod.XAxis), { ssr: false });
@@ -1330,7 +1341,7 @@ export default function DashboardPage() {
                             {cnt > 0 ? (
                               <div>
                                 <span className="font-bold text-slate-800">{cnt}</span>
-                                <span className="block text-[10px] text-slate-500">{persons} ราย</span>
+                                <span className="block text-xs text-slate-500">{persons} ราย</span>
                               </div>
                             ) : (
                               <span className="text-slate-300">—</span>

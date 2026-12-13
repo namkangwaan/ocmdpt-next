@@ -36,6 +36,12 @@ export default function RootLayout({
         className="min-h-screen bg-background text-foreground antialiased"
         suppressHydrationWarning
       >
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-slate-900 focus:shadow-md focus:ring-2 focus:ring-primary"
+        >
+          ข้ามไปเนื้อหาหลัก
+        </a>
         {children}
         <ToastContainer />
         <PWALogic />

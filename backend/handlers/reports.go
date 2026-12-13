@@ -169,9 +169,10 @@ type summaryData struct {
 	MyAssigned      *myAssignedStat    `json:"myAssigned,omitempty"`
 }
 
+var bangkokTZ = time.FixedZone("Asia/Bangkok", 7*3600)
+
 func currentThaiFiscalQuarter(now time.Time) int {
-	bkk := time.FixedZone("Asia/Bangkok", 7*3600)
-	month := now.In(bkk).Month()
+	month := now.In(bangkokTZ).Month()
 	switch {
 	case month >= time.October:
 		return 1
@@ -185,7 +186,7 @@ func currentThaiFiscalQuarter(now time.Time) int {
 }
 
 func summaryDateRange(period, yearParam, monthParam, quarterParam string, now time.Time) (from, to time.Time, hasRange bool, label string) {
-	bkk := time.FixedZone("Asia/Bangkok", 7*3600)
+	bkk := bangkokTZ
 	local := now.In(bkk)
 
 	switch period {
@@ -540,8 +541,7 @@ var officialSurveyRequestTypes = []string{
 }
 
 func currentThaiFiscalYearBE(now time.Time) int {
-	bkk := time.FixedZone("Asia/Bangkok", 7*3600)
-	local := now.In(bkk)
+	local := now.In(bangkokTZ)
 	if local.Month() >= time.October {
 		return local.Year() + 544
 	}
@@ -694,9 +694,8 @@ func MonthlySurveyReport(c *gin.Context) {
 
 	fiscalYearBE := parseIntQuery(c.Query("year"), currentThaiFiscalYearBE(time.Now()))
 	yearCE := fiscalYearBE - 543
-	bkk := time.FixedZone("Asia/Bangkok", 7*3600)
-	from := time.Date(yearCE-1, time.October, 1, 0, 0, 0, 0, bkk)
-	to := time.Date(yearCE, time.October, 1, 0, 0, 0, 0, bkk)
+	from := time.Date(yearCE-1, time.October, 1, 0, 0, 0, 0, bangkokTZ)
+	to := time.Date(yearCE, time.October, 1, 0, 0, 0, 0, bangkokTZ)
 
 	categoryFilter := strings.ToUpper(strings.TrimSpace(c.DefaultQuery("category", "ALL")))
 	requestedStaffID := strings.TrimSpace(c.Query("staffId"))
@@ -1005,7 +1004,7 @@ func MonthlySurveyReport(c *gin.Context) {
 			addAgencyEntry(r.UnitID, r.UnitShortName, r.UnitName, "")
 		}
 
-		localCreated := r.CreatedAt.In(bkk)
+		localCreated := r.CreatedAt.In(bangkokTZ)
 		slot, hasSlot := monthSlot[int(localCreated.Month())]
 
 		switch r.DocumentCategory {
@@ -1154,9 +1153,8 @@ type publicMonthlySurveyResponse struct {
 func PublicMonthlySurveyReport(c *gin.Context) {
 	fiscalYearBE := parseIntQuery(c.Query("year"), currentThaiFiscalYearBE(time.Now()))
 	yearCE := fiscalYearBE - 543
-	bkk := time.FixedZone("Asia/Bangkok", 7*3600)
-	from := time.Date(yearCE-1, time.October, 1, 0, 0, 0, 0, bkk)
-	to := time.Date(yearCE, time.October, 1, 0, 0, 0, 0, bkk)
+	from := time.Date(yearCE-1, time.October, 1, 0, 0, 0, 0, bangkokTZ)
+	to := time.Date(yearCE, time.October, 1, 0, 0, 0, 0, bangkokTZ)
 
 	categoryFilter := strings.ToUpper(strings.TrimSpace(c.DefaultQuery("category", "ALL")))
 	affiliationFilter := strings.ToUpper(strings.TrimSpace(c.Query("affiliation")))
@@ -1290,7 +1288,7 @@ func PublicMonthlySurveyReport(c *gin.Context) {
 			agIdx = ensureAgency(r.UnitID, r.AffiliationCode, r.ShortName, r.UnitName, r.ParentAffiliation)
 		}
 
-		localCreated := r.CreatedAt.In(bkk)
+		localCreated := r.CreatedAt.In(bangkokTZ)
 		slot, hasSlot := monthSlot[int(localCreated.Month())]
 
 		switch r.DocumentCategory {
@@ -1410,7 +1408,7 @@ func PublicMonthlySurveyReport(c *gin.Context) {
 				FiscalYear:     fiscalYearBE,
 				PeriodStart:    from.Format("2006-01-02"),
 				PeriodEnd:      to.AddDate(0, 0, -1).Format("2006-01-02"),
-				GeneratedAt:    time.Now().In(bkk).Format(time.RFC3339),
+				GeneratedAt:    time.Now().In(bangkokTZ).Format(time.RFC3339),
 			},
 			OrderTypeColumns:      officialSurveyOrderTypes,
 			RequestTypeColumns:    officialSurveyRequestTypes,

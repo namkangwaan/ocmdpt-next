@@ -1,5 +1,6 @@
 "use client";
 
+import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import {
@@ -88,6 +89,7 @@ export default function BaseDataSettingsPage() {
 
   // Modal state for OrderType / Position / Standing
   const [showModal, setShowModal] = useState(false);
+  const modalTrapRef = useFocusTrap(showModal, () => setShowModal(false));
   const [modalKind, setModalKind] = useState<ModalKind>("order-type");
   const [editingOrderType, setEditingOrderType] = useState<OrderType | null>(null);
   const [editingDocCategory, setEditingDocCategory] = useState<DocumentCategoryItem | null>(null);
@@ -1115,7 +1117,7 @@ export default function BaseDataSettingsPage() {
             className="absolute inset-0 bg-slate-200/60 backdrop-blur-sm animate-in fade-in"
             onClick={() => setShowModal(false)}
           />
-          <div className="relative bg-white rounded-2xl p-8 w-full max-w-md shadow-2xl border border-slate-200 animate-in zoom-in-95">
+          <div ref={modalTrapRef} className="relative bg-white rounded-2xl p-8 w-full max-w-md shadow-2xl border border-slate-200 animate-in zoom-in-95">
             <div className="flex items-center justify-between mb-6">
               <h3 className="text-xl font-bold text-slate-900">
                 {modalKind === "document-category"

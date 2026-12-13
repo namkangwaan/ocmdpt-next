@@ -509,13 +509,8 @@ func orderAccessDenial(c *gin.Context, order *models.Order, userID string, role 
 			return ""
 		}
 		eff := effectiveOrderGroupID(order)
-		if hasClerkPrivilege(role, groupID) {
-			if order.CreatedByID != nil && *order.CreatedByID == userID {
-				return ""
-			}
-			if groupID != nil && eff != nil && *eff == *groupID {
-				return ""
-			}
+		if hasClerkPrivilege(role, groupID) && order.CreatedByID != nil && *order.CreatedByID == userID {
+			return ""
 		}
 		// Group orders (including DRAFT awaiting registration) are view-only for STAFF in the same group.
 		if groupID != nil && eff != nil && *eff == *groupID {

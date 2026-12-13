@@ -37,6 +37,15 @@ export const ORDER_PAGE_SIZE_OPTIONS = [12, 24, 48, 100] as const;
 export const DEFAULT_ORDER_PAGE_SIZE = 24;
 
 /**
+ * Returns true if the current status filter targets committed orders
+ * (either no filter is active or at least one non-ORDER_DRAFT status is selected).
+ */
+export function hasCommittedStatusSelection(statusFilters: readonly string[]): boolean {
+  if (statusFilters.length === 0) return true;
+  return statusFilters.some((s) => s !== "ORDER_DRAFT");
+}
+
+/**
  * Calculates 1-based display range (start..end) and clamped page metadata.
  */
 export function calculatePageRange(

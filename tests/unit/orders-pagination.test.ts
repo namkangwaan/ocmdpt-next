@@ -5,6 +5,7 @@ import {
   calculatePageRange,
   filterAgencyActiveOrders,
   getPageWindow,
+  hasCommittedStatusSelection,
   resolveOrdersPagination,
   shouldHideAgencyProposed,
 } from "../../src/lib/utils/orders-pagination.ts";
@@ -167,4 +168,11 @@ test("resolveOrdersPagination uses server pagination when present and slices cli
     total: 30,
     totalPages: 3,
   });
+});
+
+test("hasCommittedStatusSelection rejects draft-only filter for committed order export", () => {
+  assert.equal(hasCommittedStatusSelection([]), true);
+  assert.equal(hasCommittedStatusSelection(["ORDER_DRAFT"]), false);
+  assert.equal(hasCommittedStatusSelection(["ORDER_DRAFT", "DRAFT"]), true);
+  assert.equal(hasCommittedStatusSelection(["RECEIVED"]), true);
 });

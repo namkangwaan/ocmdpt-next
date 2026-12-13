@@ -508,13 +508,25 @@ func ListOrphanFiles(c *gin.Context) {
 	}
 
 	var stagedCount, clearedCount, purgedCount, totalReclaimableBytes int64
-	db.DB.Model(&models.FileUpload{}).Where("deleted_at IS NULL AND status = ?", "STAGED").Count(&stagedCount)
-	db.DB.Model(&models.FileUpload{}).Where("deleted_at IS NULL AND status = ?", "CLEARED").Count(&clearedCount)
-	db.DB.Model(&models.FileUpload{}).Where("deleted_at IS NULL AND status = ?", "PURGED").Count(&purgedCount)
-	db.DB.Model(&models.FileUpload{}).
+	if err := db.DB.Model(&models.FileUpload{}).Where("deleted_at IS NULL AND status = ?", "STAGED").Count(&stagedCount).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "นับจำนวนไฟล์ค้างไม่สำเร็จ"})
+		return
+	}
+	if err := db.DB.Model(&models.FileUpload{}).Where("deleted_at IS NULL AND status = ?", "CLEARED").Count(&clearedCount).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "นับจำนวนไฟล์ที่ถูกล้างไม่สำเร็จ"})
+		return
+	}
+	if err := db.DB.Model(&models.FileUpload{}).Where("deleted_at IS NULL AND status = ?", "PURGED").Count(&purgedCount).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "นับจำนวนไฟล์ที่ลบถาวรไม่สำเร็จ"})
+		return
+	}
+	if err := db.DB.Model(&models.FileUpload{}).
 		Select("COALESCE(SUM(size_bytes), 0)").
 		Where("deleted_at IS NULL AND status IN ?", []string{"STAGED", "CLEARED"}).
-		Scan(&totalReclaimableBytes)
+		Scan(&totalReclaimableBytes).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "คำนวณขนาดไฟล์ค้างไม่สำเร็จ"})
+		return
+	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,

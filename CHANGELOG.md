@@ -51,6 +51,9 @@
   - **Phase 22**: เพิ่ม server-side pagination (`page`, `pageSize` / `limit`, `all=true`, `pagination` metadata) แบบ backward-compatible, `SkeletonOrderCardGrid` คู่กับ `SkeletonTable`, แถบ Pagination Bar (`12`/`24`/`48`/`100`), `next/dynamic` สำหรับ `ConfirmationDialog` และ `ThaiDateRangePicker`, `contentVisibility: "auto"` บนการ์ด และส่งออก Excel ครบทุกหน้าผ่าน `all=true`
 - **Phase 8.1 & 8.2 Verification (`src/components/layout/header.tsx`, `src/lib/utils/doc-generator.ts`)**:
   - เพิ่ม `aria-hidden="true"` และ ARIA attributes ให้ไอคอนและปุ่มแจ้งเตือนใน `header.tsx` (เปลี่ยน badge เป็น `text-xs`), เปลี่ยน `doc-generator.ts` เป็น dynamic import (`pizzip`, `docxtemplater`, `file-saver`) และยืนยัน `pnpm build` (50/50 static pages, 0 errors)
+- **Code Review Fixes & Sanitized Public Seeds (`backend/db/seed_sanitized.go`, `backend/handlers/files.go`, `src/app/(dashboard)/orders/page.tsx`, `admin/settings/base-data/page.tsx`, `src/app/layout.tsx`, `src/components/ui/badge.tsx`)**:
+  - เพิ่ม `backend/db/seed_sanitized.go` (`//go:build !local_seeds`) ให้ clone ใหม่ build Go backend ผ่านโดยไม่มี PII จริง และติด tag `local_seeds` ให้ seed ภายในเครื่อง
+  - เช็ก `.Error` ครบทุก GORM query ใน `ListOrphanFiles`, ยุบโค้ดซ้ำใน `orderAccessDenial` / `reports.go` (`bangkokTZ`) / `orders/page.tsx` (`buildOrdersFilterParams`), แก้ `handleExportExcel` ไม่ให้ส่งออกคำสั่งจริงเมื่อกรองเฉพาะ `ORDER_DRAFT`, แสดง skeleton ทุกครั้งที่ `loading`, ย้าย `setPage(1)` ออกจาก state updater, เปลี่ยน `text-[10px]` เป็น `text-xs` และเพิ่ม `loading` skeleton บน Recharts ใน `dashboard/page.tsx`, เพิ่ม `useFocusTrap` ใน `base-data/page.tsx`, เพิ่ม skip link ใน `src/app/layout.tsx` และปรับ contrast บน `badge.tsx` (`warning`/`success`)
 
 ---
 
