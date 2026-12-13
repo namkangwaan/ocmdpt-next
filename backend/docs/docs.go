@@ -24,9 +24,55 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
-        "/auth/login": {
+        "/admin/document-categories": {
+            "get": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "ดึงรายการรูปแบบเอกสาร / หนังสือราชการทั้งหมดรวมถึงรายการที่ปิดใช้งาน สำหรับหน้าจัดการข้อมูลพื้นฐานของ Admin",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "รูปแบบเอกสาร (Document Categories)"
+                ],
+                "summary": "ดึงรายการรูปแบบเอกสารทั้งหมด (Admin)",
+                "responses": {
+                    "200": {
+                        "description": "รายการรูปแบบเอกสารทั้งหมด",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.DocumentCategoriesResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "ยังไม่ได้เข้าสู่ระบบ",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "เฉพาะผู้ดูแลระบบ (ADMIN)",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "ดึงข้อมูลรูปแบบเอกสารไม่สำเร็จ",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            },
             "post": {
-                "description": "ตรวจสอบสิทธิ์ผู้ใช้งานและออก JWT Token (Access \u0026 Refresh) ผ่าน HTTP-only Cookies พร้อมระบบป้องกัน Anti-timing attacks",
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "สร้างรูปแบบเอกสาร / หนังสือราชการใหม่ หรือกู้คืนรหัสที่เคยถูกลบแบบ Soft Delete",
                 "consumes": [
                     "application/json"
                 ],
@@ -34,12 +80,257 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Authentication"
+                    "รูปแบบเอกสาร (Document Categories)"
+                ],
+                "summary": "สร้างรูปแบบเอกสารใหม่ (Admin)",
+                "parameters": [
+                    {
+                        "description": "ข้อมูลรูปแบบเอกสารที่ต้องการสร้าง",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handlers.documentCategoryRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "สร้างรูปแบบเอกสารสำเร็จ",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.DocumentCategoryItemResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "ข้อมูลไม่ครบถ้วน",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "ยังไม่ได้เข้าสู่ระบบ",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "เฉพาะผู้ดูแลระบบ (ADMIN)",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "รหัสรูปแบบเอกสารซ้ำในระบบ",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "สร้างรูปแบบเอกสารไม่สำเร็จ",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/document-categories/{id}": {
+            "put": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "แก้ไขชื่อ คำอธิบาย ลำดับ หรือสถานะเปิดใช้งานของรูปแบบเอกสาร (ไม่สามารถเปลี่ยนรหัสมาตรฐานหรือปิดใช้งาน ORDER)",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "รูปแบบเอกสาร (Document Categories)"
+                ],
+                "summary": "แก้ไขรูปแบบเอกสาร (Admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "รหัสรูปแบบเอกสาร (UUID)",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "ข้อมูลที่ต้องการแก้ไข",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handlers.documentCategoryRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "อัปเดตรูปแบบเอกสารสำเร็จ",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.DocumentCategoryItemResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "ข้อมูลไม่ถูกต้อง",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "ยังไม่ได้เข้าสู่ระบบ",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "เฉพาะผู้ดูแลระบบ (ADMIN)",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "ไม่พบรูปแบบเอกสาร",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "ขัดแย้งกับกฎข้อมูลมาตรฐานหรือมีการใช้งานอยู่",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "อัปเดตรูปแบบเอกสารไม่สำเร็จ",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "ลบข้อมูลรูปแบบเอกสารแบบ Soft Delete (ไม่อนุญาตให้ลบรูปแบบมาตรฐานหรือรายการที่ถูกใช้งานอยู่)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "รูปแบบเอกสาร (Document Categories)"
+                ],
+                "summary": "ลบรูปแบบเอกสาร (Admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "รหัสรูปแบบเอกสาร (UUID)",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "ลบข้อมูลเรียบร้อยแล้ว",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.MessageResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "ยังไม่ได้เข้าสู่ระบบ",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "เฉพาะผู้ดูแลระบบ (ADMIN)",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "ไม่พบรูปแบบเอกสาร",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "ไม่สามารถลบรูปแบบมาตรฐานหรือรายการที่มีการใช้งานอยู่",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "ลบรูปแบบเอกสารไม่สำเร็จ",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/analytics/strategic": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "วิเคราะห์ระยะเวลาดำเนินการเฉลี่ยของคำสั่งที่เสนอ อ.ก.ค.ศ. แล้วแยกตามกลุ่มงาน และจัดอันดับ 10 หน่วยงานที่มีการขอข้อมูลเพิ่มเติม/ส่งกลับสูงสุด (เฉพาะ ADMIN และ DIRECTOR)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "รายงานและสถิติ"
+                ],
+                "summary": "รายงานวิเคราะห์เชิงยุทธศาสตร์และคอขวด (Strategic Analytics)",
+                "responses": {
+                    "200": {
+                        "description": "ข้อมูลวิเคราะห์เชิงยุทธศาสตร์",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.StrategicInsightsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "ยังไม่ได้เข้าสู่ระบบ",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "ไม่มีสิทธิ์เข้าถึง",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/login": {
+            "post": {
+                "description": "ตรวจสอบสิทธิ์ผู้ใช้งานและออก JWT Token (Access \u0026 Refresh) ผ่าน HttpOnly Cookies (ใช้สำหรับเข้าถึง Swagger และ API ที่ต้องยืนยันตัวตน)",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "การยืนยันตัวตน"
                 ],
                 "summary": "ลงชื่อเข้าสู่ระบบ",
                 "parameters": [
                     {
-                        "description": "User credentials",
+                        "description": "ชื่อผู้ใช้และรหัสผ่าน",
                         "name": "credentials",
                         "in": "body",
                         "required": true,
@@ -50,17 +341,158 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "User profile and session",
+                        "description": "ข้อมูลผู้ใช้และสถานะเซสชัน",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
                         }
                     },
                     "401": {
-                        "description": "Invalid credentials",
+                        "description": "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/logout": {
+            "post": {
+                "description": "ล้าง Cookie ยืนยันตัวตน (access_token และ refresh_token) ออกจากเบราว์เซอร์",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "การยืนยันตัวตน"
+                ],
+                "summary": "ออกจากระบบ",
+                "responses": {
+                    "200": {
+                        "description": "ออกจากระบบสำเร็จ",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/me": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "ตรวจสอบสิทธิ์จาก JWT Cookie และคืนข้อมูลบัญชีผู้ใช้ บทบาท กลุ่มงาน และหน่วยงานสังกัด",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "การยืนยันตัวตน"
+                ],
+                "summary": "ดึงข้อมูลผู้ใช้งานปัจจุบัน",
+                "responses": {
+                    "200": {
+                        "description": "ข้อมูลผู้ใช้งานปัจจุบัน",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "401": {
+                        "description": "ยังไม่ได้เข้าสู่ระบบหรือโทเค็นหมดอายุ",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/config/document-categories": {
+            "get": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "ดึงรายการรูปแบบเอกสาร / หนังสือราชการที่เปิดใช้งานอยู่สำหรับแบบฟอร์มและตัวกรองค้นหา",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "รูปแบบเอกสาร (Document Categories)"
+                ],
+                "summary": "ดึงรายการรูปแบบเอกสารที่เปิดใช้งาน",
+                "responses": {
+                    "200": {
+                        "description": "รายการรูปแบบเอกสารที่เปิดใช้งาน",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.DocumentCategoriesResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "ยังไม่ได้เข้าสู่ระบบ",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "ดึงข้อมูลรูปแบบเอกสารไม่สำเร็จ",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/files/history/{orderId}": {
+            "get": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "ดึงประวัติการอัปโหลดและปรับปรุงเวอร์ชันไฟล์ทั้งหมดของคำสั่งที่ระบุ (ตรวจสอบสิทธิ์การเข้าถึงคำสั่งก่อนส่งข้อมูล)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "ไฟล์และเอกสารแนบ"
+                ],
+                "summary": "ดึงประวัติเวอร์ชันไฟล์ของคำสั่ง",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "รหัสคำสั่ง (UUID)",
+                        "name": "orderId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "รายการประวัติเวอร์ชันไฟล์",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.FileVersionHistoryResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "ยังไม่ได้เข้าสู่ระบบ",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "ไม่มีสิทธิ์เข้าถึงคำสั่งนี้",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "ดึงประวัติไฟล์ไม่สำเร็จ",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
                         }
                     }
                 }
@@ -73,92 +505,315 @@ const docTemplate = `{
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "ดึงรายการคำสั่งตามสิทธิ์ของผู้ใช้งาน (Role-based access) พร้อมระบบค้นหาและกรองข้อมูล",
+                "description": "ดึงรายการคำสั่งตามสิทธิ์ของผู้ใช้งานแต่ละบทบาท (AGENCY, CLERK, STAFF, HEAD, DIRECTOR, ADMIN) รองรับการค้นหา ตัวกรองหลายค่า การซ่อนสถานะ และการแบ่งหน้าฝั่งเซิร์ฟเวอร์ (ส่ง all=true เพื่อดึงทั้งหมด)",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "Orders"
+                    "คำสั่งและหนังสือราชการ"
                 ],
-                "summary": "รายการคำสั่งทั้งหมด",
+                "summary": "ดึงรายการคำสั่งและหนังสือราชการ",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "ค้นหาเลขที่หรือชื่อเรื่อง",
+                        "description": "คำค้นหา (รหัสติดตาม, เลขที่คำสั่ง, ชื่อเรื่อง, ชื่อหน่วยงาน หรือเลขบัตรในข้อมูล)",
                         "name": "search",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "กรองตามสถานะ",
+                        "description": "กรองสถานะ (ระบุซ้ำหรือคั่นด้วยจุลภาคได้ เช่น DRAFT,RECEIVED)",
                         "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "สถานะที่ต้องการซ่อนออก (เช่น PROPOSED)",
+                        "name": "excludeStatus",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "กรองรูปแบบเอกสาร (ORDER, REQUEST, MEETING_MINUTES, OTHER)",
+                        "name": "documentCategory",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "กรองประเภทคำสั่ง (เช่น วิทยฐานะ)",
+                        "name": "orderType",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "กรองรหัสหน่วยงาน (UUID)",
+                        "name": "unitId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "กรองรหัสกลุ่มงาน (UUID สำหรับ ADMIN/DIRECTOR)",
+                        "name": "groupId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "กำหนดเป็น true เพื่อดูเฉพาะรายการที่รอมอบหมายงาน (สำหรับ HEAD)",
+                        "name": "unassigned",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "วันที่เริ่มต้น (YYYY-MM-DD)",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "วันที่สิ้นสุด (YYYY-MM-DD)",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "หมายเลขหน้า (เริ่มจาก 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "จำนวนรายการต่อหน้า (ค่าเริ่มต้น 24, สูงสุด 100)",
+                        "name": "pageSize",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "ชื่อเรียกแทน pageSize",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "กำหนดเป็น true เพื่อดึงข้อมูลทั้งหมดโดยไม่แบ่งหน้า (เช่น ส่งออก Excel)",
+                        "name": "all",
                         "in": "query"
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "List of orders",
+                        "description": "รายการคำสั่งและข้อมูลการแบ่งหน้า",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/handlers.OrdersListResponse"
                         }
-                    }
-                }
-            },
-            "post": {
-                "security": [
-                    {
-                        "ApiKeyAuth": []
-                    }
-                ],
-                "description": "สร้างรายการคำสั่งใหม่เข้าระบบ พร้อมออกรหัสติดตามอัตโนมัติ",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Orders"
-                ],
-                "summary": "ลงรับคำสั่งใหม่",
-                "parameters": [
-                    {
-                        "description": "Order data",
-                        "name": "input",
-                        "in": "body",
-                        "required": true,
+                    },
+                    "401": {
+                        "description": "ยังไม่ได้เข้าสู่ระบบ",
                         "schema": {
-                            "$ref": "#/definitions/handlers.createOrderInput"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created order",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/handlers.ErrorResponse"
                         }
                     }
                 }
             }
         },
-        "/orders/{id}": {
+        "/orders/sla": {
             "get": {
                 "security": [
                     {
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "ดึงข้อมูลคำสั่งโดยละเอียด รวมถึงประวัติการดำเนินการ (Audit Trail)",
+                "description": "สรุปจำนวนคำสั่งที่ยังไม่แล้วเสร็จแยกตามระดับ SLA (ปกติ, ใกล้ครบกำหนด, เกินกำหนด) พร้อมรายการเร่งด่วนสูงสุด 50 รายการ (เฉพาะ ADMIN, DIRECTOR, HEAD)",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "Orders"
+                    "รายงานและสถิติ"
                 ],
-                "summary": "รายละเอียดคำสั่งรายรายการ",
+                "summary": "รายงานภาพรวมสถานะ SLA ของคำสั่ง",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "กรองรหัสกลุ่มงาน (UUID สำหรับ ADMIN/DIRECTOR)",
+                        "name": "groupId",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "ข้อมูลสรุป SLA และรายการเร่งด่วน",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.SLAOverviewResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "ยังไม่ได้เข้าสู่ระบบ",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "ไม่มีสิทธิ์เข้าถึง",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/public/orders": {
+            "get": {
+                "description": "ดึงรายการคำสั่งแบบไม่ระบุข้อมูลส่วนบุคคล สำหรับแสดงเจาะลึกตามกลุ่มสถานะและคำค้นหาบนหน้าสาธารณะ",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "รายงานเปิดเผยข้อมูลสาธารณะ (Open Data)"
+                ],
+                "summary": "รายการคำสั่งเจาะลึกระดับสาธารณะ (Drilldown)",
+                "parameters": [
+                    {
+                        "enum": [
+                            "6m",
+                            "12m",
+                            "ytd"
+                        ],
+                        "type": "string",
+                        "description": "ช่วงเวลาย้อนหลัง: 6m, 12m, ytd",
+                        "name": "range",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "all",
+                            "completed",
+                            "in_progress",
+                            "waiting_approval"
+                        ],
+                        "type": "string",
+                        "description": "กลุ่มสถานะ: all, completed, in_progress, waiting_approval",
+                        "name": "segment",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "คำค้นหาจากรหัสติดตาม ชื่อเรื่อง หรือหน่วยงาน",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "จำนวนรายการสูงสุดที่ต้องการ (1–100, ค่าเริ่มต้น 20)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "รายการคำสั่งเจาะลึก",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.PublicOrdersDrilldownResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/public/reports/monthly-survey": {
+            "get": {
+                "description": "ส่งออกข้อมูลสถิติรวมคำสั่งและคำขอฯ ประจำปีงบประมาณไทยแบบไม่ระบุตัวบุคคล (Zero PII / Public Aggregate) รองรับทั้งรูปแบบ JSON และ CSV (UTF-8 BOM)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "รายงานเปิดเผยข้อมูลสาธารณะ (Open Data)"
+                ],
+                "summary": "บริการข้อมูลเปิดภาครัฐ: รายงานสำรวจรายเดือนและรายหน่วยงาน (Zero PII)",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ปีงบประมาณไทย (พ.ศ. เช่น 2570)",
+                        "name": "year",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "ALL",
+                            "ORDER",
+                            "REQUEST",
+                            "MEETING_MINUTES",
+                            "OTHER"
+                        ],
+                        "type": "string",
+                        "description": "กรองรูปแบบเอกสาร: ALL, ORDER, REQUEST, MEETING_MINUTES, OTHER",
+                        "name": "category",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "กรองรหัสสังกัดหลัก (เช่น OBEC, OVEC, DOLE)",
+                        "name": "affiliation",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "json",
+                            "csv"
+                        ],
+                        "type": "string",
+                        "description": "รูปแบบไฟล์ตอบกลับ: json (ค่าเริ่มต้น) หรือ csv",
+                        "name": "format",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "ข้อมูลสถิติเปิดภาครัฐ",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.PublicMonthlySurveyReportResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/public/scorecard": {
+            "get": {
+                "description": "ดึงข้อมูลสรุปภาพรวมการดำเนินงาน แนวโน้มรายเดือน และตัวชี้วัดธรรมาภิบาลเปรียบเทียบกับช่วงเวลาก่อนหน้า (เปิดเผยสาธารณะ ไม่ระบุตัวบุคคล)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "รายงานเปิดเผยข้อมูลสาธารณะ (Open Data)"
+                ],
+                "summary": "กระดานชี้วัดประสิทธิภาพสาธารณะ (Public Scorecard)",
+                "parameters": [
+                    {
+                        "enum": [
+                            "6m",
+                            "12m",
+                            "ytd"
+                        ],
+                        "type": "string",
+                        "description": "ช่วงเวลาย้อนหลัง: 6m (6 เดือน), 12m (12 เดือน), ytd (ตั้งแต่ต้นปี)",
+                        "name": "range",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "ข้อมูลกระดานชี้วัดสาธารณะ",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.PublicScorecardResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/reports/export-payload/{id}": {
+            "get": {
+                "description": "นำข้อมูลคำสั่งไปใส่ในไฟล์ Word (.docx) ที่จัดเลย์เอาต์แบบ \"กระจายแบบไทย\" ไว้แล้ว",
+                "tags": [
+                    "Reports"
+                ],
+                "summary": "ส่งออกข้อมูลเข้า Template หนังสือราชการ",
                 "parameters": [
                     {
                         "type": "string",
@@ -170,7 +825,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "Order details",
+                        "description": "Data payload for templater",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -179,14 +834,294 @@ const docTemplate = `{
                 }
             }
         },
-        "/orders/{id}/status": {
-            "patch": {
+        "/reports/monthly-survey": {
+            "get": {
                 "security": [
                     {
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "เปลี่ยนสถานะของคำสั่งตามลำดับขั้นตอน (Workflows) พร้อมบันทึกความเห็น",
+                "description": "สรุปยอดคำสั่งและจำนวนรายแยก 12 เดือนตามปีงบประมาณไทย (ต.ค.–ก.ย.) × 13 ประเภทคำสั่ง, คำสั่งแยกตามหน่วยงานในพื้นที่รับผิดชอบ, คำขอฯ รายเดือน และคำขอฯ แยกตามหน่วยงาน รองรับสิทธิ์ STAFF (เฉพาะของตนเอง), HEAD (ทั้งกลุ่ม + รายเจ้าหน้าที่), DIRECTOR/ADMIN (ทั้งระบบหรือกรองตามกลุ่มงาน)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "รายงานและสถิติ"
+                ],
+                "summary": "รายงานสำรวจคำสั่ง คำขอฯ และรายงานการประชุม (รายเดือนและแยกพื้นที่รับผิดชอบ)",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ปีงบประมาณไทย (พ.ศ. เช่น 2570)",
+                        "name": "year",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "ALL",
+                            "ORDER",
+                            "REQUEST",
+                            "MEETING_MINUTES",
+                            "OTHER"
+                        ],
+                        "type": "string",
+                        "description": "กรองรูปแบบเอกสาร: ALL, ORDER, REQUEST, MEETING_MINUTES, OTHER",
+                        "name": "category",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "กรองเฉพาะเจ้าหน้าที่ (UUID สำหรับ HEAD/DIRECTOR/ADMIN)",
+                        "name": "staffId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "กรองเฉพาะกลุ่มงาน (UUID สำหรับ DIRECTOR/ADMIN)",
+                        "name": "groupId",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "ข้อมูลรายงานสำรวจรายเดือนและรายหน่วยงาน",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.MonthlySurveyReportResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "ยังไม่ได้เข้าสู่ระบบ",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "ไม่มีสิทธิ์ดูรายงาน",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/reports/progress": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "ดึงรายการคำสั่งพร้อมสถานะปัจจุบัน ระยะเวลาที่ดำเนินการ และประวัติการเปลี่ยนสถานะ (Audit Trail) รองรับการกรองตามกลุ่มงาน สถานะ ผู้รับผิดชอบ คำค้นหา และช่วงวันที่ (สิทธิ์ HEAD/DIRECTOR/ADMIN)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "รายงานและสถิติ"
+                ],
+                "summary": "รายงานติดตามความคืบหน้ารายคำสั่ง",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "รหัสกลุ่มงาน (UUID)",
+                        "name": "groupId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "รหัสสถานะคำสั่ง (เช่น RECEIVED, AUDITING, PROPOSED)",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "รหัสเจ้าหน้าที่ผู้รับผิดชอบ (UUID)",
+                        "name": "staffId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "คำค้นหาจากรหัสติดตามหรือชื่อเรื่อง",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "วันที่เริ่มต้น (รูปแบบ YYYY-MM-DD)",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "วันที่สิ้นสุด (รูปแบบ YYYY-MM-DD)",
+                        "name": "to",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "รายงานติดตามความคืบหน้า",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ProgressReportResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "ยังไม่ได้เข้าสู่ระบบ",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "ไม่มีสิทธิ์ดูรายงาน",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/reports/summary": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "สรุปจำนวนคำสั่งและจำนวนรายบุคคลแยกตามสถานะ กลุ่มงาน รูปแบบเอกสาร ประเภทคำสั่ง และรายเจ้าหน้าที่ โดยจำกัดขอบเขตข้อมูลตามสิทธิ์ของผู้ใช้งาน (STAFF/CLERK/HEAD/DIRECTOR/ADMIN) และรองรับช่วงเวลาตามปีงบประมาณไทย (ต.ค.–ก.ย.)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "รายงานและสถิติ"
+                ],
+                "summary": "รายงานสรุปภาพรวมตามช่วงเวลา (Dashboard / Summary)",
+                "parameters": [
+                    {
+                        "enum": [
+                            "monthly",
+                            "quarterly",
+                            "yearly",
+                            "all"
+                        ],
+                        "type": "string",
+                        "description": "รูปแบบช่วงเวลา: monthly (รายเดือน), quarterly (รายไตรมาส), yearly (ปีงบประมาณ), all (ทั้งหมดทุกปีงบประมาณ)",
+                        "name": "period",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "ปี พ.ศ. (สำหรับ monthly ใช้ปีปฏิทิน, สำหรับ quarterly/yearly ใช้ปีงบประมาณไทย เช่น 2570)",
+                        "name": "year",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "เดือน (1–12 ใช้เมื่อ period=monthly)",
+                        "name": "month",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "ไตรมาสปีงบประมาณ (1=ต.ค.–ธ.ค., 2=ม.ค.–มี.ค., 3=เม.ย.–มิ.ย., 4=ก.ค.–ก.ย.)",
+                        "name": "quarter",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "กรองเฉพาะกลุ่มงาน (UUID สำหรับ ADMIN/DIRECTOR)",
+                        "name": "groupId",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "ข้อมูลรายงานสรุปภาพรวม",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.SummaryReportResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "ยังไม่ได้เข้าสู่ระบบ",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "ไม่มีสิทธิ์ดูรายงาน",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/staff-agencies": {
+            "get": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Retrieve active mappings between OTEPC staff and agencies, optionally filtered by groupId, userId, or agencyId",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "StaffAgencies"
+                ],
+                "summary": "List staff-to-agency mappings",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Filter by Group ID",
+                        "name": "groupId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by User (Staff) ID",
+                        "name": "userId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by Agency ID",
+                        "name": "agencyId",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                }
+            }
+        },
+        "/staff-agencies/bulk-assign": {
+            "post": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Create or soft-delete staff-to-agency mappings for a staff user",
                 "consumes": [
                     "application/json"
                 ],
@@ -194,30 +1129,51 @@ const docTemplate = `{
                     "application/json"
                 ],
                 "tags": [
-                    "Orders"
+                    "StaffAgencies"
                 ],
-                "summary": "ปรับปรุงสถานะคำสั่ง",
+                "summary": "Assign or unassign agencies to a staff member",
                 "parameters": [
                     {
-                        "type": "string",
-                        "description": "Order UUID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "New status and note",
-                        "name": "input",
+                        "description": "Staff-agency assignment payload",
+                        "name": "body",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/handlers.updateStatusInput"
+                            "$ref": "#/definitions/handlers.BulkAssignStaffAgenciesRequest"
                         }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "Status updated",
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -228,47 +1184,639 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "handlers.createOrderInput": {
+        "handlers.BulkAssignStaffAgenciesRequest": {
             "type": "object",
             "required": [
-                "bookNoMission",
-                "dateMission",
-                "subject",
-                "unitId"
+                "action",
+                "agencyIds",
+                "userId"
             ],
             "properties": {
-                "bookNoMission": {
-                    "type": "string",
-                    "example": "ภารกิจ/999"
-                },
-                "bookNoMoe": {
-                    "type": "string",
-                    "example": "ศธ 0206.3/1234"
-                },
-                "bookNoOtepc": {
-                    "type": "string",
-                    "example": "กคศ 0206.3/5678"
-                },
-                "dateMission": {
+                "action": {
+                    "description": "\"assign\" or \"unassign\"",
                     "type": "string"
                 },
-                "dateMoe": {
+                "agencyIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "userId": {
                     "type": "string"
+                }
+            }
+        },
+        "handlers.DocumentCategoriesResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "description": "รายการรูปแบบเอกสาร / หนังสือราชการ",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.DocumentCategoryItem"
+                    }
                 },
-                "dateOtepc": {
-                    "type": "string"
+                "success": {
+                    "description": "สถานะความสำเร็จ",
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "handlers.DocumentCategoryItemResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "description": "ข้อมูลรูปแบบเอกสารที่สร้างหรือแก้ไข",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/models.DocumentCategoryItem"
+                        }
+                    ]
                 },
-                "orderType": {
+                "success": {
+                    "description": "สถานะความสำเร็จ",
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "handlers.ErrorResponse": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "description": "ข้อความอธิบายข้อผิดพลาดภาษาไทย",
                     "type": "string",
-                    "example": "WITTHAYATANA"
+                    "example": "ไม่มีสิทธิ์เข้าถึงข้อมูลนี้"
                 },
-                "subject": {
-                    "type": "string",
-                    "example": "ขออนุมัติเลื่อนวิทยฐานะ ชำนาญการพิเศษ"
+                "success": {
+                    "description": "สถานะความสำเร็จ (false)",
+                    "type": "boolean",
+                    "example": false
+                }
+            }
+        },
+        "handlers.FileVersionHistoryResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "description": "รายการประวัติเวอร์ชันไฟล์เรียงจากเวอร์ชันล่าสุด",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.FileLog"
+                    }
                 },
-                "unitId": {
+                "success": {
+                    "description": "สถานะความสำเร็จ",
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "handlers.MessageResponse": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "description": "ข้อความแจ้งผลการดำเนินการ",
                     "type": "string",
-                    "example": "uuid-agency-id"
+                    "example": "ลบข้อมูลเรียบร้อยแล้ว"
+                },
+                "success": {
+                    "description": "สถานะความสำเร็จ",
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "handlers.MonthlySurveyReportResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "description": "ข้อมูลตารางสำรวจคำสั่งและคำขอฯ รายเดือนและรายหน่วยงาน",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/handlers.monthlySurveyResponse"
+                        }
+                    ]
+                },
+                "success": {
+                    "description": "สถานะความสำเร็จ",
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "handlers.OrderPaginationMeta": {
+            "type": "object",
+            "properties": {
+                "hasNext": {
+                    "description": "มีหน้าถัดไปหรือไม่",
+                    "type": "boolean",
+                    "example": true
+                },
+                "hasPrev": {
+                    "description": "มีหน้าก่อนหน้าหรือไม่",
+                    "type": "boolean",
+                    "example": false
+                },
+                "page": {
+                    "description": "หน้าปัจจุบัน (เริ่มจาก 1)",
+                    "type": "integer",
+                    "example": 1
+                },
+                "pageSize": {
+                    "description": "จำนวนรายการต่อหน้า (สูงสุด 100)",
+                    "type": "integer",
+                    "example": 24
+                },
+                "total": {
+                    "description": "จำนวนรายการทั้งหมดที่ตรงตามสิทธิ์และตัวกรอง",
+                    "type": "integer",
+                    "example": 834
+                },
+                "totalPages": {
+                    "description": "จำนวนหน้าทั้งหมด",
+                    "type": "integer",
+                    "example": 35
+                }
+            }
+        },
+        "handlers.OrdersListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "description": "รายการคำสั่งตามสิทธิ์และตัวกรอง",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.Order"
+                    }
+                },
+                "pagination": {
+                    "description": "ข้อมูลการแบ่งหน้า (แสดงเมื่อส่งพารามิเตอร์ page/pageSize/limit)",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/handlers.OrderPaginationMeta"
+                        }
+                    ]
+                },
+                "success": {
+                    "description": "สถานะความสำเร็จ",
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "handlers.ProgressReportResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "description": "รายการคำสั่งพร้อมสถานะและประวัติการดำเนินการ",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handlers.progressOrderRow"
+                    }
+                },
+                "success": {
+                    "description": "สถานะความสำเร็จ",
+                    "type": "boolean",
+                    "example": true
+                },
+                "total": {
+                    "description": "จำนวนรายการทั้งหมดที่พบ",
+                    "type": "integer",
+                    "example": 42
+                }
+            }
+        },
+        "handlers.PublicMonthlySurveyReportResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "description": "ข้อมูลสถิติรวมแบบไม่ระบุตัวบุคคล",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/handlers.publicMonthlySurveyResponse"
+                        }
+                    ]
+                },
+                "success": {
+                    "description": "สถานะความสำเร็จ",
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "handlers.PublicOrdersDrilldownData": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "description": "รายการคำสั่ง (ไม่เปิดเผยข้อมูลส่วนบุคคล)",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handlers.publicOrderDrillItem"
+                    }
+                },
+                "period": {
+                    "description": "ช่วงเวลาที่สรุปผล",
+                    "type": "string",
+                    "example": "6 เดือนล่าสุด"
+                },
+                "segment": {
+                    "description": "กลุ่มสถานะที่กรอง (all, completed, in_progress, waiting_approval)",
+                    "type": "string",
+                    "example": "in_progress"
+                },
+                "total": {
+                    "description": "จำนวนรายการที่ส่งกลับ",
+                    "type": "integer",
+                    "example": 20
+                }
+            }
+        },
+        "handlers.PublicOrdersDrilldownResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "description": "ข้อมูลรายการคำสั่งเจาะลึก",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/handlers.PublicOrdersDrilldownData"
+                        }
+                    ]
+                },
+                "success": {
+                    "description": "สถานะความสำเร็จ",
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "handlers.PublicScorecardResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "description": "ข้อมูลภาพรวม ตัวชี้วัด และแนวโน้มรายเดือน",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/handlers.publicScoreCard"
+                        }
+                    ]
+                },
+                "success": {
+                    "description": "สถานะความสำเร็จ",
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "handlers.SLAOverviewData": {
+            "type": "object",
+            "properties": {
+                "orders": {
+                    "description": "รายการคำสั่งเรียงตามวันครบกำหนด (สูงสุด 50 รายการ)",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.Order"
+                    }
+                },
+                "summary": {
+                    "description": "ยอดสรุปจำนวนคำสั่งตามระดับ SLA",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/handlers.SLASummaryCounts"
+                        }
+                    ]
+                }
+            }
+        },
+        "handlers.SLAOverviewResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "description": "ข้อมูลสรุปและรายการคำสั่ง SLA",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/handlers.SLAOverviewData"
+                        }
+                    ]
+                },
+                "success": {
+                    "description": "สถานะความสำเร็จ",
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "handlers.SLASummaryCounts": {
+            "type": "object",
+            "properties": {
+                "nearDue": {
+                    "description": "จำนวนคำสั่งที่ใกล้ครบกำหนด (น้อยกว่า 72 ชั่วโมง)",
+                    "type": "integer",
+                    "example": 8
+                },
+                "normal": {
+                    "description": "จำนวนคำสั่งที่อยู่ในเกณฑ์ปกติ",
+                    "type": "integer",
+                    "example": 120
+                },
+                "overdue": {
+                    "description": "จำนวนคำสั่งที่เกินกำหนด SLA",
+                    "type": "integer",
+                    "example": 3
+                }
+            }
+        },
+        "handlers.StrategicBottleneckItem": {
+            "type": "object",
+            "properties": {
+                "avg_days": {
+                    "description": "จำนวนวันเฉลี่ยตั้งแต่รับเรื่องจนเสนอ อ.ก.ค.ศ.",
+                    "type": "number",
+                    "example": 12.45
+                },
+                "group_name": {
+                    "description": "ชื่อกลุ่มงาน",
+                    "type": "string",
+                    "example": "กลุ่มงานที่ 1"
+                }
+            }
+        },
+        "handlers.StrategicInsightsData": {
+            "type": "object",
+            "properties": {
+                "bottlenecks": {
+                    "description": "ระยะเวลาดำเนินการเฉลี่ยรายกลุ่มงาน (ตรวจหาคอขวด)",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handlers.StrategicBottleneckItem"
+                    }
+                },
+                "topRevisions": {
+                    "description": "10 อันดับหน่วยงานที่มีการขอข้อมูลเพิ่มเติมสูงสุด",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handlers.StrategicRevisionItem"
+                    }
+                }
+            }
+        },
+        "handlers.StrategicInsightsResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "description": "ข้อมูลเชิงยุทธศาสตร์",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/handlers.StrategicInsightsData"
+                        }
+                    ]
+                },
+                "success": {
+                    "description": "สถานะความสำเร็จ",
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "handlers.StrategicRevisionItem": {
+            "type": "object",
+            "properties": {
+                "revision_count": {
+                    "description": "จำนวนครั้งที่มีการขอข้อมูลเพิ่มเติม/ส่งกลับ",
+                    "type": "integer",
+                    "example": 7
+                },
+                "unit_name": {
+                    "description": "ชื่อหน่วยงาน",
+                    "type": "string",
+                    "example": "สพม.กรุงเทพมหานคร เขต 1"
+                }
+            }
+        },
+        "handlers.SummaryReportResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "description": "ข้อมูลสรุปยอดคำสั่งและจำนวนรายแยกตามมิติต่างๆ",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/handlers.summaryData"
+                        }
+                    ]
+                },
+                "success": {
+                    "description": "สถานะความสำเร็จ",
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "handlers.agencyOrderSurveyRow": {
+            "type": "object",
+            "properties": {
+                "agencyId": {
+                    "description": "รหัสหน่วยงาน (UUID)",
+                    "type": "string",
+                    "example": "01a24636-..."
+                },
+                "groupName": {
+                    "description": "กลุ่มงานที่กำกับดูแล",
+                    "type": "string",
+                    "example": "กลุ่มงานที่ 1"
+                },
+                "orderTypes": {
+                    "description": "ยอดคำสั่งแยกตาม 13 ประเภทคำสั่ง",
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/handlers.surveyCell"
+                    }
+                },
+                "responsibleName": {
+                    "description": "ชื่อเจ้าหน้าที่ผู้รับผิดชอบพื้นที่",
+                    "type": "string",
+                    "example": "เจ้าหน้าที่ 1"
+                },
+                "shortName": {
+                    "description": "ชื่อย่อหน่วยงาน",
+                    "type": "string",
+                    "example": "สพม.กทม.1"
+                },
+                "totalOrders": {
+                    "description": "จำนวนคำสั่งรวมของหน่วยงาน",
+                    "type": "integer",
+                    "example": 5
+                },
+                "totalPersons": {
+                    "description": "จำนวนรายบุคคลรวมของหน่วยงาน",
+                    "type": "integer",
+                    "example": 32
+                },
+                "unitName": {
+                    "description": "ชื่อเต็มหน่วยงาน",
+                    "type": "string",
+                    "example": "สพม.กรุงเทพมหานคร เขต 1"
+                }
+            }
+        },
+        "handlers.agencyRequestSurveyRow": {
+            "type": "object",
+            "properties": {
+                "agencyId": {
+                    "description": "รหัสหน่วยงาน (UUID)",
+                    "type": "string",
+                    "example": "01a24636-..."
+                },
+                "groupName": {
+                    "description": "กลุ่มงานที่กำกับดูแล",
+                    "type": "string",
+                    "example": "กลุ่มงานที่ 1"
+                },
+                "requestTypes": {
+                    "description": "ยอดคำขอฯ แยกตามประเภทคำขอฯ",
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/handlers.surveyCell"
+                    }
+                },
+                "responsibleName": {
+                    "description": "ชื่อเจ้าหน้าที่ผู้รับผิดชอบพื้นที่",
+                    "type": "string",
+                    "example": "เจ้าหน้าที่ 1"
+                },
+                "shortName": {
+                    "description": "ชื่อย่อหน่วยงาน",
+                    "type": "string",
+                    "example": "สพม.กทม.1"
+                },
+                "totalPersons": {
+                    "description": "จำนวนรายบุคคลรวมของหน่วยงาน",
+                    "type": "integer",
+                    "example": 18
+                },
+                "totalRequests": {
+                    "description": "จำนวนคำขอฯ รวมของหน่วยงาน",
+                    "type": "integer",
+                    "example": 3
+                },
+                "unitName": {
+                    "description": "ชื่อเต็มหน่วยงาน",
+                    "type": "string",
+                    "example": "สพม.กรุงเทพมหานคร เขต 1"
+                }
+            }
+        },
+        "handlers.categoryStat": {
+            "type": "object",
+            "properties": {
+                "category": {
+                    "description": "รหัสรูปแบบเอกสาร (ORDER, REQUEST, MEETING_MINUTES, OTHER)",
+                    "type": "string",
+                    "example": "ORDER"
+                },
+                "count": {
+                    "description": "จำนวนรายการในรูปแบบเอกสารนี้",
+                    "type": "integer",
+                    "example": 530
+                },
+                "label": {
+                    "description": "ชื่อรูปแบบเอกสารภาษาไทย",
+                    "type": "string",
+                    "example": "คำสั่ง"
+                },
+                "personCount": {
+                    "description": "จำนวนรายบุคคลรวม",
+                    "type": "integer",
+                    "example": 4200
+                }
+            }
+        },
+        "handlers.documentCategoryRequest": {
+            "type": "object",
+            "required": [
+                "name"
+            ],
+            "properties": {
+                "code": {
+                    "description": "รหัสรูปแบบเอกสาร (ระบบสร้างให้อัตโนมัติหากไม่ระบุ)",
+                    "type": "string",
+                    "example": "CIRCULAR"
+                },
+                "description": {
+                    "description": "คำอธิบายเพิ่มเติม",
+                    "type": "string",
+                    "example": "หนังสือแจ้งเวียนหน่วยงาน"
+                },
+                "isActive": {
+                    "description": "สถานะเปิดใช้งาน",
+                    "type": "boolean",
+                    "example": true
+                },
+                "name": {
+                    "description": "ชื่อรูปแบบเอกสาร / หนังสือราชการ",
+                    "type": "string",
+                    "example": "หนังสือเวียน"
+                },
+                "sortOrder": {
+                    "description": "ลำดับการแสดงผล",
+                    "type": "integer",
+                    "example": 5
+                }
+            }
+        },
+        "handlers.governanceMetric": {
+            "type": "object",
+            "properties": {
+                "insight": {
+                    "description": "คำอธิบายสรุปผล",
+                    "type": "string",
+                    "example": "แนวโน้มดีขึ้นกว่าช่วงก่อน"
+                },
+                "key": {
+                    "description": "รหัสตัวชี้วัด",
+                    "type": "string",
+                    "example": "completion_rate"
+                },
+                "label": {
+                    "description": "ชื่อตัวชี้วัดภาษาไทย",
+                    "type": "string",
+                    "example": "อัตราการดำเนินการแล้วเสร็จ"
+                },
+                "unit": {
+                    "description": "หน่วยวัด",
+                    "type": "string",
+                    "example": "%"
+                },
+                "value": {
+                    "description": "ค่าตัวชี้วัด",
+                    "type": "number",
+                    "example": 78.5
+                }
+            }
+        },
+        "handlers.groupStat": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "description": "จำนวนคำสั่งในกลุ่มงาน",
+                    "type": "integer",
+                    "example": 170
+                },
+                "groupId": {
+                    "description": "รหัสกลุ่มงาน (ค่าว่างหมายถึงไม่ระบุกลุ่ม)",
+                    "type": "string",
+                    "example": "01a23ac6-cf53-7820-9fe6-613bf2cfc01b"
+                },
+                "groupName": {
+                    "description": "ชื่อกลุ่มงาน",
+                    "type": "string",
+                    "example": "กลุ่มงานที่ 1"
+                },
+                "personCount": {
+                    "description": "จำนวนรายบุคคลรวมในกลุ่มงาน",
+                    "type": "integer",
+                    "example": 1361
                 }
             }
         },
@@ -289,26 +1837,1470 @@ const docTemplate = `{
                 }
             }
         },
-        "handlers.updateStatusInput": {
+        "handlers.monthlyRequestSurveyRow": {
             "type": "object",
-            "required": [
-                "status"
-            ],
             "properties": {
-                "note": {
+                "month": {
+                    "description": "เลขเดือน (1–12)",
+                    "type": "integer",
+                    "example": 10
+                },
+                "monthName": {
+                    "description": "ชื่อเดือนภาษาไทย",
                     "type": "string",
-                    "example": "เอกสารครบถ้วน รอตรวจสอบเชิงลึก"
+                    "example": "ตุลาคม"
+                },
+                "requestTypes": {
+                    "description": "ยอดคำขอฯ แยกตามประเภทคำขอฯ",
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/handlers.surveyCell"
+                    }
+                },
+                "totalPersons": {
+                    "description": "จำนวนรายบุคคลรวมทั้งเดือน",
+                    "type": "integer",
+                    "example": 180
+                },
+                "totalRequests": {
+                    "description": "จำนวนคำขอฯ รวมทั้งเดือน",
+                    "type": "integer",
+                    "example": 24
+                },
+                "yearBE": {
+                    "description": "ปี พ.ศ.",
+                    "type": "integer",
+                    "example": 2569
+                }
+            }
+        },
+        "handlers.monthlySurveyResponse": {
+            "type": "object",
+            "properties": {
+                "fiscalYear": {
+                    "description": "ปีงบประมาณไทย (พ.ศ.)",
+                    "type": "integer",
+                    "example": 2570
+                },
+                "groupName": {
+                    "description": "ชื่อกลุ่มงานของผู้ดูรายงาน",
+                    "type": "string",
+                    "example": "กลุ่มงานที่ 1"
+                },
+                "groups": {
+                    "description": "ตัวเลือกกลุ่มงาน (สำหรับ DIRECTOR/ADMIN)",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handlers.surveyGroupOption"
+                    }
+                },
+                "months": {
+                    "description": "ตารางคำสั่งรายเดือน (ต.ค.–ก.ย.)",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handlers.monthlySurveyRow"
+                    }
+                },
+                "orderByAgency": {
+                    "description": "ตารางคำสั่งแยกตามพื้นที่รับผิดชอบ",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handlers.agencyOrderSurveyRow"
+                    }
+                },
+                "orderByAgencyTotals": {
+                    "description": "แถวรวมคำสั่งแยกตามพื้นที่",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/handlers.agencyOrderSurveyRow"
+                        }
+                    ]
+                },
+                "orderTypeColumns": {
+                    "description": "รายชื่อคอลัมน์ 13 ประเภทคำสั่ง",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "requestByAgency": {
+                    "description": "ตารางคำขอฯ แยกตามพื้นที่รับผิดชอบ",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handlers.agencyRequestSurveyRow"
+                    }
+                },
+                "requestByAgencyTotals": {
+                    "description": "แถวรวมคำขอฯ แยกตามพื้นที่",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/handlers.agencyRequestSurveyRow"
+                        }
+                    ]
+                },
+                "requestMonths": {
+                    "description": "ตารางคำขอฯ รายเดือน (ต.ค.–ก.ย.)",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handlers.monthlyRequestSurveyRow"
+                    }
+                },
+                "requestTotals": {
+                    "description": "แถวรวมคำขอฯ ทั้งปีงบประมาณ",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/handlers.monthlyRequestSurveyRow"
+                        }
+                    ]
+                },
+                "requestTypeColumns": {
+                    "description": "รายชื่อคอลัมน์ประเภทคำขอฯ",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "responsibleName": {
+                    "description": "ชื่อผู้ดูรายงานหรือเจ้าหน้าที่ที่เลือก",
+                    "type": "string",
+                    "example": "หัวหน้า 1"
+                },
+                "staffSummaries": {
+                    "description": "ตารางสรุปรายเจ้าหน้าที่ในกลุ่ม",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handlers.staffMonthlySurveySummary"
+                    }
+                },
+                "totals": {
+                    "description": "แถวรวมคำสั่งทั้งปีงบประมาณ",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/handlers.monthlySurveyRow"
+                        }
+                    ]
+                }
+            }
+        },
+        "handlers.monthlySurveyRow": {
+            "type": "object",
+            "properties": {
+                "meetingMinutes": {
+                    "description": "ยอดรวมรายงานการประชุมในเดือนนั้น",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/handlers.surveyCell"
+                        }
+                    ]
+                },
+                "month": {
+                    "description": "เลขเดือน (1–12)",
+                    "type": "integer",
+                    "example": 10
+                },
+                "monthName": {
+                    "description": "ชื่อเดือนภาษาไทย",
+                    "type": "string",
+                    "example": "ตุลาคม"
+                },
+                "orderTypes": {
+                    "description": "ยอดคำสั่งแยกตาม 13 ประเภทคำสั่ง",
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/handlers.surveyCell"
+                    }
+                },
+                "requests": {
+                    "description": "ยอดรวมคำขอฯ ในเดือนนั้น",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/handlers.surveyCell"
+                        }
+                    ]
+                },
+                "totalOrders": {
+                    "description": "จำนวนคำสั่งรวมทั้งเดือน",
+                    "type": "integer",
+                    "example": 80
+                },
+                "totalPersons": {
+                    "description": "จำนวนรายบุคคลรวมทั้งเดือน",
+                    "type": "integer",
+                    "example": 610
+                },
+                "yearBE": {
+                    "description": "ปี พ.ศ. ของเดือนนั้น",
+                    "type": "integer",
+                    "example": 2569
+                }
+            }
+        },
+        "handlers.myAssignedStat": {
+            "type": "object",
+            "properties": {
+                "byStatus": {
+                    "description": "ยอดแยกตามรหัสสถานะ",
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/handlers.staffStatusStat"
+                    }
+                },
+                "total": {
+                    "description": "จำนวนคำสั่งที่ได้รับมอบหมายของตนเอง",
+                    "type": "integer",
+                    "example": 14
+                },
+                "totalPersons": {
+                    "description": "จำนวนรายบุคคลรวมของตนเอง",
+                    "type": "integer",
+                    "example": 52
+                }
+            }
+        },
+        "handlers.openDataGovernanceMeta": {
+            "type": "object",
+            "properties": {
+                "classification": {
+                    "description": "ระดับชั้นข้อมูล (สถิติรวมสาธารณะ)",
+                    "type": "string",
+                    "example": "PUBLIC_AGGREGATE"
+                },
+                "dataset": {
+                    "description": "รหัสชุดข้อมูลเปิดภาครัฐ",
+                    "type": "string",
+                    "example": "ocmd-monthly-agency-survey"
+                },
+                "fiscalYear": {
+                    "description": "ปีงบประมาณไทย (พ.ศ.)",
+                    "type": "integer",
+                    "example": 2570
+                },
+                "generatedAt": {
+                    "description": "วันเวลาที่สร้างชุดข้อมูล",
+                    "type": "string",
+                    "example": "2026-12-13T21:50:00+07:00"
+                },
+                "license": {
+                    "description": "สัญญาอนุญาตการใช้ข้อมูล",
+                    "type": "string",
+                    "example": "Open Government Data (Thailand)"
+                },
+                "periodEnd": {
+                    "description": "วันที่สิ้นสุดช่วงข้อมูล",
+                    "type": "string",
+                    "example": "2027-09-30"
+                },
+                "periodStart": {
+                    "description": "วันที่เริ่มต้นช่วงข้อมูล",
+                    "type": "string",
+                    "example": "2026-10-01"
+                },
+                "piiContained": {
+                    "description": "ยืนยันไม่มีข้อมูลส่วนบุคคล (false)",
+                    "type": "boolean",
+                    "example": false
+                },
+                "publisher": {
+                    "description": "หน่วยงานผู้เผยแพร่ข้อมูล",
+                    "type": "string",
+                    "example": "สำนักงาน ก.ค.ศ. (OTEPC)"
+                },
+                "schemaVersion": {
+                    "description": "เวอร์ชันโครงสร้างข้อมูล",
+                    "type": "string",
+                    "example": "1.0.0"
+                }
+            }
+        },
+        "handlers.progressOrderRow": {
+            "type": "object",
+            "properties": {
+                "assigneeName": {
+                    "description": "ชื่อผู้รับผิดชอบ (null หากยังไม่มอบหมาย)",
+                    "type": "string",
+                    "example": "เจ้าหน้าที่ตรวจสอบ 1"
+                },
+                "createdAt": {
+                    "description": "วันเวลาที่สร้างรายการ",
+                    "type": "string"
+                },
+                "daysElapsed": {
+                    "description": "จำนวนวันที่ผ่านไปนับจากสร้างรายการ",
+                    "type": "integer",
+                    "example": 5
+                },
+                "groupName": {
+                    "description": "ชื่อกลุ่มงานที่รับผิดชอบ",
+                    "type": "string",
+                    "example": "กลุ่มงานที่ 1"
+                },
+                "id": {
+                    "description": "รหัสอ้างอิงคำสั่ง (UUID)",
+                    "type": "string",
+                    "example": "01a26b40-9858-7958-a21d-c1f2a7b8161c"
+                },
+                "orderCode": {
+                    "description": "รหัสติดตามคำสั่งในระบบ",
+                    "type": "string",
+                    "example": "oCMD-C-70-OBEC01-0001"
                 },
                 "status": {
+                    "description": "รหัสสถานะปัจจุบัน",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/models.OrderStatus"
+                        }
+                    ],
+                    "example": "AUDITING"
+                },
+                "statusHistory": {
+                    "description": "ประวัติการเปลี่ยนสถานะเรียงตามเวลา",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.StatusHistory"
+                    }
+                },
+                "statusLabel": {
+                    "description": "ชื่อสถานะภาษาไทย",
+                    "type": "string",
+                    "example": "อยู่ระหว่างตรวจสอบข้อมูล"
+                },
+                "subject": {
+                    "description": "ชื่อเรื่องคำสั่ง",
+                    "type": "string",
+                    "example": "ขออนุมัติเลื่อนวิทยฐานะ"
+                },
+                "unitName": {
+                    "description": "ชื่อหน่วยงานเจ้าของเรื่อง",
+                    "type": "string",
+                    "example": "สพม.กรุงเทพมหานคร เขต 1"
+                }
+            }
+        },
+        "handlers.publicAgencyOrderRow": {
+            "type": "object",
+            "properties": {
+                "affiliationCode": {
+                    "description": "รหัสสังกัดหน่วยงาน",
+                    "type": "string",
+                    "example": "OBEC01"
+                },
+                "orderTypes": {
+                    "description": "ยอดคำสั่งแยกตาม 13 ประเภทคำสั่ง",
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/handlers.surveyCell"
+                    }
+                },
+                "parentAffiliation": {
+                    "description": "สังกัดหลัก (เช่น OBEC, OVEC)",
+                    "type": "string",
+                    "example": "OBEC"
+                },
+                "shortName": {
+                    "description": "ชื่อย่อหน่วยงาน",
+                    "type": "string",
+                    "example": "สพม.กทม.1"
+                },
+                "totalOrders": {
+                    "description": "จำนวนคำสั่งรวมของหน่วยงาน",
+                    "type": "integer",
+                    "example": 5
+                },
+                "totalPersons": {
+                    "description": "จำนวนรายบุคคลรวมของหน่วยงาน",
+                    "type": "integer",
+                    "example": 32
+                },
+                "unitName": {
+                    "description": "ชื่อเต็มหน่วยงาน",
+                    "type": "string",
+                    "example": "สพม.กรุงเทพมหานคร เขต 1"
+                }
+            }
+        },
+        "handlers.publicAgencyRequestRow": {
+            "type": "object",
+            "properties": {
+                "affiliationCode": {
+                    "description": "รหัสสังกัดหน่วยงาน",
+                    "type": "string",
+                    "example": "OBEC01"
+                },
+                "parentAffiliation": {
+                    "description": "สังกัดหลัก",
+                    "type": "string",
+                    "example": "OBEC"
+                },
+                "requestTypes": {
+                    "description": "ยอดคำขอฯ แยกตามประเภทคำขอฯ",
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/handlers.surveyCell"
+                    }
+                },
+                "shortName": {
+                    "description": "ชื่อย่อหน่วยงาน",
+                    "type": "string",
+                    "example": "สพม.กทม.1"
+                },
+                "totalPersons": {
+                    "description": "จำนวนรายบุคคลรวมของหน่วยงาน",
+                    "type": "integer",
+                    "example": 18
+                },
+                "totalRequests": {
+                    "description": "จำนวนคำขอฯ รวมของหน่วยงาน",
+                    "type": "integer",
+                    "example": 3
+                },
+                "unitName": {
+                    "description": "ชื่อเต็มหน่วยงาน",
+                    "type": "string",
+                    "example": "สพม.กรุงเทพมหานคร เขต 1"
+                }
+            }
+        },
+        "handlers.publicMonthlySurveyResponse": {
+            "type": "object",
+            "properties": {
+                "metadata": {
+                    "description": "ข้อมูลกำกับชุดข้อมูลเปิด (Open Data Metadata)",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/handlers.openDataGovernanceMeta"
+                        }
+                    ]
+                },
+                "orderByAgency": {
+                    "description": "ตารางคำสั่งแยกตามหน่วยงาน",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handlers.publicAgencyOrderRow"
+                    }
+                },
+                "orderByAgencyTotals": {
+                    "description": "แถวรวมคำสั่งแยกตามหน่วยงาน",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/handlers.publicAgencyOrderRow"
+                        }
+                    ]
+                },
+                "orderMonths": {
+                    "description": "ตารางคำสั่งรายเดือน (ต.ค.–ก.ย.)",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handlers.monthlySurveyRow"
+                    }
+                },
+                "orderTotals": {
+                    "description": "แถวรวมคำสั่งทั้งปีงบประมาณ",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/handlers.monthlySurveyRow"
+                        }
+                    ]
+                },
+                "orderTypeColumns": {
+                    "description": "รายชื่อคอลัมน์ 13 ประเภทคำสั่ง",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "requestByAgency": {
+                    "description": "ตารางคำขอฯ แยกตามหน่วยงาน",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handlers.publicAgencyRequestRow"
+                    }
+                },
+                "requestByAgencyTotals": {
+                    "description": "แถวรวมคำขอฯ แยกตามหน่วยงาน",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/handlers.publicAgencyRequestRow"
+                        }
+                    ]
+                },
+                "requestMonths": {
+                    "description": "ตารางคำขอฯ รายเดือน (ต.ค.–ก.ย.)",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handlers.monthlyRequestSurveyRow"
+                    }
+                },
+                "requestTotals": {
+                    "description": "แถวรวมคำขอฯ ทั้งปีงบประมาณ",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/handlers.monthlyRequestSurveyRow"
+                        }
+                    ]
+                },
+                "requestTypeColumns": {
+                    "description": "รายชื่อคอลัมน์ประเภทคำขอฯ",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "handlers.publicOrderDrillItem": {
+            "type": "object",
+            "properties": {
+                "createdAt": {
+                    "description": "วันที่สร้างรายการ",
+                    "type": "string",
+                    "example": "2026-12-13"
+                },
+                "daysOpen": {
+                    "description": "จำนวนวันที่เปิดเรื่องมาแล้ว",
+                    "type": "integer",
+                    "example": 5
+                },
+                "id": {
+                    "description": "รหัสคำสั่ง (UUID)",
+                    "type": "string",
+                    "example": "01a26b40-..."
+                },
+                "orderCode": {
+                    "description": "รหัสติดตามคำสั่ง",
+                    "type": "string",
+                    "example": "oCMD-C-70-OBEC01-0001"
+                },
+                "status": {
+                    "description": "รหัสสถานะ",
                     "type": "string",
                     "example": "AUDITING"
+                },
+                "statusLabel": {
+                    "description": "ชื่อสถานะภาษาไทย",
+                    "type": "string",
+                    "example": "อยู่ระหว่างตรวจสอบข้อมูล"
+                },
+                "subject": {
+                    "description": "ชื่อเรื่องคำสั่ง",
+                    "type": "string",
+                    "example": "ขออนุมัติเลื่อนวิทยฐานะ"
+                },
+                "unitName": {
+                    "description": "ชื่อหน่วยงาน",
+                    "type": "string",
+                    "example": "สพม.กรุงเทพมหานคร เขต 1"
+                }
+            }
+        },
+        "handlers.publicScoreCard": {
+            "type": "object",
+            "properties": {
+                "byStatus": {
+                    "description": "จำนวนคำสั่งแยกตามสถานะ",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handlers.scoreCardStatusItem"
+                    }
+                },
+                "compare": {
+                    "description": "ตัวเลขเปรียบเทียบกับช่วงเวลาก่อนหน้า",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/handlers.scoreCardCompare"
+                        }
+                    ]
+                },
+                "compareTo": {
+                    "description": "ป้ายชื่อช่วงเวลาก่อนหน้าสำหรับเปรียบเทียบ",
+                    "type": "string",
+                    "example": "ช่วงเวลาก่อนหน้า"
+                },
+                "metrics": {
+                    "description": "ตัวชี้วัดธรรมาภิบาลข้อมูล",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handlers.governanceMetric"
+                    }
+                },
+                "monthly": {
+                    "description": "แนวโน้มคำสั่งรายเดือน",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handlers.scoreCardMonthItem"
+                    }
+                },
+                "overview": {
+                    "description": "ภาพรวมตัวเลขสำคัญในช่วงเวลาปัจจุบัน",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/handlers.scoreCardOverview"
+                        }
+                    ]
+                },
+                "period": {
+                    "description": "ป้ายชื่อช่วงเวลาที่เลือก",
+                    "type": "string",
+                    "example": "6 เดือนล่าสุด"
+                },
+                "updatedAt": {
+                    "description": "วันเวลาที่ประมวลผลล่าสุด",
+                    "type": "string",
+                    "example": "2026-12-13T21:50:00+07:00"
+                }
+            }
+        },
+        "handlers.scoreCardCompare": {
+            "type": "object",
+            "properties": {
+                "completedOrders": {
+                    "description": "จำนวนคำสั่งที่เสนอ อ.ก.ค.ศ. แล้วในช่วงเวลาก่อนหน้า",
+                    "type": "integer",
+                    "example": 85
+                },
+                "completionRate": {
+                    "description": "อัตราการดำเนินการแล้วเสร็จในช่วงเวลาก่อนหน้า (ร้อยละ)",
+                    "type": "number",
+                    "example": 70.83
+                },
+                "from": {
+                    "description": "วันที่เริ่มต้นของช่วงเวลาก่อนหน้า (YYYY-MM-DD)",
+                    "type": "string",
+                    "example": "2025-12-01"
+                },
+                "inProgressOrders": {
+                    "description": "จำนวนคำสั่งที่อยู่ระหว่างดำเนินการในช่วงเวลาก่อนหน้า",
+                    "type": "integer",
+                    "example": 30
+                },
+                "to": {
+                    "description": "วันที่สิ้นสุดของช่วงเวลาก่อนหน้า (YYYY-MM-DD)",
+                    "type": "string",
+                    "example": "2026-05-31"
+                },
+                "totalOrders": {
+                    "description": "จำนวนคำสั่งทั้งหมดในช่วงเวลาก่อนหน้า",
+                    "type": "integer",
+                    "example": 120
+                },
+                "waitingApproval": {
+                    "description": "จำนวนคำสั่งที่รอความเห็นชอบในช่วงเวลาก่อนหน้า",
+                    "type": "integer",
+                    "example": 5
+                }
+            }
+        },
+        "handlers.scoreCardMonthItem": {
+            "type": "object",
+            "properties": {
+                "completed": {
+                    "description": "จำนวนคำสั่งที่เสนอ อ.ก.ค.ศ. แล้ว",
+                    "type": "integer",
+                    "example": 85
+                },
+                "month": {
+                    "description": "เดือน (รูปแบบ YYYY-MM)",
+                    "type": "string",
+                    "example": "2026-12"
+                },
+                "total": {
+                    "description": "จำนวนคำสั่งทั้งหมดในเดือน",
+                    "type": "integer",
+                    "example": 120
+                }
+            }
+        },
+        "handlers.scoreCardOverview": {
+            "type": "object",
+            "properties": {
+                "completedOrders": {
+                    "description": "จำนวนคำสั่งที่เสนอ อ.ก.ค.ศ. แล้ว",
+                    "type": "integer",
+                    "example": 420
+                },
+                "completionRate": {
+                    "description": "อัตราการดำเนินการแล้วเสร็จ (ร้อยละ)",
+                    "type": "number",
+                    "example": 50.36
+                },
+                "inProgressOrders": {
+                    "description": "จำนวนคำสั่งที่อยู่ระหว่างดำเนินการ",
+                    "type": "integer",
+                    "example": 350
+                },
+                "totalOrders": {
+                    "description": "จำนวนคำสั่งทั้งหมดในระบบ",
+                    "type": "integer",
+                    "example": 834
+                },
+                "waitingApproval": {
+                    "description": "จำนวนคำสั่งที่รอความเห็นชอบ",
+                    "type": "integer",
+                    "example": 64
+                }
+            }
+        },
+        "handlers.scoreCardStatusItem": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "description": "จำนวนคำสั่งในสถานะนี้",
+                    "type": "integer",
+                    "example": 45
+                },
+                "label": {
+                    "description": "ชื่อสถานะภาษาไทย",
+                    "type": "string",
+                    "example": "อยู่ระหว่างตรวจสอบข้อมูล"
+                },
+                "status": {
+                    "description": "รหัสสถานะคำสั่ง",
+                    "type": "string",
+                    "example": "AUDITING"
+                }
+            }
+        },
+        "handlers.staffMonthlySurveySummary": {
+            "type": "object",
+            "properties": {
+                "fullname": {
+                    "description": "ชื่อ-นามสกุลเจ้าหน้าที่",
+                    "type": "string",
+                    "example": "เจ้าหน้าที่ 1"
+                },
+                "meetingMinutes": {
+                    "description": "ยอดรวมรายงานการประชุม",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/handlers.surveyCell"
+                        }
+                    ]
+                },
+                "orderTypes": {
+                    "description": "ยอดคำสั่งแยกตาม 13 ประเภทคำสั่ง",
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/handlers.surveyCell"
+                    }
+                },
+                "requests": {
+                    "description": "ยอดรวมคำขอฯ",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/handlers.surveyCell"
+                        }
+                    ]
+                },
+                "staffId": {
+                    "description": "รหัสเจ้าหน้าที่ (UUID)",
+                    "type": "string",
+                    "example": "01a24049-..."
+                },
+                "totalOrders": {
+                    "description": "จำนวนคำสั่งรวมของเจ้าหน้าที่",
+                    "type": "integer",
+                    "example": 35
+                },
+                "totalPersons": {
+                    "description": "จำนวนรายบุคคลรวมของเจ้าหน้าที่",
+                    "type": "integer",
+                    "example": 220
+                }
+            }
+        },
+        "handlers.staffStat": {
+            "type": "object",
+            "properties": {
+                "byStatus": {
+                    "description": "ยอดแยกตามรหัสสถานะ",
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/handlers.staffStatusStat"
+                    }
+                },
+                "fullname": {
+                    "description": "ชื่อ-นามสกุลเจ้าหน้าที่",
+                    "type": "string",
+                    "example": "เจ้าหน้าที่ 1"
+                },
+                "staffId": {
+                    "description": "รหัสเจ้าหน้าที่ (UUID)",
+                    "type": "string",
+                    "example": "01a24049-..."
+                },
+                "total": {
+                    "description": "จำนวนคำสั่งที่ได้รับมอบหมายทั้งหมด",
+                    "type": "integer",
+                    "example": 25
+                },
+                "totalPersons": {
+                    "description": "จำนวนรายบุคคลรวมที่รับผิดชอบ",
+                    "type": "integer",
+                    "example": 110
+                }
+            }
+        },
+        "handlers.staffStatusStat": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "description": "จำนวนคำสั่งในสถานะนี้",
+                    "type": "integer",
+                    "example": 12
+                },
+                "personCount": {
+                    "description": "จำนวนรายบุคคลในสถานะนี้",
+                    "type": "integer",
+                    "example": 48
+                }
+            }
+        },
+        "handlers.summaryData": {
+            "type": "object",
+            "properties": {
+                "byCategory": {
+                    "description": "ยอดสรุปแยกตามรูปแบบเอกสาร",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handlers.categoryStat"
+                    }
+                },
+                "byGroup": {
+                    "description": "ยอดสรุปแยกตามกลุ่มงาน",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handlers.groupStat"
+                    }
+                },
+                "byStaff": {
+                    "description": "ยอดสรุปรายเจ้าหน้าที่ (เฉพาะ HEAD/DIRECTOR/ADMIN)",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handlers.staffStat"
+                    }
+                },
+                "byStatus": {
+                    "description": "จำนวนคำสั่งแยกตามสถานะ",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "byStatusPersons": {
+                    "description": "จำนวนรายบุคคลแยกตามสถานะ",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "byType": {
+                    "description": "จำนวนคำสั่งแยกตามประเภท (key -\u003e count)",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "byTypeStats": {
+                    "description": "ยอดสรุปแยกตามประเภท (คำสั่งและราย)",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handlers.typeStat"
+                    }
+                },
+                "from": {
+                    "description": "วันเวลาเริ่มต้นช่วงข้อมูล",
+                    "type": "string"
+                },
+                "label": {
+                    "description": "ป้ายชื่อช่วงเวลาที่สรุปผล",
+                    "type": "string",
+                    "example": "ปีงบประมาณ 2570"
+                },
+                "myAssigned": {
+                    "description": "ยอดงานที่ได้รับมอบหมายของตนเอง (CLERK/STAFF/HEAD)",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/handlers.myAssignedStat"
+                        }
+                    ]
+                },
+                "to": {
+                    "description": "วันเวลาสิ้นสุดช่วงข้อมูล",
+                    "type": "string"
+                },
+                "total": {
+                    "description": "จำนวนคำสั่งทั้งหมดในช่วงเวลา",
+                    "type": "integer",
+                    "example": 834
+                },
+                "totalPersons": {
+                    "description": "จำนวนรายบุคคลทั้งหมดในช่วงเวลา",
+                    "type": "integer",
+                    "example": 6590
+                }
+            }
+        },
+        "handlers.surveyCell": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "description": "จำนวนคำสั่งหรือคำขอฯ",
+                    "type": "integer",
+                    "example": 12
+                },
+                "personCount": {
+                    "description": "จำนวนรายบุคคลรวม",
+                    "type": "integer",
+                    "example": 45
+                }
+            }
+        },
+        "handlers.surveyGroupOption": {
+            "type": "object",
+            "properties": {
+                "groupName": {
+                    "description": "ชื่อกลุ่มงาน",
+                    "type": "string",
+                    "example": "กลุ่มงานที่ 1"
+                },
+                "id": {
+                    "description": "รหัสกลุ่มงาน (UUID)",
+                    "type": "string",
+                    "example": "01a23ac6-cf53-7820-9fe6-613bf2cfc01b"
+                }
+            }
+        },
+        "handlers.typeStat": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "description": "จำนวนคำสั่ง",
+                    "type": "integer",
+                    "example": 180
+                },
+                "orderType": {
+                    "description": "ชื่อประเภทคำสั่ง",
+                    "type": "string",
+                    "example": "วิทยฐานะ"
+                },
+                "personCount": {
+                    "description": "จำนวนรายบุคคลรวม",
+                    "type": "integer",
+                    "example": 1240
+                }
+            }
+        },
+        "models.Agency": {
+            "type": "object",
+            "properties": {
+                "affiliationCode": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "deletedById": {
+                    "description": "UserID who deleted this",
+                    "type": "string"
+                },
+                "group": {
+                    "$ref": "#/definitions/models.Group"
+                },
+                "groupId": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "parentAffiliation": {
+                    "description": "OBEC, OVEC, NLA, OPS",
+                    "type": "string"
+                },
+                "shortName": {
+                    "type": "string"
+                },
+                "unitName": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                }
+            }
+        },
+        "models.DocumentCategory": {
+            "type": "string",
+            "enum": [
+                "ORDER",
+                "REQUEST",
+                "MEETING_MINUTES",
+                "OTHER"
+            ],
+            "x-enum-varnames": [
+                "DocCategoryOrder",
+                "DocCategoryRequest",
+                "DocCategoryMeetingMinutes",
+                "DocCategoryOther"
+            ]
+        },
+        "models.DocumentCategoryItem": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "deletedById": {
+                    "description": "UserID who deleted this",
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "isActive": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "sortOrder": {
+                    "type": "integer"
+                },
+                "updatedAt": {
+                    "type": "string"
+                }
+            }
+        },
+        "models.FileLog": {
+            "type": "object",
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "type": "string"
+                },
+                "deletedById": {
+                    "description": "UserID who deleted this",
+                    "type": "string"
+                },
+                "fileName": {
+                    "type": "string"
+                },
+                "fileToken": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "orderId": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "models.Group": {
+            "type": "object",
+            "properties": {
+                "assignmentMode": {
+                    "description": "AUTO_STAFF | HEAD_ASSIGN",
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "deletedById": {
+                    "description": "UserID who deleted this",
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "groupName": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "isDeleted": {
+                    "description": "IsDeleted: null = active, \"AGENT\" = ลบโดย agent, \"\u003cuserID\u003e\" = ลบโดยผู้ใช้",
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                }
+            }
+        },
+        "models.Order": {
+            "type": "object",
+            "properties": {
+                "affiliation": {
+                    "description": "สพฐ, สอศ, สกร, สป.ศธ",
+                    "type": "string"
+                },
+                "assignedTo": {
+                    "$ref": "#/definitions/models.User"
+                },
+                "assignedToId": {
+                    "type": "string"
+                },
+                "attachmentTokens": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "batchId": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "$ref": "#/definitions/models.User"
+                },
+                "createdById": {
+                    "type": "string"
+                },
+                "criteriaCircular": {
+                    "description": "ว.9/2564, ว.10/2564, ว.11/2564, ว.12/2564",
+                    "type": "string"
+                },
+                "data": {
+                    "type": "string"
+                },
+                "deletedById": {
+                    "description": "UserID who deleted this",
+                    "type": "string"
+                },
+                "documentCategory": {
+                    "$ref": "#/definitions/models.DocumentCategory"
+                },
+                "dueDate": {
+                    "description": "SLA \u0026 Planning",
+                    "type": "string"
+                },
+                "fileHistory": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.FileLog"
+                    }
+                },
+                "groupId": {
+                    "type": "string"
+                },
+                "headAssignedById": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "mainFileToken": {
+                    "description": "File versioning",
+                    "type": "string"
+                },
+                "orderCode": {
+                    "type": "string"
+                },
+                "orderDate": {
+                    "type": "string"
+                },
+                "orderNo": {
+                    "type": "string"
+                },
+                "orderType": {
+                    "description": "Legacy string field",
+                    "type": "string"
+                },
+                "orderTypeId": {
+                    "type": "string"
+                },
+                "orderTypeRef": {
+                    "$ref": "#/definitions/models.OrderType"
+                },
+                "personCount": {
+                    "type": "integer"
+                },
+                "slaStatus": {
+                    "description": "NORMAL, NEAR_DUE, OVERDUE",
+                    "type": "string"
+                },
+                "status": {
+                    "$ref": "#/definitions/models.OrderStatus"
+                },
+                "statusHistory": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.StatusHistory"
+                    }
+                },
+                "subject": {
+                    "type": "string"
+                },
+                "unit": {
+                    "$ref": "#/definitions/models.Agency"
+                },
+                "unitId": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                },
+                "witthayatanaDetails": {
+                    "type": "string"
+                }
+            }
+        },
+        "models.OrderStatus": {
+            "type": "string",
+            "enum": [
+                "DRAFT",
+                "RECEIVED",
+                "ASSIGNED",
+                "AUDITING",
+                "AUDIT_FINISHED",
+                "REQUESTING_INFO",
+                "INFO_RECEIVED",
+                "WAITING_APPROVAL",
+                "PROPOSED"
+            ],
+            "x-enum-varnames": [
+                "StatusDraft",
+                "StatusReceived",
+                "StatusAssigned",
+                "StatusAuditing",
+                "StatusAuditFinished",
+                "StatusRequestingInfo",
+                "StatusInfoReceived",
+                "StatusWaitingApproval",
+                "StatusProposed"
+            ]
+        },
+        "models.OrderType": {
+            "type": "object",
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "deletedById": {
+                    "description": "UserID who deleted this",
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "isActive": {
+                    "type": "boolean"
+                },
+                "sortOrder": {
+                    "type": "integer"
+                },
+                "typeName": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                }
+            }
+        },
+        "models.Role": {
+            "type": "string",
+            "enum": [
+                "ADMIN",
+                "DIRECTOR",
+                "HEAD",
+                "STAFF",
+                "CLERK",
+                "AGENCY",
+                "SWAGGER"
+            ],
+            "x-enum-varnames": [
+                "RoleAdmin",
+                "RoleDirector",
+                "RoleHead",
+                "RoleStaff",
+                "RoleClerk",
+                "RoleAgency",
+                "RoleSwagger"
+            ]
+        },
+        "models.StatusActor": {
+            "type": "object",
+            "properties": {
+                "fullname": {
+                    "type": "string"
+                },
+                "role": {
+                    "$ref": "#/definitions/models.Role"
+                }
+            }
+        },
+        "models.StatusHistory": {
+            "type": "object",
+            "properties": {
+                "changedBy": {
+                    "type": "string"
+                },
+                "changedByUser": {
+                    "description": "ChangedByUser is filled by handlers for display; it is not stored.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/models.StatusActor"
+                        }
+                    ]
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "deletedById": {
+                    "description": "UserID who deleted this",
+                    "type": "string"
+                },
+                "fromStatus": {
+                    "$ref": "#/definitions/models.OrderStatus"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "orderId": {
+                    "type": "string"
+                },
+                "toStatus": {
+                    "$ref": "#/definitions/models.OrderStatus"
+                },
+                "updatedAt": {
+                    "type": "string"
+                }
+            }
+        },
+        "models.User": {
+            "type": "object",
+            "properties": {
+                "affiliationSource": {
+                    "description": "MANUAL | EDUID",
+                    "type": "string"
+                },
+                "agency": {
+                    "$ref": "#/definitions/models.Agency"
+                },
+                "agencyId": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "deletedById": {
+                    "description": "UserID who deleted this",
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "employeeCode": {
+                    "type": "string"
+                },
+                "failedAttempts": {
+                    "type": "integer"
+                },
+                "firstNameEn": {
+                    "type": "string"
+                },
+                "firstNameTh": {
+                    "type": "string"
+                },
+                "fullname": {
+                    "type": "string"
+                },
+                "gender": {
+                    "type": "string"
+                },
+                "group": {
+                    "$ref": "#/definitions/models.Group"
+                },
+                "groupId": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "isActive": {
+                    "type": "boolean"
+                },
+                "lastNameEn": {
+                    "type": "string"
+                },
+                "lastNameTh": {
+                    "type": "string"
+                },
+                "lockedUntil": {
+                    "type": "string"
+                },
+                "middleNameEn": {
+                    "type": "string"
+                },
+                "middleNameTh": {
+                    "type": "string"
+                },
+                "mustChangePassword": {
+                    "type": "boolean"
+                },
+                "nickname": {
+                    "type": "string"
+                },
+                "passkeyEnabled": {
+                    "type": "boolean"
+                },
+                "personnelType": {
+                    "type": "string"
+                },
+                "phone": {
+                    "type": "string"
+                },
+                "positionLevel": {
+                    "type": "string"
+                },
+                "positionTitle": {
+                    "type": "string"
+                },
+                "role": {
+                    "$ref": "#/definitions/models.Role"
+                },
+                "titleEn": {
+                    "type": "string"
+                },
+                "titleTh": {
+                    "type": "string"
+                },
+                "twoFactorEnabled": {
+                    "type": "boolean"
+                },
+                "updatedAt": {
+                    "type": "string"
+                },
+                "username": {
+                    "type": "string"
                 }
             }
         }
     },
     "securityDefinitions": {
         "ApiKeyAuth": {
-            "description": "ใส่โทเค็นในรูปแบบ \"Bearer \u003caccess_token\u003e\"",
+            "description": "ยืนยันตัวตนผ่าน HttpOnly Cookie (access_token) หลังเข้าสู่ระบบ หรือใส่โทเค็นในรูปแบบ \"Bearer \u003caccess_token\u003e\"",
             "type": "apiKey",
             "name": "Authorization",
             "in": "header"
@@ -318,12 +3310,12 @@ const docTemplate = `{
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
-	Version:          "1.0",
+	Version:          "1.55",
 	Host:             "localhost:8090",
 	BasePath:         "/api",
 	Schemes:          []string{},
 	Title:            "oCMD Platform API",
-	Description:      "API สำหรับระบบกำกับ ติดตาม ตรวจสอบ การบริหารงานบุคคล (สำนักงาน ก.ค.ศ.)",
+	Description:      "API สำหรับระบบกำกับ ติดตาม ตรวจสอบ การบริหารงานบุคคล (สำนักงาน ก.ค.ศ.) — อนุญาตให้เข้าถึงเอกสาร Swagger เฉพาะผู้ดูแลระบบ (ADMIN) ที่ผ่านการยืนยันตัวตนแล้วเท่านั้น",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

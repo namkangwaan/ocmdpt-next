@@ -12,6 +12,8 @@ const PUBLIC_PATHS = [
 const FORCE_CHANGE_PATH = "/force-change-password";
 
 const ROUTE_ROLE_MAP: ReadonlyArray<[string, ReadonlySet<Role>]> = [
+  ["/swagger", new Set<Role>(["ADMIN"])],
+  ["/admin/developer", new Set<Role>(["ADMIN"])],
   ["/orders/new", new Set<Role>(["CLERK", "ADMIN", "HEAD", "AGENCY"])],
   ["/assignments", new Set<Role>(["HEAD", "ADMIN"])],
   ["/tasks", new Set<Role>(["STAFF", "CLERK", "ADMIN"])],

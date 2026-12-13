@@ -134,13 +134,13 @@ type loginInput struct {
 
 // Login godoc
 // @Summary      ลงชื่อเข้าสู่ระบบ
-// @Description  ตรวจสอบสิทธิ์ผู้ใช้งานและออก JWT Token (Access & Refresh) ผ่าน HTTP-only Cookies พร้อมระบบป้องกัน Anti-timing attacks
-// @Tags         Authentication
+// @Description  ตรวจสอบสิทธิ์ผู้ใช้งานและออก JWT Token (Access & Refresh) ผ่าน HttpOnly Cookies (ใช้สำหรับเข้าถึง Swagger และ API ที่ต้องยืนยันตัวตน)
+// @Tags         การยืนยันตัวตน
 // @Accept       json
 // @Produce      json
-// @Param        credentials  body      loginInput  true  "User credentials"
-// @Success      200  {object}  map[string]interface{} "User profile and session"
-// @Failure      401  {object}  map[string]interface{} "Invalid credentials"
+// @Param        credentials  body      loginInput  true  "ชื่อผู้ใช้และรหัสผ่าน"
+// @Success      200  {object}  map[string]interface{} "ข้อมูลผู้ใช้และสถานะเซสชัน"
+// @Failure      401  {object}  ErrorResponse          "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง"
 // @Router       /auth/login [post]
 func Login(c *gin.Context) {
 	var input loginInput
@@ -271,13 +271,27 @@ func Login(c *gin.Context) {
 	})
 }
 
-// POST /api/auth/logout
+// Logout godoc
+// @Summary      ออกจากระบบ
+// @Description  ล้าง Cookie ยืนยันตัวตน (access_token และ refresh_token) ออกจากเบราว์เซอร์
+// @Tags         การยืนยันตัวตน
+// @Produce      json
+// @Success      200  {object}  map[string]interface{}  "ออกจากระบบสำเร็จ"
+// @Router       /auth/logout [post]
 func Logout(c *gin.Context) {
 	clearAuthCookies(c)
 	c.JSON(http.StatusOK, gin.H{"success": true})
 }
 
-// GET /api/auth/me
+// Me godoc
+// @Summary      ดึงข้อมูลผู้ใช้งานปัจจุบัน
+// @Description  ตรวจสอบสิทธิ์จาก JWT Cookie และคืนข้อมูลบัญชีผู้ใช้ บทบาท กลุ่มงาน และหน่วยงานสังกัด
+// @Tags         การยืนยันตัวตน
+// @Produce      json
+// @Security     ApiKeyAuth
+// @Success      200  {object}  map[string]interface{}  "ข้อมูลผู้ใช้งานปัจจุบัน"
+// @Failure      401  {object}  ErrorResponse           "ยังไม่ได้เข้าสู่ระบบหรือโทเค็นหมดอายุ"
+// @Router       /auth/me [get]
 func Me(c *gin.Context) {
 	userID, _, _ := middleware.GetClaims(c)
 	var user models.User

@@ -39,7 +39,16 @@ func generateDocumentCategoryCode() (string, error) {
 	return "CAT_" + strings.ToUpper(hex.EncodeToString(b)), nil
 }
 
-// GetDocumentCategories returns active document categories for forms and filters.
+// GetDocumentCategories godoc
+// @Summary      ดึงรายการรูปแบบเอกสารที่เปิดใช้งาน
+// @Description  ดึงรายการรูปแบบเอกสาร / หนังสือราชการที่เปิดใช้งานอยู่สำหรับแบบฟอร์มและตัวกรองค้นหา
+// @Tags         รูปแบบเอกสาร (Document Categories)
+// @Produce      json
+// @Success      200  {object}  DocumentCategoriesResponse  "รายการรูปแบบเอกสารที่เปิดใช้งาน"
+// @Failure      401  {object}  ErrorResponse               "ยังไม่ได้เข้าสู่ระบบ"
+// @Failure      500  {object}  ErrorResponse               "ดึงข้อมูลรูปแบบเอกสารไม่สำเร็จ"
+// @Security     CookieAuth
+// @Router       /config/document-categories [get]
 func GetDocumentCategories(c *gin.Context) {
 	var items []models.DocumentCategoryItem
 	if err := db.DB.Where("is_active = ?", true).Order("sort_order ASC, created_at ASC").Find(&items).Error; err != nil {
@@ -49,7 +58,17 @@ func GetDocumentCategories(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": items})
 }
 
-// AdminListDocumentCategories returns all document categories for admin management.
+// AdminListDocumentCategories godoc
+// @Summary      ดึงรายการรูปแบบเอกสารทั้งหมด (Admin)
+// @Description  ดึงรายการรูปแบบเอกสาร / หนังสือราชการทั้งหมดรวมถึงรายการที่ปิดใช้งาน สำหรับหน้าจัดการข้อมูลพื้นฐานของ Admin
+// @Tags         รูปแบบเอกสาร (Document Categories)
+// @Produce      json
+// @Success      200  {object}  DocumentCategoriesResponse  "รายการรูปแบบเอกสารทั้งหมด"
+// @Failure      401  {object}  ErrorResponse               "ยังไม่ได้เข้าสู่ระบบ"
+// @Failure      403  {object}  ErrorResponse               "เฉพาะผู้ดูแลระบบ (ADMIN)"
+// @Failure      500  {object}  ErrorResponse               "ดึงข้อมูลรูปแบบเอกสารไม่สำเร็จ"
+// @Security     CookieAuth
+// @Router       /admin/document-categories [get]
 func AdminListDocumentCategories(c *gin.Context) {
 	var items []models.DocumentCategoryItem
 	if err := db.DB.Order("sort_order ASC, created_at ASC").Find(&items).Error; err != nil {
@@ -60,13 +79,28 @@ func AdminListDocumentCategories(c *gin.Context) {
 }
 
 type documentCategoryRequest struct {
-	Code        string `json:"code"`
-	Name        string `json:"name" binding:"required"`
-	Description string `json:"description"`
-	SortOrder   *int   `json:"sortOrder"`
-	IsActive    *bool  `json:"isActive"`
+	Code        string `json:"code" example:"CIRCULAR"`                          // รหัสรูปแบบเอกสาร (ระบบสร้างให้อัตโนมัติหากไม่ระบุ)
+	Name        string `json:"name" binding:"required" example:"หนังสือเวียน"`   // ชื่อรูปแบบเอกสาร / หนังสือราชการ
+	Description string `json:"description" example:"หนังสือแจ้งเวียนหน่วยงาน"`   // คำอธิบายเพิ่มเติม
+	SortOrder   *int   `json:"sortOrder" example:"5"`                            // ลำดับการแสดงผล
+	IsActive    *bool  `json:"isActive" example:"true"`                          // สถานะเปิดใช้งาน
 }
 
+// CreateDocumentCategory godoc
+// @Summary      สร้างรูปแบบเอกสารใหม่ (Admin)
+// @Description  สร้างรูปแบบเอกสาร / หนังสือราชการใหม่ หรือกู้คืนรหัสที่เคยถูกลบแบบ Soft Delete
+// @Tags         รูปแบบเอกสาร (Document Categories)
+// @Accept       json
+// @Produce      json
+// @Param        body  body      documentCategoryRequest       true  "ข้อมูลรูปแบบเอกสารที่ต้องการสร้าง"
+// @Success      201   {object}  DocumentCategoryItemResponse  "สร้างรูปแบบเอกสารสำเร็จ"
+// @Failure      400   {object}  ErrorResponse                 "ข้อมูลไม่ครบถ้วน"
+// @Failure      401   {object}  ErrorResponse                 "ยังไม่ได้เข้าสู่ระบบ"
+// @Failure      403   {object}  ErrorResponse                 "เฉพาะผู้ดูแลระบบ (ADMIN)"
+// @Failure      409   {object}  ErrorResponse                 "รหัสรูปแบบเอกสารซ้ำในระบบ"
+// @Failure      500   {object}  ErrorResponse                 "สร้างรูปแบบเอกสารไม่สำเร็จ"
+// @Security     CookieAuth
+// @Router       /admin/document-categories [post]
 func CreateDocumentCategory(c *gin.Context) {
 	var req documentCategoryRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -145,6 +179,23 @@ func CreateDocumentCategory(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{"success": true, "data": item})
 }
 
+// UpdateDocumentCategory godoc
+// @Summary      แก้ไขรูปแบบเอกสาร (Admin)
+// @Description  แก้ไขชื่อ คำอธิบาย ลำดับ หรือสถานะเปิดใช้งานของรูปแบบเอกสาร (ไม่สามารถเปลี่ยนรหัสมาตรฐานหรือปิดใช้งาน ORDER)
+// @Tags         รูปแบบเอกสาร (Document Categories)
+// @Accept       json
+// @Produce      json
+// @Param        id    path      string                        true  "รหัสรูปแบบเอกสาร (UUID)"
+// @Param        body  body      documentCategoryRequest       true  "ข้อมูลที่ต้องการแก้ไข"
+// @Success      200   {object}  DocumentCategoryItemResponse  "อัปเดตรูปแบบเอกสารสำเร็จ"
+// @Failure      400   {object}  ErrorResponse                 "ข้อมูลไม่ถูกต้อง"
+// @Failure      401   {object}  ErrorResponse                 "ยังไม่ได้เข้าสู่ระบบ"
+// @Failure      403   {object}  ErrorResponse                 "เฉพาะผู้ดูแลระบบ (ADMIN)"
+// @Failure      404   {object}  ErrorResponse                 "ไม่พบรูปแบบเอกสาร"
+// @Failure      409   {object}  ErrorResponse                 "ขัดแย้งกับกฎข้อมูลมาตรฐานหรือมีการใช้งานอยู่"
+// @Failure      500   {object}  ErrorResponse                 "อัปเดตรูปแบบเอกสารไม่สำเร็จ"
+// @Security     CookieAuth
+// @Router       /admin/document-categories/{id} [put]
 func UpdateDocumentCategory(c *gin.Context) {
 	id := c.Param("id")
 	var item models.DocumentCategoryItem
@@ -216,6 +267,20 @@ func UpdateDocumentCategory(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": item})
 }
 
+// DeleteDocumentCategory godoc
+// @Summary      ลบรูปแบบเอกสาร (Admin)
+// @Description  ลบข้อมูลรูปแบบเอกสารแบบ Soft Delete (ไม่อนุญาตให้ลบรูปแบบมาตรฐานหรือรายการที่ถูกใช้งานอยู่)
+// @Tags         รูปแบบเอกสาร (Document Categories)
+// @Produce      json
+// @Param        id   path      string           true  "รหัสรูปแบบเอกสาร (UUID)"
+// @Success      200  {object}  MessageResponse  "ลบข้อมูลเรียบร้อยแล้ว"
+// @Failure      401  {object}  ErrorResponse    "ยังไม่ได้เข้าสู่ระบบ"
+// @Failure      403  {object}  ErrorResponse    "เฉพาะผู้ดูแลระบบ (ADMIN)"
+// @Failure      404  {object}  ErrorResponse    "ไม่พบรูปแบบเอกสาร"
+// @Failure      409  {object}  ErrorResponse    "ไม่สามารถลบรูปแบบมาตรฐานหรือรายการที่มีการใช้งานอยู่"
+// @Failure      500  {object}  ErrorResponse    "ลบรูปแบบเอกสารไม่สำเร็จ"
+// @Security     CookieAuth
+// @Router       /admin/document-categories/{id} [delete]
 func DeleteDocumentCategory(c *gin.Context) {
 	id := c.Param("id")
 	var item models.DocumentCategoryItem

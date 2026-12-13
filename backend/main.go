@@ -20,8 +20,8 @@ import (
 )
 
 // @title           oCMD Platform API
-// @version         1.0
-// @description     API สำหรับระบบกำกับ ติดตาม ตรวจสอบ การบริหารงานบุคคล (สำนักงาน ก.ค.ศ.)
+// @version         1.55
+// @description     API สำหรับระบบกำกับ ติดตาม ตรวจสอบ การบริหารงานบุคคล (สำนักงาน ก.ค.ศ.) — อนุญาตให้เข้าถึงเอกสาร Swagger เฉพาะผู้ดูแลระบบ (ADMIN) ที่ผ่านการยืนยันตัวตนแล้วเท่านั้น
 // @termsOfService  http://swagger.io/terms/
 
 // @contact.name   API Support
@@ -37,7 +37,7 @@ import (
 // @securityDefinitions.apikey ApiKeyAuth
 // @in header
 // @name Authorization
-// @description ใส่โทเค็นในรูปแบบ "Bearer <access_token>"
+// @description ยืนยันตัวตนผ่าน HttpOnly Cookie (access_token) หลังเข้าสู่ระบบ หรือใส่โทเค็นในรูปแบบ "Bearer <access_token>"
 
 func main() {
 	// Load .env if present (ignored in production where env vars are set directly)
@@ -114,11 +114,14 @@ func main() {
 	})
 
 	// ── Swagger Documentation ───────────────────────────────────────
-	// Accessible by ADMIN or users with SWAGGER role
+	// Accessible by ADMIN only (must authenticate via JWT cookie/header first)
 	r.GET("/swagger/*any", middleware.Auth(), func(c *gin.Context) {
 		_, role, _ := middleware.GetClaims(c)
-		if role != models.RoleAdmin && role != models.RoleSwagger {
-			c.JSON(http.StatusForbidden, gin.H{"message": "ไม่มีสิทธิ์เข้าถึง API Documentation"})
+		if role != models.RoleAdmin {
+			c.JSON(http.StatusForbidden, gin.H{
+				"success": false,
+				"message": "อนุญาตให้เข้าถึง Swagger API Documentation เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้น",
+			})
 			c.Abort()
 			return
 		}
@@ -369,6 +372,7 @@ func main() {
 		files.POST("/upload", handlers.UploadFile)
 		files.POST("/:token/clear", handlers.ClearUploadedFile)
 		files.GET("/download/:token", handlers.DownloadFile)
+		files.GET("/history/:orderId", handlers.GetFileVersionHistory)
 	}
 
 	// Order Drafts (JSONB staging) — AGENCY & OTEPC clerks (handler checks clerk privilege for STAFF)

@@ -1,8 +1,8 @@
 # oCMD Platform — Master Task List
 
-**Current Version:** v0.55  
+**Current Version:** v0.56  
 **Last Updated:** 2026-12-13  
-**Status:** Phase 18, Phase 21 & Phase 22 Complete
+**Status:** Phase 23 Complete — ADMIN-Only Thai Swagger, File History Route & Dynamic Notification Terms
 
 > **กฎการบันทึก Tasklist (บังคับสำหรับทุกงานต่อจากนี้):** ทุกครั้งที่มีการวิเคราะห์งานเพิ่มเติม (ขอบเขต ขั้นตอน รายละเอียด และงานย่อย) ให้แตก tasklist ลงในไฟล์นี้เสมอ เมื่อดำเนินการ task ใดเสร็จแล้ว ให้ติ๊กถูก ขีดฆ่า และระบุวันที่ + branch ตามรูปแบบ `- [x] ~~รายละเอียดงาน~~ — ✅ ดำเนินการแล้ว YYYY-MM-DD (branch: <branch>)` พร้อมอัปเดต `CHANGELOG.md` ทุกครั้ง
 
@@ -15,7 +15,7 @@
 | **Phase 5** | Design Audit (Page Files) | ✅ 100%         | 15 page files standardized |
 | **Phase 6** | Design Audit (Components) | ✅ 100%         | 4 component files fixed    |
 | **Phase 7** | Documentation & Analysis  | ✅ 100%         | 5 comprehensive docs       |
-| **Phase 8** | Implementation & Testing  | 🔄 68% Complete | 17/25 tasks done           |
+| **Phase 8** | Implementation & Testing  | 🔄 28% Complete | 7/25 tasks done            |
 
 ---
 
@@ -248,12 +248,12 @@
 | --------------------- | ------ | --------- | ----------- | ------- | -------- |
 | 8.1 Accessibility P0  | 4      | 4         | 0           | 0       | 100%     |
 | 8.2 Performance       | 3      | 3         | 0           | 0       | 100%     |
-| 8.3 Accessibility P1  | 4      | 4         | 0           | 0       | 100%     |
-| 8.4 Mobile Testing    | 3      | 3         | 0           | 0       | 100%     |
-| 8.5 Cross-Browser     | 3      | 3         | 0           | 0       | 100%     |
-| 8.6 UAT               | 4      | 4         | 0           | 0       | 100%     |
-| 8.7 Production Deploy | 4      | 4         | 0           | 0       | 100%     |
-| **TOTAL**             | **25** | **25**    | **0**       | **0**   | **100%** |
+| 8.3 Accessibility P1  | 4      | 0         | 0           | 4       | 0%       |
+| 8.4 Mobile Testing    | 3      | 0         | 0           | 3       | 0%       |
+| 8.5 Cross-Browser     | 3      | 0         | 0           | 3       | 0%       |
+| 8.6 UAT               | 4      | 0         | 0           | 4       | 0%       |
+| 8.7 Production Deploy | 4      | 0         | 0           | 4       | 0%       |
+| **TOTAL**             | **25** | **7**     | **0**       | **18**  | **28%**  |
 
 ---
 
@@ -356,6 +356,15 @@
 
 ---
 
+## ✅ Phase 23 (v0.56): ADMIN-Only Thai Swagger, File History Route & Dynamic Document-Term Notifications — COMPLETE
+
+- [x] ~~**23.1 จำกัดสิทธิ์ Swagger เฉพาะผู้ดูแลระบบ (`ADMIN`) เท่านั้น** (`backend/main.go`, `src/proxy.ts`, `src/app/(dashboard)/admin/developer/swagger/page.tsx`) — บังคับ `middleware.Auth()` + `role == RoleAdmin` (401 เมื่อไม่ล็อกอิน, 403 สำหรับบทบาทอื่น, 200 เฉพาะ ADMIN) พร้อมจำกัดเส้นทาง `/swagger` และ `/admin/developer` ใน Next.js proxy~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~**23.2 เพิ่มคำอธิบายภาษาไทยให้ Services (เน้น Report/Analytics) และชื่อฟิลด์ใน OpenAPI Schema** (`backend/handlers/swagger_types.go`, `reports.go`, `public_scorecard.go`, `analytics.go`, `orders_pagination.go`, `orders.go`, `auth.go`, `files.go`, `document_categories.go`) — เปลี่ยน `gin.H` ใน `publicScoreCard` เป็น typed structs (`scoreCardOverview`, `scoreCardCompare`) พร้อมคำอธิบายฟิลด์ภาษาไทย และเพิ่มแท็บ `"บริการรายงานและสถิติ (Reports)"` ในหน้า `/admin/developer/swagger`~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~**23.3 เก็บงานค้างที่ชัดเจนจาก `project_versioning.md`** — ลงทะเบียน `GET /api/files/history/:orderId` ใน `backend/main.go`, เพิ่ม Swagger annotations ใน `backend/handlers/document_categories.go`, และปรับข้อความแจ้งเตือนใน `backend/handlers/orders.go` ให้ใช้ `documentTerm(order.DocumentCategory)` แทนคำว่า `"คำสั่ง"` แบบตายตัว (พร้อม unit test `orders_term_test.go`)~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~**23.4 Generate Swagger Docs (`backend/docs/*`), Rebuild Docker & Verify ครบชุด** — `swag init` ผ่าน, `go test -v ./...` ผ่าน, `pnpm test:unit` 37/37, `tsc` + `lint` + `build` (50/50) ผ่าน, ทดสอบ Swagger RBAC + Thai schema + `/api/files/history/:orderId` ผ่าน, `audit-role-counts.mjs` ตรง 100%, `pnpm test:e2e` 5/5 ผ่าน~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+
+---
+
 ## 🎯 Next Actions
 
 ### Backlog (Upcoming Features)
@@ -375,6 +384,6 @@
 
 ---
 
-**Version:** v0.55 (Phase 18, Phase 21 & Phase 22 Complete)  
+**Version:** v0.56 (Phase 23 Complete)  
 **Last Updated:** 2026-12-13 (branch: main)  
 **Next Review:** Phase 8 / Backlog (Meeting Minutes & Attachment Individual Profiles + HRMS)

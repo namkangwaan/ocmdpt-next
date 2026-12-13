@@ -218,7 +218,18 @@ func UploadFile(c *gin.Context) {
 	})
 }
 
-// GET /api/files/history/:orderId
+// GetFileVersionHistory godoc
+// @Summary      ดึงประวัติเวอร์ชันไฟล์ของคำสั่ง
+// @Description  ดึงประวัติการอัปโหลดและปรับปรุงเวอร์ชันไฟล์ทั้งหมดของคำสั่งที่ระบุ (ตรวจสอบสิทธิ์การเข้าถึงคำสั่งก่อนส่งข้อมูล)
+// @Tags         ไฟล์และเอกสารแนบ
+// @Produce      json
+// @Param        orderId  path      string  true  "รหัสคำสั่ง (UUID)"
+// @Success      200      {object}  FileVersionHistoryResponse  "รายการประวัติเวอร์ชันไฟล์"
+// @Failure      401      {object}  ErrorResponse               "ยังไม่ได้เข้าสู่ระบบ"
+// @Failure      403      {object}  ErrorResponse               "ไม่มีสิทธิ์เข้าถึงคำสั่งนี้"
+// @Failure      500      {object}  ErrorResponse               "ดึงประวัติไฟล์ไม่สำเร็จ"
+// @Security     CookieAuth
+// @Router       /files/history/{orderId} [get]
 func GetFileVersionHistory(c *gin.Context) {
 	orderID := c.Param("orderId")
 	if !verifyOrderAccess(c, orderID) {

@@ -1,18 +1,19 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { 
-  ExternalLink, 
-  Server, 
-  Terminal,
-  Globe,
-  Zap,
-  Lock,
+import {
+  BarChart3,
+  Check,
   ChevronRight,
-  BookOpen,
-  FileCode,
   Copy,
-  Check
+  ExternalLink,
+  FileCode,
+  Globe,
+  Lock,
+  Server,
+  ShieldCheck,
+  Terminal,
+  Zap,
 } from "lucide-react";
 import { useState, FC, SVGProps } from "react";
 
@@ -37,49 +38,115 @@ interface APIService {
 
 const SERVICES: APIService[] = [
   {
+    id: "reports",
+    name: "บริการรายงานและสถิติ (Reports)",
+    icon: BarChart3,
+    baseUrl: "http://localhost:8090/api",
+    version: "v1.55",
+    endpoints: {
+      "รายงานภายใน (ต้องเข้าสู่ระบบ)": [
+        {
+          method: "GET",
+          path: "/reports/summary?period=yearly&year=2570",
+          title: "รายงานสรุปภาพรวม (Dashboard / Summary)",
+          desc: "สรุปยอดคำสั่งและจำนวนรายแยกตามสถานะ กลุ่มงาน รูปแบบเอกสาร ประเภทคำสั่ง และรายเจ้าหน้าที่ ตามปีงบประมาณไทย",
+          protected: true,
+        },
+        {
+          method: "GET",
+          path: "/reports/monthly-survey?year=2570&category=ALL",
+          title: "รายงานสำรวจรายเดือนและแยกพื้นที่รับผิดชอบ",
+          desc: "ตารางสำรวจ 12 เดือน (ต.ค.–ก.ย.) × 13 ประเภทคำสั่ง, คำสั่งแยกตามหน่วยงาน, คำขอฯ รายเดือน และคำขอฯ แยกตามหน่วยงาน",
+          protected: true,
+        },
+        {
+          method: "GET",
+          path: "/reports/progress",
+          title: "รายงานติดตามความคืบหน้ารายคำสั่ง",
+          desc: "ติดตามสถานะ ระยะเวลาดำเนินการ และประวัติการเปลี่ยนสถานะของคำสั่ง (สิทธิ์ HEAD / DIRECTOR / ADMIN)",
+          protected: true,
+        },
+        {
+          method: "GET",
+          path: "/orders/sla",
+          title: "รายงานภาพรวมสถานะ SLA",
+          desc: "สรุปจำนวนคำสั่งระดับปกติ ใกล้ครบกำหนด และเกินกำหนด SLA พร้อมรายการเร่งด่วน",
+          protected: true,
+        },
+        {
+          method: "GET",
+          path: "/analytics/strategic",
+          title: "รายงานวิเคราะห์เชิงยุทธศาสตร์ (Strategic)",
+          desc: "วิเคราะห์ระยะเวลาเฉลี่ยรายกลุ่มงานและ 10 อันดับหน่วยงานที่มีการขอข้อมูลเพิ่มเติมสูงสุด (ADMIN / DIRECTOR)",
+          protected: true,
+        },
+      ],
+      "รายงานเปิดเผยข้อมูลสาธารณะ (Open Data / Zero PII)": [
+        {
+          method: "GET",
+          path: "/public/reports/monthly-survey?year=2570&format=json",
+          title: "ข้อมูลเปิดภาครัฐ: รายงานสำรวจรายเดือนและรายหน่วยงาน",
+          desc: "ส่งออกข้อมูลสถิติรวมแบบไม่ระบุตัวบุคคล รองรับทั้ง JSON และ CSV (UTF-8 BOM)",
+        },
+        {
+          method: "GET",
+          path: "/public/scorecard?range=6m",
+          title: "กระดานชี้วัดสาธารณะ (Public Scorecard)",
+          desc: "ภาพรวมการดำเนินงาน แนวโน้มรายเดือน และตัวชี้วัดธรรมาภิบาลข้อมูล",
+        },
+        {
+          method: "GET",
+          path: "/public/orders?segment=in_progress&range=6m&limit=20",
+          title: "รายการคำสั่งเจาะลึกสาธารณะ (Drilldown)",
+          desc: "รายการคำสั่งแบบไม่เปิดเผยข้อมูลส่วนบุคคลสำหรับแสดงบนกระดานสาธารณะ",
+        },
+      ],
+    },
+  },
+  {
     id: "core",
     name: "oCMD Platform API",
     icon: Globe,
     baseUrl: "http://localhost:8090/api",
-    version: "v1.0.0",
+    version: "v1.55",
     endpoints: {
       "Authentication": [
         {
           method: "POST",
           path: "/auth/login",
-          title: "Login",
-          desc: "ตรวจสอบสิทธิ์ผู้ใช้งานและรับ JWT Cookie",
+          title: "เข้าสู่ระบบ (Login)",
+          desc: "ตรวจสอบสิทธิ์ผู้ใช้งานและออก HttpOnly JWT Cookie (ต้องเข้าสู่ระบบด้วย ADMIN เพื่อใช้งาน Swagger)",
           request: `{ "username": "admin", "password": "..." }`
         },
         {
           method: "POST",
           path: "/auth/logout",
-          title: "Logout",
+          title: "ออกจากระบบ (Logout)",
           desc: "ล้างเซสชันและทำลายโทเค็น",
         },
         {
           method: "GET",
           path: "/auth/me",
-          title: "Get Profile",
-          desc: "ดึงข้อมูลโปรไฟล์ของผู้ใช้งานปัจจุบัน",
+          title: "ข้อมูลผู้ใช้งานปัจจุบัน (Profile)",
+          desc: "ดึงข้อมูลโปรไฟล์ บทบาท และกลุ่มงานของผู้ใช้งานปัจจุบัน",
           protected: true
         }
       ],
       "Orders Management": [
         {
           method: "GET",
-          path: "/orders",
-          title: "List Orders",
-          desc: "รายการคำสั่งทั้งหมด (รองรับการค้นหาและกรอง)",
+          path: "/orders?page=1&pageSize=24",
+          title: "รายการคำสั่งทั้งหมด (List Orders)",
+          desc: "รายการคำสั่งตามสิทธิ์ รองรับการค้นหา ตัวกรอง แบ่งหน้า และ all=true",
           protected: true
         },
         {
           method: "POST",
           path: "/orders",
-          title: "Create Order",
-          desc: "ลงรับคำสั่งใหม่เข้าระบบ",
+          title: "ลงรับคำสั่งใหม่ (Create Order)",
+          desc: "สร้างรายการคำสั่งใหม่เข้าระบบพร้อมรหัสติดตาม oCMD",
           protected: true,
-          request: `{ "orderNo": "123/67", "subject": "..." }`
+          request: `{ "orderNo": "123/69", "subject": "..." }`
         }
       ],
       "Admin Services": [
@@ -94,7 +161,7 @@ const SERVICES: APIService[] = [
           method: "GET",
           path: "/admin/metrics",
           title: "System Metrics",
-          desc: "ข้อมูลสุขภาพของระบบ Server/DB",
+          desc: "ข้อมูลสุขภาพของระบบ Server/DB (Admin Only)",
           protected: true
         }
       ]
@@ -179,12 +246,19 @@ export default function APIPortalPage() {
             จัดการและทดสอบ API Endpoints ทั้งหมดในระบบ
           </p>
         </div>
-        <button 
-          onClick={() => setViewMode("swagger")}
-          className="px-5 py-2.5 bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-xl font-bold text-xs hover:bg-emerald-100 transition-all flex items-center gap-2"
-        >
-          <Terminal className="w-4 h-4" aria-hidden="true" /> Developer Mode (Swagger)
-        </button>
+        <div className="flex items-center gap-3">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold">
+            <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+            เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้น
+          </span>
+          <button
+            type="button"
+            onClick={() => setViewMode("swagger")}
+            className="px-5 py-2.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl font-bold text-xs hover:bg-emerald-100 transition-all flex items-center gap-2"
+          >
+            <Terminal className="w-4 h-4" aria-hidden="true" /> Developer Mode (Swagger)
+          </button>
+        </div>
       </div>
 
       <div className="flex gap-8 items-start">
@@ -239,15 +313,21 @@ export default function APIPortalPage() {
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <button className="flex items-center gap-2 px-4 py-2 bg-emerald-500 text-white rounded-lg font-bold text-xs uppercase tracking-tight hover:bg-emerald-600 shadow-sm transition-all active:scale-95">
-                  <Terminal className="w-3.5 h-3.5" aria-hidden="true" /> Swagger
+                <button
+                  type="button"
+                  onClick={() => setViewMode("swagger")}
+                  className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-lg font-bold text-xs uppercase tracking-tight hover:bg-emerald-700 shadow-sm transition-all active:scale-95"
+                >
+                  <Terminal className="w-3.5 h-3.5" aria-hidden="true" /> เปิด Swagger UI
                 </button>
-                <button className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg font-bold text-xs uppercase tracking-tight hover:bg-blue-700 shadow-sm transition-all active:scale-95">
-                  <BookOpen className="w-3.5 h-3.5" aria-hidden="true" /> Redoc
-                </button>
-                <button className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-lg font-bold text-xs uppercase tracking-tight hover:bg-primary-700 shadow-sm transition-all active:scale-95">
-                  <FileCode className="w-3.5 h-3.5" aria-hidden="true" /> OpenAPI
-                </button>
+                <a
+                  href="/swagger/doc.json"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-lg font-bold text-xs uppercase tracking-tight hover:bg-primary-700 shadow-sm transition-all active:scale-95"
+                >
+                  <FileCode className="w-3.5 h-3.5" aria-hidden="true" /> OpenAPI JSON
+                </a>
               </div>
             </div>
           </div>

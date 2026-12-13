@@ -8,12 +8,13 @@
 
 ## 📊 Project Progress Summary
 
-**Current Version:** v0.55  
+**Current Version:** v0.56  
 **Last Updated:** 2026-12-13  
-**Development Status:** ✅ Phase 18, 21, 22 — Role-Based DB Count Audit, Fiscal Year Reconciliation, AGENCY Default Filter & `/orders` Pagination
+**Development Status:** ✅ Phase 23 — ADMIN-Only Thai Swagger, File History Route & Dynamic Document-Term Notifications
 
 ### Recent Milestones
 
+- ✅ **v0.56** — เปิดใช้งาน Swagger API Documentation แบบ **ADMIN-only** (`/swagger/*` และ `/admin/developer/*`) พร้อมคำอธิบายภาษาไทยครบทั้ง Services (เน้นกลุ่ม Report/Analytics 8 endpoints) และคำอธิบายชื่อฟิลด์ใน Schema (`swagger_types.go`, `reports.go`, `public_scorecard.go`, `analytics.go`, `orders.go`, `auth.go`, `files.go`, `document_categories.go`) + แท็บบริการรายงานใน `/admin/developer/swagger`; ลงทะเบียน `GET /api/files/history/:orderId` ใน `backend/main.go`; และปรับข้อความแจ้งเตือนใน `orders.go` ให้ใช้ `documentTerm(order.DocumentCategory)` แทนคำว่า `"คำสั่ง"` แบบตายตัว
 - ✅ **v0.55** — แก้ไขการคำนวณปีงบประมาณไทย (`2570` สำหรับ ธ.ค. 2569) บน `/dashboard` และ `/reports/summary` พร้อมตัวเลือกสลับปีงบประมาณ/ทั้งหมด และขั้น `ASSIGNED` ใน Pipeline; รวม scoping query ระหว่าง `/api/orders`, `/api/reports/summary` และ `/api/orders/sla` ผ่าน `scopeOrdersQuery` พร้อมสคริปต์ตรวจสอบ `scripts/audit-role-counts.mjs` (ตรง PostgreSQL 100% ครบ 7 บทบาท); เพิ่ม Policy ซ่อนรายการ `PROPOSED` อัตโนมัติสำหรับ `AGENCY` บน `/orders` พร้อมปุ่มสลับ, Server-Side Pagination (`page`, `pageSize`, `all=true`), `SkeletonOrderCardGrid`, Lazy Loading (`next/dynamic` + `contentVisibility: "auto"`), และส่งออก Excel ครบทุกหน้า
 
 - ✅ **v0.54** — ขยายรายงาน `/reports/monthly-survey` เป็น 4 แท็บครบวงจร (**คำสั่ง · รายเดือน**, **คำสั่ง · แยกพื้นที่รับผิดชอบ**, **คำขอฯ · รายเดือน**, **คำขอฯ · แยกพื้นที่รับผิดชอบ**) พร้อมส่งออก Excel ครบทุกชีท (5 ชีทสำหรับ `HEAD`/`DIRECTOR`/`ADMIN`) และเพิ่ม **Public Open Data / Data Governance API** (`GET /api/public/reports/monthly-survey` รองรับ JSON + CSV แบบ Zero PII)
@@ -33,6 +34,22 @@
 - ✅ **v0.40** — API Hub Perfection: Fixed Swagger Refusal + Added Technical Infrastructure Docs
 - ✅ **v0.39** — User Management Hub: Bulk Import (Excel/CSV) + Dynamic Sorting + Sidebar Sub-menu Fixed
 ...
+
+---
+
+## [v0.56] — 2026-12-13
+
+### 🔐 ADMIN-Only Thai Swagger, File History Route & Dynamic Notification Terms
+- **ADMIN-Only Swagger RBAC (`backend/main.go`, `src/proxy.ts`)**:
+  - จำกัดการเข้าถึง `/swagger/*` ให้ต้องผ่านการยืนยันตัวตนและมีบทบาท `ADMIN` เท่านั้น (นำ `RoleSwagger` bypass ออก; คืนค่า `401` เมื่อไม่ล็อกอิน และ `403` สำหรับบทบาทอื่น) พร้อมเพิ่ม `/swagger` และ `/admin/developer` ใน `ROUTE_ROLE_MAP` ของ `src/proxy.ts`
+- **Thai OpenAPI Documentation for Services & Fields (`backend/handlers/swagger_types.go`, `reports.go`, `public_scorecard.go`, `analytics.go`, `orders_pagination.go`, `orders.go`, `auth.go`, `files.go`, `document_categories.go`, `backend/docs/*`, `src/app/(dashboard)/admin/developer/swagger/page.tsx`)**:
+  - เพิ่มคำอธิบายภาษาไทยสำหรับ Services และฟิลด์ข้อมูลใน Schema ครบทุก Endpoint ด้านรายงานและสถิติ (`/reports/summary`, `/reports/monthly-survey`, `/reports/progress`, `/public/reports/monthly-survey`, `/public/scorecard`, `/public/orders`, `/orders/sla`, `/analytics/strategic`) รวมถึง `orders`, `auth`, `files/history`, และ `document-categories`
+  - เปลี่ยน `Overview` และ `Compare` ใน `publicScoreCard` จาก `gin.H` เป็น `scoreCardOverview` และ `scoreCardCompare` เพื่อให้ OpenAPI Schema แสดงคำอธิบายฟิลด์ภาษาไทยครบถ้วน
+  - อัปเดตหน้า `/admin/developer/swagger` เพิ่มแท็บ `"บริการรายงานและสถิติ (Reports)"` พร้อมป้ายระบุสิทธิ์เฉพาะ `ADMIN`
+- **Resolved Open Items from `project_versioning.md`**:
+  - ลงทะเบียน `GET /api/files/history/:orderId` (`handlers.GetFileVersionHistory`) ใน `backend/main.go` (ใช้งานร่วมกับหน้า `/orders/[id]/diff`)
+  - เพิ่ม Swagger `@Router` annotations ให้ครบทั้ง 5 handlers ใน `backend/handlers/document_categories.go`
+  - ปรับข้อความแจ้งเตือนใน `backend/handlers/orders.go` ให้ใช้ `documentTerm(order.DocumentCategory)` แทนคำว่า `"คำสั่ง"` แบบตายตัว พร้อมเพิ่ม unit test `backend/handlers/orders_term_test.go`
 
 ---
 

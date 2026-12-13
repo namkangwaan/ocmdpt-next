@@ -7,7 +7,16 @@ import (
 	"github.com/ocmdpt/backend/db"
 )
 
-// GET /api/analytics/strategic
+// GetStrategicInsights godoc
+// @Summary      รายงานวิเคราะห์เชิงยุทธศาสตร์และคอขวด (Strategic Analytics)
+// @Description  วิเคราะห์ระยะเวลาดำเนินการเฉลี่ยของคำสั่งที่เสนอ อ.ก.ค.ศ. แล้วแยกตามกลุ่มงาน และจัดอันดับ 10 หน่วยงานที่มีการขอข้อมูลเพิ่มเติม/ส่งกลับสูงสุด (เฉพาะ ADMIN และ DIRECTOR)
+// @Tags         รายงานและสถิติ
+// @Produce      json
+// @Security     ApiKeyAuth
+// @Success      200  {object}  StrategicInsightsResponse  "ข้อมูลวิเคราะห์เชิงยุทธศาสตร์"
+// @Failure      401  {object}  ErrorResponse              "ยังไม่ได้เข้าสู่ระบบ"
+// @Failure      403  {object}  ErrorResponse              "ไม่มีสิทธิ์เข้าถึง"
+// @Router       /analytics/strategic [get]
 func GetStrategicInsights(c *gin.Context) {
 	// 1. Avg processing time per group (Bottleneck analysis)
 	var timeInsights []map[string]interface{}

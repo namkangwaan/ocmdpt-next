@@ -13,45 +13,63 @@ import (
 )
 
 type scoreCardStatusItem struct {
-	Status string `json:"status"`
-	Label  string `json:"label"`
-	Count  int64  `json:"count"`
+	Status string `json:"status" example:"AUDITING"`                // รหัสสถานะคำสั่ง
+	Label  string `json:"label" example:"อยู่ระหว่างตรวจสอบข้อมูล"` // ชื่อสถานะภาษาไทย
+	Count  int64  `json:"count" example:"45"`                      // จำนวนคำสั่งในสถานะนี้
 }
 
 type scoreCardMonthItem struct {
-	Month     string `json:"month"`
-	Total     int64  `json:"total"`
-	Completed int64  `json:"completed"`
+	Month     string `json:"month" example:"2026-12"` // เดือน (รูปแบบ YYYY-MM)
+	Total     int64  `json:"total" example:"120"`     // จำนวนคำสั่งทั้งหมดในเดือน
+	Completed int64  `json:"completed" example:"85"`  // จำนวนคำสั่งที่เสนอ อ.ก.ค.ศ. แล้ว
 }
 
 type governanceMetric struct {
-	Key     string  `json:"key"`
-	Label   string  `json:"label"`
-	Value   float64 `json:"value"`
-	Unit    string  `json:"unit"`
-	Insight string  `json:"insight"`
+	Key     string  `json:"key" example:"completion_rate"`                 // รหัสตัวชี้วัด
+	Label   string  `json:"label" example:"อัตราการดำเนินการแล้วเสร็จ"`    // ชื่อตัวชี้วัดภาษาไทย
+	Value   float64 `json:"value" example:"78.5"`                          // ค่าตัวชี้วัด
+	Unit    string  `json:"unit" example:"%"`                              // หน่วยวัด
+	Insight string  `json:"insight" example:"แนวโน้มดีขึ้นกว่าช่วงก่อน"`   // คำอธิบายสรุปผล
+}
+
+type scoreCardOverview struct {
+	TotalOrders      int64   `json:"totalOrders" example:"834"`      // จำนวนคำสั่งทั้งหมดในระบบ
+	CompletedOrders  int64   `json:"completedOrders" example:"420"`  // จำนวนคำสั่งที่เสนอ อ.ก.ค.ศ. แล้ว
+	InProgressOrders int64   `json:"inProgressOrders" example:"350"` // จำนวนคำสั่งที่อยู่ระหว่างดำเนินการ
+	WaitingApproval  int64   `json:"waitingApproval" example:"64"`   // จำนวนคำสั่งที่รอความเห็นชอบ
+	CompletionRate   float64 `json:"completionRate" example:"50.36"` // อัตราการดำเนินการแล้วเสร็จ (ร้อยละ)
+}
+
+type scoreCardCompare struct {
+	TotalOrders      int64   `json:"totalOrders" example:"120"`      // จำนวนคำสั่งทั้งหมดในช่วงเวลาก่อนหน้า
+	CompletedOrders  int64   `json:"completedOrders" example:"85"`   // จำนวนคำสั่งที่เสนอ อ.ก.ค.ศ. แล้วในช่วงเวลาก่อนหน้า
+	InProgressOrders int64   `json:"inProgressOrders" example:"30"`  // จำนวนคำสั่งที่อยู่ระหว่างดำเนินการในช่วงเวลาก่อนหน้า
+	WaitingApproval  int64   `json:"waitingApproval" example:"5"`    // จำนวนคำสั่งที่รอความเห็นชอบในช่วงเวลาก่อนหน้า
+	CompletionRate   float64 `json:"completionRate" example:"70.83"` // อัตราการดำเนินการแล้วเสร็จในช่วงเวลาก่อนหน้า (ร้อยละ)
+	From             string  `json:"from" example:"2025-12-01"`      // วันที่เริ่มต้นของช่วงเวลาก่อนหน้า (YYYY-MM-DD)
+	To               string  `json:"to" example:"2026-05-31"`        // วันที่สิ้นสุดของช่วงเวลาก่อนหน้า (YYYY-MM-DD)
 }
 
 type publicScoreCard struct {
-	UpdatedAt string                `json:"updatedAt"`
-	Period    string                `json:"period"`
-	CompareTo string                `json:"compareTo"`
-	Overview  gin.H                 `json:"overview"`
-	Compare   gin.H                 `json:"compare"`
-	ByStatus  []scoreCardStatusItem `json:"byStatus"`
-	Monthly   []scoreCardMonthItem  `json:"monthly"`
-	Metrics   []governanceMetric    `json:"metrics"`
+	UpdatedAt string                `json:"updatedAt" example:"2026-12-13T21:50:00+07:00"` // วันเวลาที่ประมวลผลล่าสุด
+	Period    string                `json:"period" example:"6 เดือนล่าสุด"`                 // ป้ายชื่อช่วงเวลาที่เลือก
+	CompareTo string                `json:"compareTo" example:"ช่วงเวลาก่อนหน้า"`          // ป้ายชื่อช่วงเวลาก่อนหน้าสำหรับเปรียบเทียบ
+	Overview  scoreCardOverview     `json:"overview"`                                      // ภาพรวมตัวเลขสำคัญในช่วงเวลาปัจจุบัน
+	Compare   scoreCardCompare      `json:"compare"`                                       // ตัวเลขเปรียบเทียบกับช่วงเวลาก่อนหน้า
+	ByStatus  []scoreCardStatusItem `json:"byStatus"`                                      // จำนวนคำสั่งแยกตามสถานะ
+	Monthly   []scoreCardMonthItem  `json:"monthly"`                                       // แนวโน้มคำสั่งรายเดือน
+	Metrics   []governanceMetric    `json:"metrics"`                                       // ตัวชี้วัดธรรมาภิบาลข้อมูล
 }
 
 type publicOrderDrillItem struct {
-	ID          string `json:"id"`
-	OrderCode   string `json:"orderCode"`
-	Subject     string `json:"subject"`
-	Status      string `json:"status"`
-	StatusLabel string `json:"statusLabel"`
-	UnitName    string `json:"unitName"`
-	CreatedAt   string `json:"createdAt"`
-	DaysOpen    int    `json:"daysOpen"`
+	ID          string `json:"id" example:"01a26b40-..."`                         // รหัสคำสั่ง (UUID)
+	OrderCode   string `json:"orderCode" example:"oCMD-C-70-OBEC01-0001"`         // รหัสติดตามคำสั่ง
+	Subject     string `json:"subject" example:"ขออนุมัติเลื่อนวิทยฐานะ"`          // ชื่อเรื่องคำสั่ง
+	Status      string `json:"status" example:"AUDITING"`                         // รหัสสถานะ
+	StatusLabel string `json:"statusLabel" example:"อยู่ระหว่างตรวจสอบข้อมูล"`     // ชื่อสถานะภาษาไทย
+	UnitName    string `json:"unitName" example:"สพม.กรุงเทพมหานคร เขต 1"`        // ชื่อหน่วยงาน
+	CreatedAt   string `json:"createdAt" example:"2026-12-13"`                    // วันที่สร้างรายการ
+	DaysOpen    int    `json:"daysOpen" example:"5"`                              // จำนวนวันที่เปิดเรื่องมาแล้ว
 }
 
 func resolvePublicRange(rangeKey string) (monthsBack int, periodLabel string) {
@@ -74,7 +92,14 @@ func resolvePublicRange(rangeKey string) (monthsBack int, periodLabel string) {
 	return monthsBack, periodLabel
 }
 
-// GET /api/public/scorecard
+// PublicScorecard godoc
+// @Summary      กระดานชี้วัดประสิทธิภาพสาธารณะ (Public Scorecard)
+// @Description  ดึงข้อมูลสรุปภาพรวมการดำเนินงาน แนวโน้มรายเดือน และตัวชี้วัดธรรมาภิบาลเปรียบเทียบกับช่วงเวลาก่อนหน้า (เปิดเผยสาธารณะ ไม่ระบุตัวบุคคล)
+// @Tags         รายงานเปิดเผยข้อมูลสาธารณะ (Open Data)
+// @Produce      json
+// @Param        range  query     string  false  "ช่วงเวลาย้อนหลัง: 6m (6 เดือน), 12m (12 เดือน), ytd (ตั้งแต่ต้นปี)"  Enums(6m,12m,ytd)
+// @Success      200    {object}  PublicScorecardResponse  "ข้อมูลกระดานชี้วัดสาธารณะ"
+// @Router       /public/scorecard [get]
 func PublicScorecard(c *gin.Context) {
 	monthsBack, periodLabel := resolvePublicRange(c.DefaultQuery("range", "6m"))
 	compareLabel := "ช่วงเวลาก่อนหน้า"
@@ -231,21 +256,21 @@ func PublicScorecard(c *gin.Context) {
 			UpdatedAt: time.Now().Format(time.RFC3339),
 			Period:    periodLabel,
 			CompareTo: compareLabel,
-			Overview: gin.H{
-				"totalOrders":      total,
-				"completedOrders":  completed,
-				"inProgressOrders": inProgress,
-				"waitingApproval":  waitingApproval,
-				"completionRate":   completionRate,
+			Overview: scoreCardOverview{
+				TotalOrders:      total,
+				CompletedOrders:  completed,
+				InProgressOrders: inProgress,
+				WaitingApproval:  waitingApproval,
+				CompletionRate:   completionRate,
 			},
-			Compare: gin.H{
-				"totalOrders":      prevTotal,
-				"completedOrders":  prevCompleted,
-				"inProgressOrders": prevInProgress,
-				"waitingApproval":  prevWaiting,
-				"completionRate":   prevCompletionRate,
-				"from":             previousFrom.Format("2006-01-02"),
-				"to":               previousTo.Add(-time.Second).Format("2006-01-02"),
+			Compare: scoreCardCompare{
+				TotalOrders:      prevTotal,
+				CompletedOrders:  prevCompleted,
+				InProgressOrders: prevInProgress,
+				WaitingApproval:  prevWaiting,
+				CompletionRate:   prevCompletionRate,
+				From:             previousFrom.Format("2006-01-02"),
+				To:               previousTo.Add(-time.Second).Format("2006-01-02"),
 			},
 			ByStatus: byStatus,
 			Monthly:  monthly,
@@ -254,7 +279,17 @@ func PublicScorecard(c *gin.Context) {
 	})
 }
 
-// GET /api/public/orders?segment=in_progress&range=6m&limit=20
+// PublicOrdersDrilldown godoc
+// @Summary      รายการคำสั่งเจาะลึกระดับสาธารณะ (Drilldown)
+// @Description  ดึงรายการคำสั่งแบบไม่ระบุข้อมูลส่วนบุคคล สำหรับแสดงเจาะลึกตามกลุ่มสถานะและคำค้นหาบนหน้าสาธารณะ
+// @Tags         รายงานเปิดเผยข้อมูลสาธารณะ (Open Data)
+// @Produce      json
+// @Param        range    query     string  false  "ช่วงเวลาย้อนหลัง: 6m, 12m, ytd"  Enums(6m,12m,ytd)
+// @Param        segment  query     string  false  "กลุ่มสถานะ: all, completed, in_progress, waiting_approval"  Enums(all,completed,in_progress,waiting_approval)
+// @Param        search   query     string  false  "คำค้นหาจากรหัสติดตาม ชื่อเรื่อง หรือหน่วยงาน"
+// @Param        limit    query     int     false  "จำนวนรายการสูงสุดที่ต้องการ (1–100, ค่าเริ่มต้น 20)"
+// @Success      200      {object}  PublicOrdersDrilldownResponse  "รายการคำสั่งเจาะลึก"
+// @Router       /public/orders [get]
 func PublicOrdersDrilldown(c *gin.Context) {
 	monthsBack, periodLabel := resolvePublicRange(c.DefaultQuery("range", "6m"))
 	segment := strings.ToLower(strings.TrimSpace(c.DefaultQuery("segment", "all")))

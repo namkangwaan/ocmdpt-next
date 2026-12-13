@@ -528,13 +528,14 @@ func notifyAgencySubmittedOrder(userID string, agencyID string, agencyName strin
 	if len(clerks) == 0 && isHeadAssignGroup(order.GroupID) {
 		clerks = findGroupUsersByRole(order.GroupID, models.RoleStaff)
 	}
+	term := documentTerm(order.DocumentCategory)
 	createAndPushNotifications(
 		clerks,
 		userID,
 		&order.ID,
 		ws.EventOrderCreated,
-		"คำสั่งใหม่จาก "+agencyName,
-		fmt.Sprintf("%s ส่งคำสั่ง %s (%s) รอลงทะเบียนรับ", agencyName, order.OrderCode, order.Subject),
+		fmt.Sprintf("%sใหม่จาก %s", term, agencyName),
+		fmt.Sprintf("%s ส่ง%s %s (%s) รอลงทะเบียนรับ", agencyName, term, order.OrderCode, order.Subject),
 		"info",
 		"/orders/"+order.ID,
 	)
@@ -550,6 +551,29 @@ func checkOrderAccess(c *gin.Context, order *models.Order, userID string, role m
 
 // ── Handlers ──────────────────────────────────────────────────────────
 
+// ListOrders godoc
+// @Summary      ดึงรายการคำสั่งและหนังสือราชการ
+// @Description  ดึงรายการคำสั่งตามสิทธิ์ของผู้ใช้งานแต่ละบทบาท (AGENCY, CLERK, STAFF, HEAD, DIRECTOR, ADMIN) รองรับการค้นหา ตัวกรองหลายค่า การซ่อนสถานะ และการแบ่งหน้าฝั่งเซิร์ฟเวอร์ (ส่ง all=true เพื่อดึงทั้งหมด)
+// @Tags         คำสั่งและหนังสือราชการ
+// @Produce      json
+// @Security     ApiKeyAuth
+// @Param        search            query     string  false  "คำค้นหา (รหัสติดตาม, เลขที่คำสั่ง, ชื่อเรื่อง, ชื่อหน่วยงาน หรือเลขบัตรในข้อมูล)"
+// @Param        status            query     string  false  "กรองสถานะ (ระบุซ้ำหรือคั่นด้วยจุลภาคได้ เช่น DRAFT,RECEIVED)"
+// @Param        excludeStatus     query     string  false  "สถานะที่ต้องการซ่อนออก (เช่น PROPOSED)"
+// @Param        documentCategory  query     string  false  "กรองรูปแบบเอกสาร (ORDER, REQUEST, MEETING_MINUTES, OTHER)"
+// @Param        orderType         query     string  false  "กรองประเภทคำสั่ง (เช่น วิทยฐานะ)"
+// @Param        unitId            query     string  false  "กรองรหัสหน่วยงาน (UUID)"
+// @Param        groupId           query     string  false  "กรองรหัสกลุ่มงาน (UUID สำหรับ ADMIN/DIRECTOR)"
+// @Param        unassigned        query     string  false  "กำหนดเป็น true เพื่อดูเฉพาะรายการที่รอมอบหมายงาน (สำหรับ HEAD)"
+// @Param        from              query     string  false  "วันที่เริ่มต้น (YYYY-MM-DD)"
+// @Param        to                query     string  false  "วันที่สิ้นสุด (YYYY-MM-DD)"
+// @Param        page              query     int     false  "หมายเลขหน้า (เริ่มจาก 1)"
+// @Param        pageSize          query     int     false  "จำนวนรายการต่อหน้า (ค่าเริ่มต้น 24, สูงสุด 100)"
+// @Param        limit             query     int     false  "ชื่อเรียกแทน pageSize"
+// @Param        all               query     string  false  "กำหนดเป็น true เพื่อดึงข้อมูลทั้งหมดโดยไม่แบ่งหน้า (เช่น ส่งออก Excel)"
+// @Success      200               {object}  OrdersListResponse  "รายการคำสั่งและข้อมูลการแบ่งหน้า"
+// @Failure      401               {object}  ErrorResponse       "ยังไม่ได้เข้าสู่ระบบ"
+// @Router       /orders [get]
 func ListOrders(c *gin.Context) {
 	userID, role, groupID := middleware.GetClaims(c)
 	search := strings.TrimSpace(c.Query("search"))
@@ -835,13 +859,14 @@ func CreateOrder(c *gin.Context) {
 	} else if status == models.StatusReceived {
 		// CLERK paper-intake follows HEAD_ASSIGN first so HEAD gets notified to assign.
 		heads := findGroupUsersByRole(order.GroupID, models.RoleHead)
+		term := documentTerm(order.DocumentCategory)
 		createAndPushNotifications(
 			heads,
 			userID,
 			&order.ID,
 			ws.EventOrderCreated,
-			"คำสั่งลงทะเบียนรับใหม่ รอมอบหมาย",
-			fmt.Sprintf("คำสั่ง %s จาก %s ลงทะเบียนรับแล้ว รอหัวหน้ากลุ่มมอบหมายงาน", order.OrderCode, agency.UnitName),
+			fmt.Sprintf("%sลงทะเบียนรับใหม่ รอมอบหมาย", term),
+			fmt.Sprintf("%s %s จาก %s ลงทะเบียนรับแล้ว รอหัวหน้ากลุ่มมอบหมายงาน", term, order.OrderCode, agency.UnitName),
 			"warning",
 			"/assignments",
 		)
@@ -1020,13 +1045,14 @@ func UpdateOrder(c *gin.Context) {
 			recipients = append(recipients, *order.AssignedToID)
 		}
 		recipients = append(recipients, findAgencyStaffByRole(order.UnitID, models.RoleStaff)...)
+		term := documentTerm(order.DocumentCategory)
 		createAndPushNotifications(
 			recipients,
 			userID,
 			&order.ID,
 			ws.EventStatusChanged,
 			"หน่วยงานส่งข้อมูลเพิ่มเติมแล้ว",
-			fmt.Sprintf("คำสั่ง %s มีการส่งเอกสาร/ข้อมูลเพิ่มเติมเพื่อตรวจสอบต่อ", order.OrderCode),
+			fmt.Sprintf("%s %s มีการส่งเอกสาร/ข้อมูลเพิ่มเติมเพื่อตรวจสอบต่อ", term, order.OrderCode),
 			"info",
 			"/orders/"+order.ID,
 		)
@@ -1110,6 +1136,7 @@ func UpdateOrderStatus(c *gin.Context) {
 	if order.GroupID != nil {
 		groupStr = *order.GroupID
 	}
+	term := documentTerm(order.DocumentCategory)
 	switch toStatus {
 	case models.StatusRequestingInfo:
 		recipients := append(findAgencyUsers(order.UnitID), findAgencyStaffByRole(order.UnitID, models.RoleClerk)...)
@@ -1119,7 +1146,7 @@ func UpdateOrderStatus(c *gin.Context) {
 			&order.ID,
 			ws.EventStatusChanged,
 			"ขอข้อมูลเพิ่มเติม",
-			fmt.Sprintf("คำสั่ง %s ต้องการเอกสารหรือข้อมูลเพิ่มเติมจากหน่วยงาน", order.OrderCode),
+			fmt.Sprintf("%s %s ต้องการเอกสารหรือข้อมูลเพิ่มเติมจากหน่วยงาน", term, order.OrderCode),
 			"warning",
 			"/orders/"+order.ID,
 		)
@@ -1135,7 +1162,7 @@ func UpdateOrderStatus(c *gin.Context) {
 			&order.ID,
 			ws.EventStatusChanged,
 			"ได้รับข้อมูลเพิ่มเติมแล้ว",
-			fmt.Sprintf("คำสั่ง %s ได้รับข้อมูลเพิ่มเติมครบถ้วนแล้ว พร้อมตรวจสอบต่อ", order.OrderCode),
+			fmt.Sprintf("%s %s ได้รับข้อมูลเพิ่มเติมครบถ้วนแล้ว พร้อมตรวจสอบต่อ", term, order.OrderCode),
 			"info",
 			"/orders/"+order.ID,
 		)
@@ -1145,8 +1172,8 @@ func UpdateOrderStatus(c *gin.Context) {
 			userID,
 			&order.ID,
 			ws.EventStatusChanged,
-			"ตรวจสอบคำสั่งแล้วเสร็จ",
-			fmt.Sprintf("คำสั่ง %s เสร็จสิ้นการตรวจสอบข้อมูลแล้ว", order.OrderCode),
+			fmt.Sprintf("ตรวจสอบ%sแล้วเสร็จ", term),
+			fmt.Sprintf("%s %s เสร็จสิ้นการตรวจสอบข้อมูลแล้ว", term, order.OrderCode),
 			"success",
 			"/orders/"+order.ID,
 		)
@@ -1157,8 +1184,8 @@ func UpdateOrderStatus(c *gin.Context) {
 			userID,
 			&order.ID,
 			ws.EventStatusChanged,
-			"คำสั่งรอความเห็นชอบ",
-			fmt.Sprintf("คำสั่ง %s อยู่ในขั้นตอนขอความเห็นชอบและรอประชุม", order.OrderCode),
+			fmt.Sprintf("%sรอความเห็นชอบ", term),
+			fmt.Sprintf("%s %s อยู่ในขั้นตอนขอความเห็นชอบและรอประชุม", term, order.OrderCode),
 			"info",
 			"/orders/"+order.ID,
 		)
@@ -1171,7 +1198,7 @@ func UpdateOrderStatus(c *gin.Context) {
 			&order.ID,
 			ws.EventStatusChanged,
 			"เสนอ อ.ก.ค.ศ. แล้ว",
-			fmt.Sprintf("คำสั่ง %s ดำเนินการแล้วเสร็จและเสนอ อ.ก.ค.ศ. เรียบร้อยแล้ว", order.OrderCode),
+			fmt.Sprintf("%s %s ดำเนินการแล้วเสร็จและเสนอ อ.ก.ค.ศ. เรียบร้อยแล้ว", term, order.OrderCode),
 			"success",
 			"/orders/"+order.ID,
 		)
@@ -1346,13 +1373,14 @@ func ReceiveOrder(c *gin.Context) {
 	if order.GroupID != nil {
 		groupStr = *order.GroupID
 	}
+	term := documentTerm(order.DocumentCategory)
 	createAndPushNotifications(
 		findAgencyUsers(order.UnitID),
 		userID,
 		&order.ID,
 		ws.EventStatusChanged,
-		"ลงทะเบียนรับคำสั่งแล้ว",
-		fmt.Sprintf("คำสั่ง %s ลงทะเบียนรับเลข ภต. %s แล้ว", order.OrderCode, bookNoMission),
+		fmt.Sprintf("ลงทะเบียนรับ%sแล้ว", term),
+		fmt.Sprintf("%s %s ลงทะเบียนรับเลข ภต. %s แล้ว", term, order.OrderCode, bookNoMission),
 		"success",
 		"/orders/"+order.ID,
 	)
@@ -1361,8 +1389,8 @@ func ReceiveOrder(c *gin.Context) {
 		userID,
 		&order.ID,
 		ws.EventStatusChanged,
-		"คำสั่งลงทะเบียนรับใหม่ รอมอบหมาย",
-		fmt.Sprintf("คำสั่ง %s จาก %s ลงทะเบียนรับแล้ว รอหัวหน้ากลุ่มมอบหมายงาน", order.OrderCode, unitLabel),
+		fmt.Sprintf("%sลงทะเบียนรับใหม่ รอมอบหมาย", term),
+		fmt.Sprintf("%s %s จาก %s ลงทะเบียนรับแล้ว รอหัวหน้ากลุ่มมอบหมายงาน", term, order.OrderCode, unitLabel),
 		"warning",
 		"/assignments",
 	)
@@ -1372,8 +1400,8 @@ func ReceiveOrder(c *gin.Context) {
 			userID,
 			&order.ID,
 			ws.EventStatusChanged,
-			"คำสั่งใหม่เข้ากลุ่ม (รอหัวหน้ากลุ่มมอบหมาย)",
-			fmt.Sprintf("%s · คำสั่ง %s (%s) ลงทะเบียนรับแล้ว (ดูข้อมูลเท่านั้นจนกว่าหัวหน้ากลุ่มจะมอบหมาย)", unitLabel, order.OrderCode, order.Subject),
+			fmt.Sprintf("%sใหม่เข้ากลุ่ม (รอหัวหน้ากลุ่มมอบหมาย)", term),
+			fmt.Sprintf("%s · %s %s (%s) ลงทะเบียนรับแล้ว (ดูข้อมูลเท่านั้นจนกว่าหัวหน้ากลุ่มจะมอบหมาย)", unitLabel, term, order.OrderCode, order.Subject),
 			"info",
 			"/orders/"+order.ID,
 		)
@@ -1428,6 +1456,17 @@ func DeleteOrder(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "ลบข้อมูลเรียบร้อย"})
 }
 
+// GetSLAOverview godoc
+// @Summary      รายงานภาพรวมสถานะ SLA ของคำสั่ง
+// @Description  สรุปจำนวนคำสั่งที่ยังไม่แล้วเสร็จแยกตามระดับ SLA (ปกติ, ใกล้ครบกำหนด, เกินกำหนด) พร้อมรายการเร่งด่วนสูงสุด 50 รายการ (เฉพาะ ADMIN, DIRECTOR, HEAD)
+// @Tags         รายงานและสถิติ
+// @Produce      json
+// @Security     ApiKeyAuth
+// @Param        groupId  query     string  false  "กรองรหัสกลุ่มงาน (UUID สำหรับ ADMIN/DIRECTOR)"
+// @Success      200      {object}  SLAOverviewResponse  "ข้อมูลสรุป SLA และรายการเร่งด่วน"
+// @Failure      401      {object}  ErrorResponse        "ยังไม่ได้เข้าสู่ระบบ"
+// @Failure      403      {object}  ErrorResponse        "ไม่มีสิทธิ์เข้าถึง"
+// @Router       /orders/sla [get]
 func GetSLAOverview(c *gin.Context) {
 	userID, role, groupID := middleware.GetClaims(c)
 	baseQ := db.DB.Model(&models.Order{}).

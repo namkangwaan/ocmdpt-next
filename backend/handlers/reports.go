@@ -19,20 +19,35 @@ import (
 // ── Progress Report ───────────────────────────────────────────────────
 
 type progressOrderRow struct {
-	ID           string                 `json:"id"`
-	OrderCode    string                 `json:"orderCode"`
-	Subject      string                 `json:"subject"`
-	UnitName     string                 `json:"unitName"`
-	GroupName    string                 `json:"groupName"`
-	Status       models.OrderStatus     `json:"status"`
-	StatusLabel  string                 `json:"statusLabel"`
-	AssigneeName *string                `json:"assigneeName"`
-	CreatedAt    time.Time              `json:"createdAt"`
-	DaysElapsed  int                    `json:"daysElapsed"`
-	History      []models.StatusHistory `json:"statusHistory"`
+	ID           string                 `json:"id" example:"01a26b40-9858-7958-a21d-c1f2a7b8161c"` // รหัสอ้างอิงคำสั่ง (UUID)
+	OrderCode    string                 `json:"orderCode" example:"oCMD-C-70-OBEC01-0001"`        // รหัสติดตามคำสั่งในระบบ
+	Subject      string                 `json:"subject" example:"ขออนุมัติเลื่อนวิทยฐานะ"`         // ชื่อเรื่องคำสั่ง
+	UnitName     string                 `json:"unitName" example:"สพม.กรุงเทพมหานคร เขต 1"`        // ชื่อหน่วยงานเจ้าของเรื่อง
+	GroupName    string                 `json:"groupName" example:"กลุ่มงานที่ 1"`                 // ชื่อกลุ่มงานที่รับผิดชอบ
+	Status       models.OrderStatus     `json:"status" example:"AUDITING"`                         // รหัสสถานะปัจจุบัน
+	StatusLabel  string                 `json:"statusLabel" example:"อยู่ระหว่างตรวจสอบข้อมูล"`     // ชื่อสถานะภาษาไทย
+	AssigneeName *string                `json:"assigneeName" example:"เจ้าหน้าที่ตรวจสอบ 1"`       // ชื่อผู้รับผิดชอบ (null หากยังไม่มอบหมาย)
+	CreatedAt    time.Time              `json:"createdAt"`                                         // วันเวลาที่สร้างรายการ
+	DaysElapsed  int                    `json:"daysElapsed" example:"5"`                           // จำนวนวันที่ผ่านไปนับจากสร้างรายการ
+	History      []models.StatusHistory `json:"statusHistory"`                                     // ประวัติการเปลี่ยนสถานะเรียงตามเวลา
 }
 
-// GET /api/reports/progress
+// ProgressReport godoc
+// @Summary      รายงานติดตามความคืบหน้ารายคำสั่ง
+// @Description  ดึงรายการคำสั่งพร้อมสถานะปัจจุบัน ระยะเวลาที่ดำเนินการ และประวัติการเปลี่ยนสถานะ (Audit Trail) รองรับการกรองตามกลุ่มงาน สถานะ ผู้รับผิดชอบ คำค้นหา และช่วงวันที่ (สิทธิ์ HEAD/DIRECTOR/ADMIN)
+// @Tags         รายงานและสถิติ
+// @Produce      json
+// @Security     ApiKeyAuth
+// @Param        groupId  query     string  false  "รหัสกลุ่มงาน (UUID)"
+// @Param        status   query     string  false  "รหัสสถานะคำสั่ง (เช่น RECEIVED, AUDITING, PROPOSED)"
+// @Param        staffId  query     string  false  "รหัสเจ้าหน้าที่ผู้รับผิดชอบ (UUID)"
+// @Param        search   query     string  false  "คำค้นหาจากรหัสติดตามหรือชื่อเรื่อง"
+// @Param        from     query     string  false  "วันที่เริ่มต้น (รูปแบบ YYYY-MM-DD)"
+// @Param        to       query     string  false  "วันที่สิ้นสุด (รูปแบบ YYYY-MM-DD)"
+// @Success      200      {object}  ProgressReportResponse  "รายงานติดตามความคืบหน้า"
+// @Failure      401      {object}  ErrorResponse           "ยังไม่ได้เข้าสู่ระบบ"
+// @Failure      403      {object}  ErrorResponse           "ไม่มีสิทธิ์ดูรายงาน"
+// @Router       /reports/progress [get]
 func ProgressReport(c *gin.Context) {
 	_, role, groupID := middleware.GetClaims(c)
 
@@ -115,58 +130,58 @@ func ProgressReport(c *gin.Context) {
 // ── Summary Report ────────────────────────────────────────────────────
 
 type groupStat struct {
-	GroupID     string `json:"groupId"`
-	GroupName   string `json:"groupName"`
-	Count       int64  `json:"count"`
-	PersonCount int64  `json:"personCount"`
+	GroupID     string `json:"groupId" example:"01a23ac6-cf53-7820-9fe6-613bf2cfc01b"` // รหัสกลุ่มงาน (ค่าว่างหมายถึงไม่ระบุกลุ่ม)
+	GroupName   string `json:"groupName" example:"กลุ่มงานที่ 1"`                      // ชื่อกลุ่มงาน
+	Count       int64  `json:"count" example:"170"`                                    // จำนวนคำสั่งในกลุ่มงาน
+	PersonCount int64  `json:"personCount" example:"1361"`                             // จำนวนรายบุคคลรวมในกลุ่มงาน
 }
 
 type categoryStat struct {
-	Category    string `json:"category"`
-	Label       string `json:"label"`
-	Count       int64  `json:"count"`
-	PersonCount int64  `json:"personCount"`
+	Category    string `json:"category" example:"ORDER"`  // รหัสรูปแบบเอกสาร (ORDER, REQUEST, MEETING_MINUTES, OTHER)
+	Label       string `json:"label" example:"คำสั่ง"`    // ชื่อรูปแบบเอกสารภาษาไทย
+	Count       int64  `json:"count" example:"530"`       // จำนวนรายการในรูปแบบเอกสารนี้
+	PersonCount int64  `json:"personCount" example:"4200"` // จำนวนรายบุคคลรวม
 }
 
 type typeStat struct {
-	OrderType   string `json:"orderType"`
-	Count       int64  `json:"count"`
-	PersonCount int64  `json:"personCount"`
+	OrderType   string `json:"orderType" example:"วิทยฐานะ"` // ชื่อประเภทคำสั่ง
+	Count       int64  `json:"count" example:"180"`          // จำนวนคำสั่ง
+	PersonCount int64  `json:"personCount" example:"1240"`   // จำนวนรายบุคคลรวม
 }
 
 type staffStatusStat struct {
-	Count       int64 `json:"count"`
-	PersonCount int64 `json:"personCount"`
+	Count       int64 `json:"count" example:"12"`       // จำนวนคำสั่งในสถานะนี้
+	PersonCount int64 `json:"personCount" example:"48"` // จำนวนรายบุคคลในสถานะนี้
 }
 
 type staffStat struct {
-	StaffID      string                     `json:"staffId"`
-	Fullname     string                     `json:"fullname"`
-	Total        int64                      `json:"total"`
-	TotalPersons int64                      `json:"totalPersons"`
-	ByStatus     map[string]staffStatusStat `json:"byStatus"`
+	StaffID      string                     `json:"staffId" example:"01a24049-..."`    // รหัสเจ้าหน้าที่ (UUID)
+	Fullname     string                     `json:"fullname" example:"เจ้าหน้าที่ 1"`  // ชื่อ-นามสกุลเจ้าหน้าที่
+	Total        int64                      `json:"total" example:"25"`                // จำนวนคำสั่งที่ได้รับมอบหมายทั้งหมด
+	TotalPersons int64                      `json:"totalPersons" example:"110"`        // จำนวนรายบุคคลรวมที่รับผิดชอบ
+	ByStatus     map[string]staffStatusStat `json:"byStatus"`                          // ยอดแยกตามรหัสสถานะ
 }
 
 type myAssignedStat struct {
-	Total        int64                      `json:"total"`
-	TotalPersons int64                      `json:"totalPersons"`
-	ByStatus     map[string]staffStatusStat `json:"byStatus"`
+	Total        int64                      `json:"total" example:"14"`        // จำนวนคำสั่งที่ได้รับมอบหมายของตนเอง
+	TotalPersons int64                      `json:"totalPersons" example:"52"` // จำนวนรายบุคคลรวมของตนเอง
+	ByStatus     map[string]staffStatusStat `json:"byStatus"`                  // ยอดแยกตามรหัสสถานะ
 }
 
 type summaryData struct {
-	Label           string             `json:"label"`
-	From            time.Time          `json:"from"`
-	To              time.Time          `json:"to"`
-	Total           int64              `json:"total"`
-	TotalPersons    int64              `json:"totalPersons"`
-	ByStatus        map[string]int64   `json:"byStatus"`
-	ByStatusPersons map[string]int64   `json:"byStatusPersons"`
-	ByGroup         []groupStat        `json:"byGroup"`
-	ByCategory      []categoryStat     `json:"byCategory"`
-	ByType          map[string]int64   `json:"byType"`
-	ByTypeStats     []typeStat         `json:"byTypeStats"`
-	ByStaff         []staffStat        `json:"byStaff,omitempty"`
-	MyAssigned      *myAssignedStat    `json:"myAssigned,omitempty"`
+	Label           string             `json:"label" example:"ปีงบประมาณ 2570"` // ป้ายชื่อช่วงเวลาที่สรุปผล
+	From            time.Time          `json:"from"`                           // วันเวลาเริ่มต้นช่วงข้อมูล
+	To              time.Time          `json:"to"`                             // วันเวลาสิ้นสุดช่วงข้อมูล
+	Total           int64              `json:"total" example:"834"`            // จำนวนคำสั่งทั้งหมดในช่วงเวลา
+	TotalPersons    int64              `json:"totalPersons" example:"6590"`    // จำนวนรายบุคคลทั้งหมดในช่วงเวลา
+	ByStatus        map[string]int64   `json:"byStatus"`                       // จำนวนคำสั่งแยกตามสถานะ
+	ByStatusPersons map[string]int64   `json:"byStatusPersons"`                // จำนวนรายบุคคลแยกตามสถานะ
+	ByGroup         []groupStat        `json:"byGroup"`                        // ยอดสรุปแยกตามกลุ่มงาน
+	ByCategory      []categoryStat     `json:"byCategory"`                     // ยอดสรุปแยกตามรูปแบบเอกสาร
+	ByType          map[string]int64   `json:"byType"`                         // จำนวนคำสั่งแยกตามประเภท (key -> count)
+	ByTypeStats     []typeStat         `json:"byTypeStats"`                    // ยอดสรุปแยกตามประเภท (คำสั่งและราย)
+	ByStaff         []staffStat        `json:"byStaff,omitempty"`              // ยอดสรุปรายเจ้าหน้าที่ (เฉพาะ HEAD/DIRECTOR/ADMIN)
+	MyAssigned      *myAssignedStat    `json:"myAssigned,omitempty"`           // ยอดงานที่ได้รับมอบหมายของตนเอง (CLERK/STAFF/HEAD)
 }
 
 var bangkokTZ = time.FixedZone("Asia/Bangkok", 7*3600)
@@ -230,7 +245,21 @@ func summaryDateRange(period, yearParam, monthParam, quarterParam string, now ti
 	}
 }
 
-// GET /api/reports/summary?period=monthly&year=2569&month=12
+// SummaryReport godoc
+// @Summary      รายงานสรุปภาพรวมตามช่วงเวลา (Dashboard / Summary)
+// @Description  สรุปจำนวนคำสั่งและจำนวนรายบุคคลแยกตามสถานะ กลุ่มงาน รูปแบบเอกสาร ประเภทคำสั่ง และรายเจ้าหน้าที่ โดยจำกัดขอบเขตข้อมูลตามสิทธิ์ของผู้ใช้งาน (STAFF/CLERK/HEAD/DIRECTOR/ADMIN) และรองรับช่วงเวลาตามปีงบประมาณไทย (ต.ค.–ก.ย.)
+// @Tags         รายงานและสถิติ
+// @Produce      json
+// @Security     ApiKeyAuth
+// @Param        period   query     string  false  "รูปแบบช่วงเวลา: monthly (รายเดือน), quarterly (รายไตรมาส), yearly (ปีงบประมาณ), all (ทั้งหมดทุกปีงบประมาณ)"  Enums(monthly,quarterly,yearly,all)
+// @Param        year     query     int     false  "ปี พ.ศ. (สำหรับ monthly ใช้ปีปฏิทิน, สำหรับ quarterly/yearly ใช้ปีงบประมาณไทย เช่น 2570)"
+// @Param        month    query     int     false  "เดือน (1–12 ใช้เมื่อ period=monthly)"
+// @Param        quarter  query     int     false  "ไตรมาสปีงบประมาณ (1=ต.ค.–ธ.ค., 2=ม.ค.–มี.ค., 3=เม.ย.–มิ.ย., 4=ก.ค.–ก.ย.)"
+// @Param        groupId  query     string  false  "กรองเฉพาะกลุ่มงาน (UUID สำหรับ ADMIN/DIRECTOR)"
+// @Success      200      {object}  SummaryReportResponse  "ข้อมูลรายงานสรุปภาพรวม"
+// @Failure      401      {object}  ErrorResponse          "ยังไม่ได้เข้าสู่ระบบ"
+// @Failure      403      {object}  ErrorResponse          "ไม่มีสิทธิ์ดูรายงาน"
+// @Router       /reports/summary [get]
 func SummaryReport(c *gin.Context) {
 	userID, role, groupID := middleware.GetClaims(c)
 	if role == models.RoleAgency {
@@ -582,83 +611,83 @@ func normalizeSurveyRequestType(raw string) string {
 }
 
 type surveyCell struct {
-	Count       int64 `json:"count"`
-	PersonCount int64 `json:"personCount"`
+	Count       int64 `json:"count" example:"12"`       // จำนวนคำสั่งหรือคำขอฯ
+	PersonCount int64 `json:"personCount" example:"45"` // จำนวนรายบุคคลรวม
 }
 
 type surveyGroupOption struct {
-	ID        string `json:"id"`
-	GroupName string `json:"groupName"`
+	ID        string `json:"id" example:"01a23ac6-cf53-7820-9fe6-613bf2cfc01b"` // รหัสกลุ่มงาน (UUID)
+	GroupName string `json:"groupName" example:"กลุ่มงานที่ 1"`                 // ชื่อกลุ่มงาน
 }
 
 type monthlySurveyRow struct {
-	Month          int                   `json:"month"`
-	MonthName      string                `json:"monthName"`
-	YearBE         int                   `json:"yearBE"`
-	OrderTypes     map[string]surveyCell `json:"orderTypes"`
-	Requests       surveyCell            `json:"requests"`
-	MeetingMinutes surveyCell            `json:"meetingMinutes"`
-	TotalOrders    int64                 `json:"totalOrders"`
-	TotalPersons   int64                 `json:"totalPersons"`
+	Month          int                   `json:"month" example:"10"`         // เลขเดือน (1–12)
+	MonthName      string                `json:"monthName" example:"ตุลาคม"` // ชื่อเดือนภาษาไทย
+	YearBE         int                   `json:"yearBE" example:"2569"`      // ปี พ.ศ. ของเดือนนั้น
+	OrderTypes     map[string]surveyCell `json:"orderTypes"`                 // ยอดคำสั่งแยกตาม 13 ประเภทคำสั่ง
+	Requests       surveyCell            `json:"requests"`                   // ยอดรวมคำขอฯ ในเดือนนั้น
+	MeetingMinutes surveyCell            `json:"meetingMinutes"`             // ยอดรวมรายงานการประชุมในเดือนนั้น
+	TotalOrders    int64                 `json:"totalOrders" example:"80"`   // จำนวนคำสั่งรวมทั้งเดือน
+	TotalPersons   int64                 `json:"totalPersons" example:"610"` // จำนวนรายบุคคลรวมทั้งเดือน
 }
 
 type staffMonthlySurveySummary struct {
-	StaffID        string                `json:"staffId"`
-	Fullname       string                `json:"fullname"`
-	OrderTypes     map[string]surveyCell `json:"orderTypes"`
-	Requests       surveyCell            `json:"requests"`
-	MeetingMinutes surveyCell            `json:"meetingMinutes"`
-	TotalOrders    int64                 `json:"totalOrders"`
-	TotalPersons   int64                 `json:"totalPersons"`
+	StaffID        string                `json:"staffId" example:"01a24049-..."`    // รหัสเจ้าหน้าที่ (UUID)
+	Fullname       string                `json:"fullname" example:"เจ้าหน้าที่ 1"`  // ชื่อ-นามสกุลเจ้าหน้าที่
+	OrderTypes     map[string]surveyCell `json:"orderTypes"`                        // ยอดคำสั่งแยกตาม 13 ประเภทคำสั่ง
+	Requests       surveyCell            `json:"requests"`                          // ยอดรวมคำขอฯ
+	MeetingMinutes surveyCell            `json:"meetingMinutes"`                    // ยอดรวมรายงานการประชุม
+	TotalOrders    int64                 `json:"totalOrders" example:"35"`          // จำนวนคำสั่งรวมของเจ้าหน้าที่
+	TotalPersons   int64                 `json:"totalPersons" example:"220"`        // จำนวนรายบุคคลรวมของเจ้าหน้าที่
 }
 
 type agencyOrderSurveyRow struct {
-	AgencyID        string                `json:"agencyId"`
-	ShortName       string                `json:"shortName"`
-	UnitName        string                `json:"unitName"`
-	GroupName       string                `json:"groupName"`
-	ResponsibleName string                `json:"responsibleName"`
-	OrderTypes      map[string]surveyCell `json:"orderTypes"`
-	TotalOrders     int64                 `json:"totalOrders"`
-	TotalPersons    int64                 `json:"totalPersons"`
+	AgencyID        string                `json:"agencyId" example:"01a24636-..."`            // รหัสหน่วยงาน (UUID)
+	ShortName       string                `json:"shortName" example:"สพม.กทม.1"`              // ชื่อย่อหน่วยงาน
+	UnitName        string                `json:"unitName" example:"สพม.กรุงเทพมหานคร เขต 1"` // ชื่อเต็มหน่วยงาน
+	GroupName       string                `json:"groupName" example:"กลุ่มงานที่ 1"`          // กลุ่มงานที่กำกับดูแล
+	ResponsibleName string                `json:"responsibleName" example:"เจ้าหน้าที่ 1"`    // ชื่อเจ้าหน้าที่ผู้รับผิดชอบพื้นที่
+	OrderTypes      map[string]surveyCell `json:"orderTypes"`                                 // ยอดคำสั่งแยกตาม 13 ประเภทคำสั่ง
+	TotalOrders     int64                 `json:"totalOrders" example:"5"`                    // จำนวนคำสั่งรวมของหน่วยงาน
+	TotalPersons    int64                 `json:"totalPersons" example:"32"`                  // จำนวนรายบุคคลรวมของหน่วยงาน
 }
 
 type monthlyRequestSurveyRow struct {
-	Month         int                   `json:"month"`
-	MonthName     string                `json:"monthName"`
-	YearBE        int                   `json:"yearBE"`
-	RequestTypes  map[string]surveyCell `json:"requestTypes"`
-	TotalRequests int64                 `json:"totalRequests"`
-	TotalPersons  int64                 `json:"totalPersons"`
+	Month         int                   `json:"month" example:"10"`         // เลขเดือน (1–12)
+	MonthName     string                `json:"monthName" example:"ตุลาคม"` // ชื่อเดือนภาษาไทย
+	YearBE        int                   `json:"yearBE" example:"2569"`      // ปี พ.ศ.
+	RequestTypes  map[string]surveyCell `json:"requestTypes"`               // ยอดคำขอฯ แยกตามประเภทคำขอฯ
+	TotalRequests int64                 `json:"totalRequests" example:"24"` // จำนวนคำขอฯ รวมทั้งเดือน
+	TotalPersons  int64                 `json:"totalPersons" example:"180"` // จำนวนรายบุคคลรวมทั้งเดือน
 }
 
 type agencyRequestSurveyRow struct {
-	AgencyID        string                `json:"agencyId"`
-	ShortName       string                `json:"shortName"`
-	UnitName        string                `json:"unitName"`
-	GroupName       string                `json:"groupName"`
-	ResponsibleName string                `json:"responsibleName"`
-	RequestTypes    map[string]surveyCell `json:"requestTypes"`
-	TotalRequests   int64                 `json:"totalRequests"`
-	TotalPersons    int64                 `json:"totalPersons"`
+	AgencyID        string                `json:"agencyId" example:"01a24636-..."`            // รหัสหน่วยงาน (UUID)
+	ShortName       string                `json:"shortName" example:"สพม.กทม.1"`              // ชื่อย่อหน่วยงาน
+	UnitName        string                `json:"unitName" example:"สพม.กรุงเทพมหานคร เขต 1"` // ชื่อเต็มหน่วยงาน
+	GroupName       string                `json:"groupName" example:"กลุ่มงานที่ 1"`          // กลุ่มงานที่กำกับดูแล
+	ResponsibleName string                `json:"responsibleName" example:"เจ้าหน้าที่ 1"`    // ชื่อเจ้าหน้าที่ผู้รับผิดชอบพื้นที่
+	RequestTypes    map[string]surveyCell `json:"requestTypes"`                               // ยอดคำขอฯ แยกตามประเภทคำขอฯ
+	TotalRequests   int64                 `json:"totalRequests" example:"3"`                  // จำนวนคำขอฯ รวมของหน่วยงาน
+	TotalPersons    int64                 `json:"totalPersons" example:"18"`                  // จำนวนรายบุคคลรวมของหน่วยงาน
 }
 
 type monthlySurveyResponse struct {
-	FiscalYear            int                         `json:"fiscalYear"`
-	GroupName             string                      `json:"groupName"`
-	ResponsibleName       string                      `json:"responsibleName"`
-	OrderTypeColumns      []string                    `json:"orderTypeColumns"`
-	RequestTypeColumns    []string                    `json:"requestTypeColumns"`
-	Groups                []surveyGroupOption         `json:"groups,omitempty"`
-	Months                []monthlySurveyRow          `json:"months"`
-	Totals                monthlySurveyRow            `json:"totals"`
-	StaffSummaries        []staffMonthlySurveySummary `json:"staffSummaries"`
-	OrderByAgency         []agencyOrderSurveyRow      `json:"orderByAgency"`
-	OrderByAgencyTotals   agencyOrderSurveyRow        `json:"orderByAgencyTotals"`
-	RequestMonths         []monthlyRequestSurveyRow   `json:"requestMonths"`
-	RequestTotals         monthlyRequestSurveyRow     `json:"requestTotals"`
-	RequestByAgency       []agencyRequestSurveyRow    `json:"requestByAgency"`
-	RequestByAgencyTotals agencyRequestSurveyRow      `json:"requestByAgencyTotals"`
+	FiscalYear            int                         `json:"fiscalYear" example:"2570"`           // ปีงบประมาณไทย (พ.ศ.)
+	GroupName             string                      `json:"groupName" example:"กลุ่มงานที่ 1"`   // ชื่อกลุ่มงานของผู้ดูรายงาน
+	ResponsibleName       string                      `json:"responsibleName" example:"หัวหน้า 1"` // ชื่อผู้ดูรายงานหรือเจ้าหน้าที่ที่เลือก
+	OrderTypeColumns      []string                    `json:"orderTypeColumns"`                    // รายชื่อคอลัมน์ 13 ประเภทคำสั่ง
+	RequestTypeColumns    []string                    `json:"requestTypeColumns"`                  // รายชื่อคอลัมน์ประเภทคำขอฯ
+	Groups                []surveyGroupOption         `json:"groups,omitempty"`                    // ตัวเลือกกลุ่มงาน (สำหรับ DIRECTOR/ADMIN)
+	Months                []monthlySurveyRow          `json:"months"`                              // ตารางคำสั่งรายเดือน (ต.ค.–ก.ย.)
+	Totals                monthlySurveyRow            `json:"totals"`                              // แถวรวมคำสั่งทั้งปีงบประมาณ
+	StaffSummaries        []staffMonthlySurveySummary `json:"staffSummaries"`                      // ตารางสรุปรายเจ้าหน้าที่ในกลุ่ม
+	OrderByAgency         []agencyOrderSurveyRow      `json:"orderByAgency"`                       // ตารางคำสั่งแยกตามพื้นที่รับผิดชอบ
+	OrderByAgencyTotals   agencyOrderSurveyRow        `json:"orderByAgencyTotals"`                 // แถวรวมคำสั่งแยกตามพื้นที่
+	RequestMonths         []monthlyRequestSurveyRow   `json:"requestMonths"`                       // ตารางคำขอฯ รายเดือน (ต.ค.–ก.ย.)
+	RequestTotals         monthlyRequestSurveyRow     `json:"requestTotals"`                       // แถวรวมคำขอฯ ทั้งปีงบประมาณ
+	RequestByAgency       []agencyRequestSurveyRow    `json:"requestByAgency"`                     // ตารางคำขอฯ แยกตามพื้นที่รับผิดชอบ
+	RequestByAgencyTotals agencyRequestSurveyRow      `json:"requestByAgencyTotals"`               // แถวรวมคำขอฯ แยกตามพื้นที่
 }
 
 func newEmptySurveyOrderTypesMap() map[string]surveyCell {
@@ -684,7 +713,20 @@ func addSurveyCell(m map[string]surveyCell, key string, persons int64) {
 	m[key] = c
 }
 
-// GET /api/reports/monthly-survey?year=2570&category=ALL&staffId=...
+// MonthlySurveyReport godoc
+// @Summary      รายงานสำรวจคำสั่ง คำขอฯ และรายงานการประชุม (รายเดือนและแยกพื้นที่รับผิดชอบ)
+// @Description  สรุปยอดคำสั่งและจำนวนรายแยก 12 เดือนตามปีงบประมาณไทย (ต.ค.–ก.ย.) × 13 ประเภทคำสั่ง, คำสั่งแยกตามหน่วยงานในพื้นที่รับผิดชอบ, คำขอฯ รายเดือน และคำขอฯ แยกตามหน่วยงาน รองรับสิทธิ์ STAFF (เฉพาะของตนเอง), HEAD (ทั้งกลุ่ม + รายเจ้าหน้าที่), DIRECTOR/ADMIN (ทั้งระบบหรือกรองตามกลุ่มงาน)
+// @Tags         รายงานและสถิติ
+// @Produce      json
+// @Security     ApiKeyAuth
+// @Param        year      query     int     false  "ปีงบประมาณไทย (พ.ศ. เช่น 2570)"
+// @Param        category  query     string  false  "กรองรูปแบบเอกสาร: ALL, ORDER, REQUEST, MEETING_MINUTES, OTHER"  Enums(ALL,ORDER,REQUEST,MEETING_MINUTES,OTHER)
+// @Param        staffId   query     string  false  "กรองเฉพาะเจ้าหน้าที่ (UUID สำหรับ HEAD/DIRECTOR/ADMIN)"
+// @Param        groupId   query     string  false  "กรองเฉพาะกลุ่มงาน (UUID สำหรับ DIRECTOR/ADMIN)"
+// @Success      200       {object}  MonthlySurveyReportResponse  "ข้อมูลรายงานสำรวจรายเดือนและรายหน่วยงาน"
+// @Failure      401       {object}  ErrorResponse                "ยังไม่ได้เข้าสู่ระบบ"
+// @Failure      403       {object}  ErrorResponse                "ไม่มีสิทธิ์ดูรายงาน"
+// @Router       /reports/monthly-survey [get]
 func MonthlySurveyReport(c *gin.Context) {
 	userID, role, groupID := middleware.GetClaims(c)
 	if role != models.RoleAdmin && role != models.RoleDirector && role != models.RoleHead && role != models.RoleStaff {
@@ -1093,63 +1135,63 @@ func MonthlySurveyReport(c *gin.Context) {
 // ── Public Open Data / Data Governance Survey API ─────────────────────
 
 type openDataGovernanceMeta struct {
-	Dataset        string `json:"dataset"`
-	Publisher      string `json:"publisher"`
-	License        string `json:"license"`
-	Classification string `json:"classification"`
-	PIIContained   bool   `json:"piiContained"`
-	SchemaVersion  string `json:"schemaVersion"`
-	FiscalYear     int    `json:"fiscalYear"`
-	PeriodStart    string `json:"periodStart"`
-	PeriodEnd      string `json:"periodEnd"`
-	GeneratedAt    string `json:"generatedAt"`
+	Dataset        string `json:"dataset" example:"ocmd-monthly-agency-survey"`                // รหัสชุดข้อมูลเปิดภาครัฐ
+	Publisher      string `json:"publisher" example:"สำนักงาน ก.ค.ศ. (OTEPC)"`                 // หน่วยงานผู้เผยแพร่ข้อมูล
+	License        string `json:"license" example:"Open Government Data (Thailand)"`           // สัญญาอนุญาตการใช้ข้อมูล
+	Classification string `json:"classification" example:"PUBLIC_AGGREGATE"`                   // ระดับชั้นข้อมูล (สถิติรวมสาธารณะ)
+	PIIContained   bool   `json:"piiContained" example:"false"`                                // ยืนยันไม่มีข้อมูลส่วนบุคคล (false)
+	SchemaVersion  string `json:"schemaVersion" example:"1.0.0"`                               // เวอร์ชันโครงสร้างข้อมูล
+	FiscalYear     int    `json:"fiscalYear" example:"2570"`                                   // ปีงบประมาณไทย (พ.ศ.)
+	PeriodStart    string `json:"periodStart" example:"2026-10-01"`                            // วันที่เริ่มต้นช่วงข้อมูล
+	PeriodEnd      string `json:"periodEnd" example:"2027-09-30"`                              // วันที่สิ้นสุดช่วงข้อมูล
+	GeneratedAt    string `json:"generatedAt" example:"2026-12-13T21:50:00+07:00"`             // วันเวลาที่สร้างชุดข้อมูล
 }
 
 type publicAgencyOrderRow struct {
-	AffiliationCode   string                `json:"affiliationCode"`
-	ShortName         string                `json:"shortName"`
-	UnitName          string                `json:"unitName"`
-	ParentAffiliation string                `json:"parentAffiliation"`
-	OrderTypes        map[string]surveyCell `json:"orderTypes"`
-	TotalOrders       int64                 `json:"totalOrders"`
-	TotalPersons      int64                 `json:"totalPersons"`
+	AffiliationCode   string                `json:"affiliationCode" example:"OBEC01"`           // รหัสสังกัดหน่วยงาน
+	ShortName         string                `json:"shortName" example:"สพม.กทม.1"`              // ชื่อย่อหน่วยงาน
+	UnitName          string                `json:"unitName" example:"สพม.กรุงเทพมหานคร เขต 1"` // ชื่อเต็มหน่วยงาน
+	ParentAffiliation string                `json:"parentAffiliation" example:"OBEC"`           // สังกัดหลัก (เช่น OBEC, OVEC)
+	OrderTypes        map[string]surveyCell `json:"orderTypes"`                                 // ยอดคำสั่งแยกตาม 13 ประเภทคำสั่ง
+	TotalOrders       int64                 `json:"totalOrders" example:"5"`                    // จำนวนคำสั่งรวมของหน่วยงาน
+	TotalPersons      int64                 `json:"totalPersons" example:"32"`                  // จำนวนรายบุคคลรวมของหน่วยงาน
 }
 
 type publicAgencyRequestRow struct {
-	AffiliationCode   string                `json:"affiliationCode"`
-	ShortName         string                `json:"shortName"`
-	UnitName          string                `json:"unitName"`
-	ParentAffiliation string                `json:"parentAffiliation"`
-	RequestTypes      map[string]surveyCell `json:"requestTypes"`
-	TotalRequests     int64                 `json:"totalRequests"`
-	TotalPersons      int64                 `json:"totalPersons"`
+	AffiliationCode   string                `json:"affiliationCode" example:"OBEC01"`           // รหัสสังกัดหน่วยงาน
+	ShortName         string                `json:"shortName" example:"สพม.กทม.1"`              // ชื่อย่อหน่วยงาน
+	UnitName          string                `json:"unitName" example:"สพม.กรุงเทพมหานคร เขต 1"` // ชื่อเต็มหน่วยงาน
+	ParentAffiliation string                `json:"parentAffiliation" example:"OBEC"`           // สังกัดหลัก
+	RequestTypes      map[string]surveyCell `json:"requestTypes"`                               // ยอดคำขอฯ แยกตามประเภทคำขอฯ
+	TotalRequests     int64                 `json:"totalRequests" example:"3"`                  // จำนวนคำขอฯ รวมของหน่วยงาน
+	TotalPersons      int64                 `json:"totalPersons" example:"18"`                  // จำนวนรายบุคคลรวมของหน่วยงาน
 }
 
 type publicMonthlySurveyResponse struct {
-	Metadata              openDataGovernanceMeta    `json:"metadata"`
-	OrderTypeColumns      []string                  `json:"orderTypeColumns"`
-	RequestTypeColumns    []string                  `json:"requestTypeColumns"`
-	OrderMonths           []monthlySurveyRow        `json:"orderMonths"`
-	OrderTotals           monthlySurveyRow          `json:"orderTotals"`
-	OrderByAgency         []publicAgencyOrderRow    `json:"orderByAgency"`
-	OrderByAgencyTotals   publicAgencyOrderRow      `json:"orderByAgencyTotals"`
-	RequestMonths         []monthlyRequestSurveyRow `json:"requestMonths"`
-	RequestTotals         monthlyRequestSurveyRow   `json:"requestTotals"`
-	RequestByAgency       []publicAgencyRequestRow  `json:"requestByAgency"`
-	RequestByAgencyTotals publicAgencyRequestRow    `json:"requestByAgencyTotals"`
+	Metadata              openDataGovernanceMeta    `json:"metadata"`              // ข้อมูลกำกับชุดข้อมูลเปิด (Open Data Metadata)
+	OrderTypeColumns      []string                  `json:"orderTypeColumns"`      // รายชื่อคอลัมน์ 13 ประเภทคำสั่ง
+	RequestTypeColumns    []string                  `json:"requestTypeColumns"`    // รายชื่อคอลัมน์ประเภทคำขอฯ
+	OrderMonths           []monthlySurveyRow        `json:"orderMonths"`           // ตารางคำสั่งรายเดือน (ต.ค.–ก.ย.)
+	OrderTotals           monthlySurveyRow          `json:"orderTotals"`           // แถวรวมคำสั่งทั้งปีงบประมาณ
+	OrderByAgency         []publicAgencyOrderRow    `json:"orderByAgency"`         // ตารางคำสั่งแยกตามหน่วยงาน
+	OrderByAgencyTotals   publicAgencyOrderRow      `json:"orderByAgencyTotals"`   // แถวรวมคำสั่งแยกตามหน่วยงาน
+	RequestMonths         []monthlyRequestSurveyRow `json:"requestMonths"`         // ตารางคำขอฯ รายเดือน (ต.ค.–ก.ย.)
+	RequestTotals         monthlyRequestSurveyRow   `json:"requestTotals"`         // แถวรวมคำขอฯ ทั้งปีงบประมาณ
+	RequestByAgency       []publicAgencyRequestRow  `json:"requestByAgency"`       // ตารางคำขอฯ แยกตามหน่วยงาน
+	RequestByAgencyTotals publicAgencyRequestRow    `json:"requestByAgencyTotals"` // แถวรวมคำขอฯ แยกตามหน่วยงาน
 }
 
 // PublicMonthlySurveyReport godoc
-// @Summary Public Open Data Monthly & Agency Survey Report
-// @Description Anonymized aggregate fiscal-year survey of orders and requests by month and agency (Zero PII) for Open Data / Data Governance
-// @Tags Public Open Data
-// @Produce json
-// @Param year query int false "Thai fiscal year (BE, e.g. 2570)"
-// @Param category query string false "Document category filter: ALL, ORDER, REQUEST, MEETING_MINUTES, OTHER"
-// @Param affiliation query string false "Parent affiliation filter (e.g. OBEC, OVEC, DOLE)"
-// @Param format query string false "Response format: json (default) or csv"
-// @Success 200 {object} map[string]interface{}
-// @Router /public/reports/monthly-survey [get]
+// @Summary      บริการข้อมูลเปิดภาครัฐ: รายงานสำรวจรายเดือนและรายหน่วยงาน (Zero PII)
+// @Description  ส่งออกข้อมูลสถิติรวมคำสั่งและคำขอฯ ประจำปีงบประมาณไทยแบบไม่ระบุตัวบุคคล (Zero PII / Public Aggregate) รองรับทั้งรูปแบบ JSON และ CSV (UTF-8 BOM)
+// @Tags         รายงานเปิดเผยข้อมูลสาธารณะ (Open Data)
+// @Produce      json
+// @Param        year         query     int     false  "ปีงบประมาณไทย (พ.ศ. เช่น 2570)"
+// @Param        category     query     string  false  "กรองรูปแบบเอกสาร: ALL, ORDER, REQUEST, MEETING_MINUTES, OTHER"  Enums(ALL,ORDER,REQUEST,MEETING_MINUTES,OTHER)
+// @Param        affiliation  query     string  false  "กรองรหัสสังกัดหลัก (เช่น OBEC, OVEC, DOLE)"
+// @Param        format       query     string  false  "รูปแบบไฟล์ตอบกลับ: json (ค่าเริ่มต้น) หรือ csv"  Enums(json,csv)
+// @Success      200          {object}  PublicMonthlySurveyReportResponse  "ข้อมูลสถิติเปิดภาครัฐ"
+// @Router       /public/reports/monthly-survey [get]
 func PublicMonthlySurveyReport(c *gin.Context) {
 	fiscalYearBE := parseIntQuery(c.Query("year"), currentThaiFiscalYearBE(time.Now()))
 	yearCE := fiscalYearBE - 543

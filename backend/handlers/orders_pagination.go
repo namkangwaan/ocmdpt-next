@@ -12,14 +12,14 @@ const (
 	maxOrderPageSize     = 100
 )
 
-// OrderPaginationMeta describes server-side pagination state for ListOrders responses.
+// OrderPaginationMeta ข้อมูลการแบ่งหน้าของรายการคำสั่งจาก ListOrders
 type OrderPaginationMeta struct {
-	Page       int   `json:"page"`
-	PageSize   int   `json:"pageSize"`
-	Total      int64 `json:"total"`
-	TotalPages int   `json:"totalPages"`
-	HasNext    bool  `json:"hasNext"`
-	HasPrev    bool  `json:"hasPrev"`
+	Page       int   `json:"page" example:"1"`        // หน้าปัจจุบัน (เริ่มจาก 1)
+	PageSize   int   `json:"pageSize" example:"24"`   // จำนวนรายการต่อหน้า (สูงสุด 100)
+	Total      int64 `json:"total" example:"834"`     // จำนวนรายการทั้งหมดที่ตรงตามสิทธิ์และตัวกรอง
+	TotalPages int   `json:"totalPages" example:"35"` // จำนวนหน้าทั้งหมด
+	HasNext    bool  `json:"hasNext" example:"true"`  // มีหน้าถัดไปหรือไม่
+	HasPrev    bool  `json:"hasPrev" example:"false"` // มีหน้าก่อนหน้าหรือไม่
 }
 
 // OrderPaginationParams holds parsed pagination query parameters for ListOrders.

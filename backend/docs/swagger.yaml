@@ -1,36 +1,453 @@
 basePath: /api
 definitions:
-  handlers.createOrderInput:
+  handlers.BulkAssignStaffAgenciesRequest:
     properties:
-      bookNoMission:
-        example: ภารกิจ/999
+      action:
+        description: '"assign" or "unassign"'
         type: string
-      bookNoMoe:
-        example: ศธ 0206.3/1234
-        type: string
-      bookNoOtepc:
-        example: กคศ 0206.3/5678
-        type: string
-      dateMission:
-        type: string
-      dateMoe:
-        type: string
-      dateOtepc:
-        type: string
-      orderType:
-        example: WITTHAYATANA
-        type: string
-      subject:
-        example: ขออนุมัติเลื่อนวิทยฐานะ ชำนาญการพิเศษ
-        type: string
-      unitId:
-        example: uuid-agency-id
+      agencyIds:
+        items:
+          type: string
+        type: array
+      userId:
         type: string
     required:
-    - bookNoMission
-    - dateMission
-    - subject
-    - unitId
+    - action
+    - agencyIds
+    - userId
+    type: object
+  handlers.DocumentCategoriesResponse:
+    properties:
+      data:
+        description: รายการรูปแบบเอกสาร / หนังสือราชการ
+        items:
+          $ref: '#/definitions/models.DocumentCategoryItem'
+        type: array
+      success:
+        description: สถานะความสำเร็จ
+        example: true
+        type: boolean
+    type: object
+  handlers.DocumentCategoryItemResponse:
+    properties:
+      data:
+        allOf:
+        - $ref: '#/definitions/models.DocumentCategoryItem'
+        description: ข้อมูลรูปแบบเอกสารที่สร้างหรือแก้ไข
+      success:
+        description: สถานะความสำเร็จ
+        example: true
+        type: boolean
+    type: object
+  handlers.ErrorResponse:
+    properties:
+      message:
+        description: ข้อความอธิบายข้อผิดพลาดภาษาไทย
+        example: ไม่มีสิทธิ์เข้าถึงข้อมูลนี้
+        type: string
+      success:
+        description: สถานะความสำเร็จ (false)
+        example: false
+        type: boolean
+    type: object
+  handlers.FileVersionHistoryResponse:
+    properties:
+      data:
+        description: รายการประวัติเวอร์ชันไฟล์เรียงจากเวอร์ชันล่าสุด
+        items:
+          $ref: '#/definitions/models.FileLog'
+        type: array
+      success:
+        description: สถานะความสำเร็จ
+        example: true
+        type: boolean
+    type: object
+  handlers.MessageResponse:
+    properties:
+      message:
+        description: ข้อความแจ้งผลการดำเนินการ
+        example: ลบข้อมูลเรียบร้อยแล้ว
+        type: string
+      success:
+        description: สถานะความสำเร็จ
+        example: true
+        type: boolean
+    type: object
+  handlers.MonthlySurveyReportResponse:
+    properties:
+      data:
+        allOf:
+        - $ref: '#/definitions/handlers.monthlySurveyResponse'
+        description: ข้อมูลตารางสำรวจคำสั่งและคำขอฯ รายเดือนและรายหน่วยงาน
+      success:
+        description: สถานะความสำเร็จ
+        example: true
+        type: boolean
+    type: object
+  handlers.OrderPaginationMeta:
+    properties:
+      hasNext:
+        description: มีหน้าถัดไปหรือไม่
+        example: true
+        type: boolean
+      hasPrev:
+        description: มีหน้าก่อนหน้าหรือไม่
+        example: false
+        type: boolean
+      page:
+        description: หน้าปัจจุบัน (เริ่มจาก 1)
+        example: 1
+        type: integer
+      pageSize:
+        description: จำนวนรายการต่อหน้า (สูงสุด 100)
+        example: 24
+        type: integer
+      total:
+        description: จำนวนรายการทั้งหมดที่ตรงตามสิทธิ์และตัวกรอง
+        example: 834
+        type: integer
+      totalPages:
+        description: จำนวนหน้าทั้งหมด
+        example: 35
+        type: integer
+    type: object
+  handlers.OrdersListResponse:
+    properties:
+      data:
+        description: รายการคำสั่งตามสิทธิ์และตัวกรอง
+        items:
+          $ref: '#/definitions/models.Order'
+        type: array
+      pagination:
+        allOf:
+        - $ref: '#/definitions/handlers.OrderPaginationMeta'
+        description: ข้อมูลการแบ่งหน้า (แสดงเมื่อส่งพารามิเตอร์ page/pageSize/limit)
+      success:
+        description: สถานะความสำเร็จ
+        example: true
+        type: boolean
+    type: object
+  handlers.ProgressReportResponse:
+    properties:
+      data:
+        description: รายการคำสั่งพร้อมสถานะและประวัติการดำเนินการ
+        items:
+          $ref: '#/definitions/handlers.progressOrderRow'
+        type: array
+      success:
+        description: สถานะความสำเร็จ
+        example: true
+        type: boolean
+      total:
+        description: จำนวนรายการทั้งหมดที่พบ
+        example: 42
+        type: integer
+    type: object
+  handlers.PublicMonthlySurveyReportResponse:
+    properties:
+      data:
+        allOf:
+        - $ref: '#/definitions/handlers.publicMonthlySurveyResponse'
+        description: ข้อมูลสถิติรวมแบบไม่ระบุตัวบุคคล
+      success:
+        description: สถานะความสำเร็จ
+        example: true
+        type: boolean
+    type: object
+  handlers.PublicOrdersDrilldownData:
+    properties:
+      items:
+        description: รายการคำสั่ง (ไม่เปิดเผยข้อมูลส่วนบุคคล)
+        items:
+          $ref: '#/definitions/handlers.publicOrderDrillItem'
+        type: array
+      period:
+        description: ช่วงเวลาที่สรุปผล
+        example: 6 เดือนล่าสุด
+        type: string
+      segment:
+        description: กลุ่มสถานะที่กรอง (all, completed, in_progress, waiting_approval)
+        example: in_progress
+        type: string
+      total:
+        description: จำนวนรายการที่ส่งกลับ
+        example: 20
+        type: integer
+    type: object
+  handlers.PublicOrdersDrilldownResponse:
+    properties:
+      data:
+        allOf:
+        - $ref: '#/definitions/handlers.PublicOrdersDrilldownData'
+        description: ข้อมูลรายการคำสั่งเจาะลึก
+      success:
+        description: สถานะความสำเร็จ
+        example: true
+        type: boolean
+    type: object
+  handlers.PublicScorecardResponse:
+    properties:
+      data:
+        allOf:
+        - $ref: '#/definitions/handlers.publicScoreCard'
+        description: ข้อมูลภาพรวม ตัวชี้วัด และแนวโน้มรายเดือน
+      success:
+        description: สถานะความสำเร็จ
+        example: true
+        type: boolean
+    type: object
+  handlers.SLAOverviewData:
+    properties:
+      orders:
+        description: รายการคำสั่งเรียงตามวันครบกำหนด (สูงสุด 50 รายการ)
+        items:
+          $ref: '#/definitions/models.Order'
+        type: array
+      summary:
+        allOf:
+        - $ref: '#/definitions/handlers.SLASummaryCounts'
+        description: ยอดสรุปจำนวนคำสั่งตามระดับ SLA
+    type: object
+  handlers.SLAOverviewResponse:
+    properties:
+      data:
+        allOf:
+        - $ref: '#/definitions/handlers.SLAOverviewData'
+        description: ข้อมูลสรุปและรายการคำสั่ง SLA
+      success:
+        description: สถานะความสำเร็จ
+        example: true
+        type: boolean
+    type: object
+  handlers.SLASummaryCounts:
+    properties:
+      nearDue:
+        description: จำนวนคำสั่งที่ใกล้ครบกำหนด (น้อยกว่า 72 ชั่วโมง)
+        example: 8
+        type: integer
+      normal:
+        description: จำนวนคำสั่งที่อยู่ในเกณฑ์ปกติ
+        example: 120
+        type: integer
+      overdue:
+        description: จำนวนคำสั่งที่เกินกำหนด SLA
+        example: 3
+        type: integer
+    type: object
+  handlers.StrategicBottleneckItem:
+    properties:
+      avg_days:
+        description: จำนวนวันเฉลี่ยตั้งแต่รับเรื่องจนเสนอ อ.ก.ค.ศ.
+        example: 12.45
+        type: number
+      group_name:
+        description: ชื่อกลุ่มงาน
+        example: กลุ่มงานที่ 1
+        type: string
+    type: object
+  handlers.StrategicInsightsData:
+    properties:
+      bottlenecks:
+        description: ระยะเวลาดำเนินการเฉลี่ยรายกลุ่มงาน (ตรวจหาคอขวด)
+        items:
+          $ref: '#/definitions/handlers.StrategicBottleneckItem'
+        type: array
+      topRevisions:
+        description: 10 อันดับหน่วยงานที่มีการขอข้อมูลเพิ่มเติมสูงสุด
+        items:
+          $ref: '#/definitions/handlers.StrategicRevisionItem'
+        type: array
+    type: object
+  handlers.StrategicInsightsResponse:
+    properties:
+      data:
+        allOf:
+        - $ref: '#/definitions/handlers.StrategicInsightsData'
+        description: ข้อมูลเชิงยุทธศาสตร์
+      success:
+        description: สถานะความสำเร็จ
+        example: true
+        type: boolean
+    type: object
+  handlers.StrategicRevisionItem:
+    properties:
+      revision_count:
+        description: จำนวนครั้งที่มีการขอข้อมูลเพิ่มเติม/ส่งกลับ
+        example: 7
+        type: integer
+      unit_name:
+        description: ชื่อหน่วยงาน
+        example: สพม.กรุงเทพมหานคร เขต 1
+        type: string
+    type: object
+  handlers.SummaryReportResponse:
+    properties:
+      data:
+        allOf:
+        - $ref: '#/definitions/handlers.summaryData'
+        description: ข้อมูลสรุปยอดคำสั่งและจำนวนรายแยกตามมิติต่างๆ
+      success:
+        description: สถานะความสำเร็จ
+        example: true
+        type: boolean
+    type: object
+  handlers.agencyOrderSurveyRow:
+    properties:
+      agencyId:
+        description: รหัสหน่วยงาน (UUID)
+        example: 01a24636-...
+        type: string
+      groupName:
+        description: กลุ่มงานที่กำกับดูแล
+        example: กลุ่มงานที่ 1
+        type: string
+      orderTypes:
+        additionalProperties:
+          $ref: '#/definitions/handlers.surveyCell'
+        description: ยอดคำสั่งแยกตาม 13 ประเภทคำสั่ง
+        type: object
+      responsibleName:
+        description: ชื่อเจ้าหน้าที่ผู้รับผิดชอบพื้นที่
+        example: เจ้าหน้าที่ 1
+        type: string
+      shortName:
+        description: ชื่อย่อหน่วยงาน
+        example: สพม.กทม.1
+        type: string
+      totalOrders:
+        description: จำนวนคำสั่งรวมของหน่วยงาน
+        example: 5
+        type: integer
+      totalPersons:
+        description: จำนวนรายบุคคลรวมของหน่วยงาน
+        example: 32
+        type: integer
+      unitName:
+        description: ชื่อเต็มหน่วยงาน
+        example: สพม.กรุงเทพมหานคร เขต 1
+        type: string
+    type: object
+  handlers.agencyRequestSurveyRow:
+    properties:
+      agencyId:
+        description: รหัสหน่วยงาน (UUID)
+        example: 01a24636-...
+        type: string
+      groupName:
+        description: กลุ่มงานที่กำกับดูแล
+        example: กลุ่มงานที่ 1
+        type: string
+      requestTypes:
+        additionalProperties:
+          $ref: '#/definitions/handlers.surveyCell'
+        description: ยอดคำขอฯ แยกตามประเภทคำขอฯ
+        type: object
+      responsibleName:
+        description: ชื่อเจ้าหน้าที่ผู้รับผิดชอบพื้นที่
+        example: เจ้าหน้าที่ 1
+        type: string
+      shortName:
+        description: ชื่อย่อหน่วยงาน
+        example: สพม.กทม.1
+        type: string
+      totalPersons:
+        description: จำนวนรายบุคคลรวมของหน่วยงาน
+        example: 18
+        type: integer
+      totalRequests:
+        description: จำนวนคำขอฯ รวมของหน่วยงาน
+        example: 3
+        type: integer
+      unitName:
+        description: ชื่อเต็มหน่วยงาน
+        example: สพม.กรุงเทพมหานคร เขต 1
+        type: string
+    type: object
+  handlers.categoryStat:
+    properties:
+      category:
+        description: รหัสรูปแบบเอกสาร (ORDER, REQUEST, MEETING_MINUTES, OTHER)
+        example: ORDER
+        type: string
+      count:
+        description: จำนวนรายการในรูปแบบเอกสารนี้
+        example: 530
+        type: integer
+      label:
+        description: ชื่อรูปแบบเอกสารภาษาไทย
+        example: คำสั่ง
+        type: string
+      personCount:
+        description: จำนวนรายบุคคลรวม
+        example: 4200
+        type: integer
+    type: object
+  handlers.documentCategoryRequest:
+    properties:
+      code:
+        description: รหัสรูปแบบเอกสาร (ระบบสร้างให้อัตโนมัติหากไม่ระบุ)
+        example: CIRCULAR
+        type: string
+      description:
+        description: คำอธิบายเพิ่มเติม
+        example: หนังสือแจ้งเวียนหน่วยงาน
+        type: string
+      isActive:
+        description: สถานะเปิดใช้งาน
+        example: true
+        type: boolean
+      name:
+        description: ชื่อรูปแบบเอกสาร / หนังสือราชการ
+        example: หนังสือเวียน
+        type: string
+      sortOrder:
+        description: ลำดับการแสดงผล
+        example: 5
+        type: integer
+    required:
+    - name
+    type: object
+  handlers.governanceMetric:
+    properties:
+      insight:
+        description: คำอธิบายสรุปผล
+        example: แนวโน้มดีขึ้นกว่าช่วงก่อน
+        type: string
+      key:
+        description: รหัสตัวชี้วัด
+        example: completion_rate
+        type: string
+      label:
+        description: ชื่อตัวชี้วัดภาษาไทย
+        example: อัตราการดำเนินการแล้วเสร็จ
+        type: string
+      unit:
+        description: หน่วยวัด
+        example: '%'
+        type: string
+      value:
+        description: ค่าตัวชี้วัด
+        example: 78.5
+        type: number
+    type: object
+  handlers.groupStat:
+    properties:
+      count:
+        description: จำนวนคำสั่งในกลุ่มงาน
+        example: 170
+        type: integer
+      groupId:
+        description: รหัสกลุ่มงาน (ค่าว่างหมายถึงไม่ระบุกลุ่ม)
+        example: 01a23ac6-cf53-7820-9fe6-613bf2cfc01b
+        type: string
+      groupName:
+        description: ชื่อกลุ่มงาน
+        example: กลุ่มงานที่ 1
+        type: string
+      personCount:
+        description: จำนวนรายบุคคลรวมในกลุ่มงาน
+        example: 1361
+        type: integer
     type: object
   handlers.loginInput:
     properties:
@@ -44,16 +461,1037 @@ definitions:
     - password
     - username
     type: object
-  handlers.updateStatusInput:
+  handlers.monthlyRequestSurveyRow:
     properties:
-      note:
-        example: เอกสารครบถ้วน รอตรวจสอบเชิงลึก
+      month:
+        description: เลขเดือน (1–12)
+        example: 10
+        type: integer
+      monthName:
+        description: ชื่อเดือนภาษาไทย
+        example: ตุลาคม
+        type: string
+      requestTypes:
+        additionalProperties:
+          $ref: '#/definitions/handlers.surveyCell'
+        description: ยอดคำขอฯ แยกตามประเภทคำขอฯ
+        type: object
+      totalPersons:
+        description: จำนวนรายบุคคลรวมทั้งเดือน
+        example: 180
+        type: integer
+      totalRequests:
+        description: จำนวนคำขอฯ รวมทั้งเดือน
+        example: 24
+        type: integer
+      yearBE:
+        description: ปี พ.ศ.
+        example: 2569
+        type: integer
+    type: object
+  handlers.monthlySurveyResponse:
+    properties:
+      fiscalYear:
+        description: ปีงบประมาณไทย (พ.ศ.)
+        example: 2570
+        type: integer
+      groupName:
+        description: ชื่อกลุ่มงานของผู้ดูรายงาน
+        example: กลุ่มงานที่ 1
+        type: string
+      groups:
+        description: ตัวเลือกกลุ่มงาน (สำหรับ DIRECTOR/ADMIN)
+        items:
+          $ref: '#/definitions/handlers.surveyGroupOption'
+        type: array
+      months:
+        description: ตารางคำสั่งรายเดือน (ต.ค.–ก.ย.)
+        items:
+          $ref: '#/definitions/handlers.monthlySurveyRow'
+        type: array
+      orderByAgency:
+        description: ตารางคำสั่งแยกตามพื้นที่รับผิดชอบ
+        items:
+          $ref: '#/definitions/handlers.agencyOrderSurveyRow'
+        type: array
+      orderByAgencyTotals:
+        allOf:
+        - $ref: '#/definitions/handlers.agencyOrderSurveyRow'
+        description: แถวรวมคำสั่งแยกตามพื้นที่
+      orderTypeColumns:
+        description: รายชื่อคอลัมน์ 13 ประเภทคำสั่ง
+        items:
+          type: string
+        type: array
+      requestByAgency:
+        description: ตารางคำขอฯ แยกตามพื้นที่รับผิดชอบ
+        items:
+          $ref: '#/definitions/handlers.agencyRequestSurveyRow'
+        type: array
+      requestByAgencyTotals:
+        allOf:
+        - $ref: '#/definitions/handlers.agencyRequestSurveyRow'
+        description: แถวรวมคำขอฯ แยกตามพื้นที่
+      requestMonths:
+        description: ตารางคำขอฯ รายเดือน (ต.ค.–ก.ย.)
+        items:
+          $ref: '#/definitions/handlers.monthlyRequestSurveyRow'
+        type: array
+      requestTotals:
+        allOf:
+        - $ref: '#/definitions/handlers.monthlyRequestSurveyRow'
+        description: แถวรวมคำขอฯ ทั้งปีงบประมาณ
+      requestTypeColumns:
+        description: รายชื่อคอลัมน์ประเภทคำขอฯ
+        items:
+          type: string
+        type: array
+      responsibleName:
+        description: ชื่อผู้ดูรายงานหรือเจ้าหน้าที่ที่เลือก
+        example: หัวหน้า 1
+        type: string
+      staffSummaries:
+        description: ตารางสรุปรายเจ้าหน้าที่ในกลุ่ม
+        items:
+          $ref: '#/definitions/handlers.staffMonthlySurveySummary'
+        type: array
+      totals:
+        allOf:
+        - $ref: '#/definitions/handlers.monthlySurveyRow'
+        description: แถวรวมคำสั่งทั้งปีงบประมาณ
+    type: object
+  handlers.monthlySurveyRow:
+    properties:
+      meetingMinutes:
+        allOf:
+        - $ref: '#/definitions/handlers.surveyCell'
+        description: ยอดรวมรายงานการประชุมในเดือนนั้น
+      month:
+        description: เลขเดือน (1–12)
+        example: 10
+        type: integer
+      monthName:
+        description: ชื่อเดือนภาษาไทย
+        example: ตุลาคม
+        type: string
+      orderTypes:
+        additionalProperties:
+          $ref: '#/definitions/handlers.surveyCell'
+        description: ยอดคำสั่งแยกตาม 13 ประเภทคำสั่ง
+        type: object
+      requests:
+        allOf:
+        - $ref: '#/definitions/handlers.surveyCell'
+        description: ยอดรวมคำขอฯ ในเดือนนั้น
+      totalOrders:
+        description: จำนวนคำสั่งรวมทั้งเดือน
+        example: 80
+        type: integer
+      totalPersons:
+        description: จำนวนรายบุคคลรวมทั้งเดือน
+        example: 610
+        type: integer
+      yearBE:
+        description: ปี พ.ศ. ของเดือนนั้น
+        example: 2569
+        type: integer
+    type: object
+  handlers.myAssignedStat:
+    properties:
+      byStatus:
+        additionalProperties:
+          $ref: '#/definitions/handlers.staffStatusStat'
+        description: ยอดแยกตามรหัสสถานะ
+        type: object
+      total:
+        description: จำนวนคำสั่งที่ได้รับมอบหมายของตนเอง
+        example: 14
+        type: integer
+      totalPersons:
+        description: จำนวนรายบุคคลรวมของตนเอง
+        example: 52
+        type: integer
+    type: object
+  handlers.openDataGovernanceMeta:
+    properties:
+      classification:
+        description: ระดับชั้นข้อมูล (สถิติรวมสาธารณะ)
+        example: PUBLIC_AGGREGATE
+        type: string
+      dataset:
+        description: รหัสชุดข้อมูลเปิดภาครัฐ
+        example: ocmd-monthly-agency-survey
+        type: string
+      fiscalYear:
+        description: ปีงบประมาณไทย (พ.ศ.)
+        example: 2570
+        type: integer
+      generatedAt:
+        description: วันเวลาที่สร้างชุดข้อมูล
+        example: "2026-12-13T21:50:00+07:00"
+        type: string
+      license:
+        description: สัญญาอนุญาตการใช้ข้อมูล
+        example: Open Government Data (Thailand)
+        type: string
+      periodEnd:
+        description: วันที่สิ้นสุดช่วงข้อมูล
+        example: "2027-09-30"
+        type: string
+      periodStart:
+        description: วันที่เริ่มต้นช่วงข้อมูล
+        example: "2026-10-01"
+        type: string
+      piiContained:
+        description: ยืนยันไม่มีข้อมูลส่วนบุคคล (false)
+        example: false
+        type: boolean
+      publisher:
+        description: หน่วยงานผู้เผยแพร่ข้อมูล
+        example: สำนักงาน ก.ค.ศ. (OTEPC)
+        type: string
+      schemaVersion:
+        description: เวอร์ชันโครงสร้างข้อมูล
+        example: 1.0.0
+        type: string
+    type: object
+  handlers.progressOrderRow:
+    properties:
+      assigneeName:
+        description: ชื่อผู้รับผิดชอบ (null หากยังไม่มอบหมาย)
+        example: เจ้าหน้าที่ตรวจสอบ 1
+        type: string
+      createdAt:
+        description: วันเวลาที่สร้างรายการ
+        type: string
+      daysElapsed:
+        description: จำนวนวันที่ผ่านไปนับจากสร้างรายการ
+        example: 5
+        type: integer
+      groupName:
+        description: ชื่อกลุ่มงานที่รับผิดชอบ
+        example: กลุ่มงานที่ 1
+        type: string
+      id:
+        description: รหัสอ้างอิงคำสั่ง (UUID)
+        example: 01a26b40-9858-7958-a21d-c1f2a7b8161c
+        type: string
+      orderCode:
+        description: รหัสติดตามคำสั่งในระบบ
+        example: oCMD-C-70-OBEC01-0001
         type: string
       status:
+        allOf:
+        - $ref: '#/definitions/models.OrderStatus'
+        description: รหัสสถานะปัจจุบัน
+        example: AUDITING
+      statusHistory:
+        description: ประวัติการเปลี่ยนสถานะเรียงตามเวลา
+        items:
+          $ref: '#/definitions/models.StatusHistory'
+        type: array
+      statusLabel:
+        description: ชื่อสถานะภาษาไทย
+        example: อยู่ระหว่างตรวจสอบข้อมูล
+        type: string
+      subject:
+        description: ชื่อเรื่องคำสั่ง
+        example: ขออนุมัติเลื่อนวิทยฐานะ
+        type: string
+      unitName:
+        description: ชื่อหน่วยงานเจ้าของเรื่อง
+        example: สพม.กรุงเทพมหานคร เขต 1
+        type: string
+    type: object
+  handlers.publicAgencyOrderRow:
+    properties:
+      affiliationCode:
+        description: รหัสสังกัดหน่วยงาน
+        example: OBEC01
+        type: string
+      orderTypes:
+        additionalProperties:
+          $ref: '#/definitions/handlers.surveyCell'
+        description: ยอดคำสั่งแยกตาม 13 ประเภทคำสั่ง
+        type: object
+      parentAffiliation:
+        description: สังกัดหลัก (เช่น OBEC, OVEC)
+        example: OBEC
+        type: string
+      shortName:
+        description: ชื่อย่อหน่วยงาน
+        example: สพม.กทม.1
+        type: string
+      totalOrders:
+        description: จำนวนคำสั่งรวมของหน่วยงาน
+        example: 5
+        type: integer
+      totalPersons:
+        description: จำนวนรายบุคคลรวมของหน่วยงาน
+        example: 32
+        type: integer
+      unitName:
+        description: ชื่อเต็มหน่วยงาน
+        example: สพม.กรุงเทพมหานคร เขต 1
+        type: string
+    type: object
+  handlers.publicAgencyRequestRow:
+    properties:
+      affiliationCode:
+        description: รหัสสังกัดหน่วยงาน
+        example: OBEC01
+        type: string
+      parentAffiliation:
+        description: สังกัดหลัก
+        example: OBEC
+        type: string
+      requestTypes:
+        additionalProperties:
+          $ref: '#/definitions/handlers.surveyCell'
+        description: ยอดคำขอฯ แยกตามประเภทคำขอฯ
+        type: object
+      shortName:
+        description: ชื่อย่อหน่วยงาน
+        example: สพม.กทม.1
+        type: string
+      totalPersons:
+        description: จำนวนรายบุคคลรวมของหน่วยงาน
+        example: 18
+        type: integer
+      totalRequests:
+        description: จำนวนคำขอฯ รวมของหน่วยงาน
+        example: 3
+        type: integer
+      unitName:
+        description: ชื่อเต็มหน่วยงาน
+        example: สพม.กรุงเทพมหานคร เขต 1
+        type: string
+    type: object
+  handlers.publicMonthlySurveyResponse:
+    properties:
+      metadata:
+        allOf:
+        - $ref: '#/definitions/handlers.openDataGovernanceMeta'
+        description: ข้อมูลกำกับชุดข้อมูลเปิด (Open Data Metadata)
+      orderByAgency:
+        description: ตารางคำสั่งแยกตามหน่วยงาน
+        items:
+          $ref: '#/definitions/handlers.publicAgencyOrderRow'
+        type: array
+      orderByAgencyTotals:
+        allOf:
+        - $ref: '#/definitions/handlers.publicAgencyOrderRow'
+        description: แถวรวมคำสั่งแยกตามหน่วยงาน
+      orderMonths:
+        description: ตารางคำสั่งรายเดือน (ต.ค.–ก.ย.)
+        items:
+          $ref: '#/definitions/handlers.monthlySurveyRow'
+        type: array
+      orderTotals:
+        allOf:
+        - $ref: '#/definitions/handlers.monthlySurveyRow'
+        description: แถวรวมคำสั่งทั้งปีงบประมาณ
+      orderTypeColumns:
+        description: รายชื่อคอลัมน์ 13 ประเภทคำสั่ง
+        items:
+          type: string
+        type: array
+      requestByAgency:
+        description: ตารางคำขอฯ แยกตามหน่วยงาน
+        items:
+          $ref: '#/definitions/handlers.publicAgencyRequestRow'
+        type: array
+      requestByAgencyTotals:
+        allOf:
+        - $ref: '#/definitions/handlers.publicAgencyRequestRow'
+        description: แถวรวมคำขอฯ แยกตามหน่วยงาน
+      requestMonths:
+        description: ตารางคำขอฯ รายเดือน (ต.ค.–ก.ย.)
+        items:
+          $ref: '#/definitions/handlers.monthlyRequestSurveyRow'
+        type: array
+      requestTotals:
+        allOf:
+        - $ref: '#/definitions/handlers.monthlyRequestSurveyRow'
+        description: แถวรวมคำขอฯ ทั้งปีงบประมาณ
+      requestTypeColumns:
+        description: รายชื่อคอลัมน์ประเภทคำขอฯ
+        items:
+          type: string
+        type: array
+    type: object
+  handlers.publicOrderDrillItem:
+    properties:
+      createdAt:
+        description: วันที่สร้างรายการ
+        example: "2026-12-13"
+        type: string
+      daysOpen:
+        description: จำนวนวันที่เปิดเรื่องมาแล้ว
+        example: 5
+        type: integer
+      id:
+        description: รหัสคำสั่ง (UUID)
+        example: 01a26b40-...
+        type: string
+      orderCode:
+        description: รหัสติดตามคำสั่ง
+        example: oCMD-C-70-OBEC01-0001
+        type: string
+      status:
+        description: รหัสสถานะ
         example: AUDITING
         type: string
-    required:
-    - status
+      statusLabel:
+        description: ชื่อสถานะภาษาไทย
+        example: อยู่ระหว่างตรวจสอบข้อมูล
+        type: string
+      subject:
+        description: ชื่อเรื่องคำสั่ง
+        example: ขออนุมัติเลื่อนวิทยฐานะ
+        type: string
+      unitName:
+        description: ชื่อหน่วยงาน
+        example: สพม.กรุงเทพมหานคร เขต 1
+        type: string
+    type: object
+  handlers.publicScoreCard:
+    properties:
+      byStatus:
+        description: จำนวนคำสั่งแยกตามสถานะ
+        items:
+          $ref: '#/definitions/handlers.scoreCardStatusItem'
+        type: array
+      compare:
+        allOf:
+        - $ref: '#/definitions/handlers.scoreCardCompare'
+        description: ตัวเลขเปรียบเทียบกับช่วงเวลาก่อนหน้า
+      compareTo:
+        description: ป้ายชื่อช่วงเวลาก่อนหน้าสำหรับเปรียบเทียบ
+        example: ช่วงเวลาก่อนหน้า
+        type: string
+      metrics:
+        description: ตัวชี้วัดธรรมาภิบาลข้อมูล
+        items:
+          $ref: '#/definitions/handlers.governanceMetric'
+        type: array
+      monthly:
+        description: แนวโน้มคำสั่งรายเดือน
+        items:
+          $ref: '#/definitions/handlers.scoreCardMonthItem'
+        type: array
+      overview:
+        allOf:
+        - $ref: '#/definitions/handlers.scoreCardOverview'
+        description: ภาพรวมตัวเลขสำคัญในช่วงเวลาปัจจุบัน
+      period:
+        description: ป้ายชื่อช่วงเวลาที่เลือก
+        example: 6 เดือนล่าสุด
+        type: string
+      updatedAt:
+        description: วันเวลาที่ประมวลผลล่าสุด
+        example: "2026-12-13T21:50:00+07:00"
+        type: string
+    type: object
+  handlers.scoreCardCompare:
+    properties:
+      completedOrders:
+        description: จำนวนคำสั่งที่เสนอ อ.ก.ค.ศ. แล้วในช่วงเวลาก่อนหน้า
+        example: 85
+        type: integer
+      completionRate:
+        description: อัตราการดำเนินการแล้วเสร็จในช่วงเวลาก่อนหน้า (ร้อยละ)
+        example: 70.83
+        type: number
+      from:
+        description: วันที่เริ่มต้นของช่วงเวลาก่อนหน้า (YYYY-MM-DD)
+        example: "2025-12-01"
+        type: string
+      inProgressOrders:
+        description: จำนวนคำสั่งที่อยู่ระหว่างดำเนินการในช่วงเวลาก่อนหน้า
+        example: 30
+        type: integer
+      to:
+        description: วันที่สิ้นสุดของช่วงเวลาก่อนหน้า (YYYY-MM-DD)
+        example: "2026-05-31"
+        type: string
+      totalOrders:
+        description: จำนวนคำสั่งทั้งหมดในช่วงเวลาก่อนหน้า
+        example: 120
+        type: integer
+      waitingApproval:
+        description: จำนวนคำสั่งที่รอความเห็นชอบในช่วงเวลาก่อนหน้า
+        example: 5
+        type: integer
+    type: object
+  handlers.scoreCardMonthItem:
+    properties:
+      completed:
+        description: จำนวนคำสั่งที่เสนอ อ.ก.ค.ศ. แล้ว
+        example: 85
+        type: integer
+      month:
+        description: เดือน (รูปแบบ YYYY-MM)
+        example: 2026-12
+        type: string
+      total:
+        description: จำนวนคำสั่งทั้งหมดในเดือน
+        example: 120
+        type: integer
+    type: object
+  handlers.scoreCardOverview:
+    properties:
+      completedOrders:
+        description: จำนวนคำสั่งที่เสนอ อ.ก.ค.ศ. แล้ว
+        example: 420
+        type: integer
+      completionRate:
+        description: อัตราการดำเนินการแล้วเสร็จ (ร้อยละ)
+        example: 50.36
+        type: number
+      inProgressOrders:
+        description: จำนวนคำสั่งที่อยู่ระหว่างดำเนินการ
+        example: 350
+        type: integer
+      totalOrders:
+        description: จำนวนคำสั่งทั้งหมดในระบบ
+        example: 834
+        type: integer
+      waitingApproval:
+        description: จำนวนคำสั่งที่รอความเห็นชอบ
+        example: 64
+        type: integer
+    type: object
+  handlers.scoreCardStatusItem:
+    properties:
+      count:
+        description: จำนวนคำสั่งในสถานะนี้
+        example: 45
+        type: integer
+      label:
+        description: ชื่อสถานะภาษาไทย
+        example: อยู่ระหว่างตรวจสอบข้อมูล
+        type: string
+      status:
+        description: รหัสสถานะคำสั่ง
+        example: AUDITING
+        type: string
+    type: object
+  handlers.staffMonthlySurveySummary:
+    properties:
+      fullname:
+        description: ชื่อ-นามสกุลเจ้าหน้าที่
+        example: เจ้าหน้าที่ 1
+        type: string
+      meetingMinutes:
+        allOf:
+        - $ref: '#/definitions/handlers.surveyCell'
+        description: ยอดรวมรายงานการประชุม
+      orderTypes:
+        additionalProperties:
+          $ref: '#/definitions/handlers.surveyCell'
+        description: ยอดคำสั่งแยกตาม 13 ประเภทคำสั่ง
+        type: object
+      requests:
+        allOf:
+        - $ref: '#/definitions/handlers.surveyCell'
+        description: ยอดรวมคำขอฯ
+      staffId:
+        description: รหัสเจ้าหน้าที่ (UUID)
+        example: 01a24049-...
+        type: string
+      totalOrders:
+        description: จำนวนคำสั่งรวมของเจ้าหน้าที่
+        example: 35
+        type: integer
+      totalPersons:
+        description: จำนวนรายบุคคลรวมของเจ้าหน้าที่
+        example: 220
+        type: integer
+    type: object
+  handlers.staffStat:
+    properties:
+      byStatus:
+        additionalProperties:
+          $ref: '#/definitions/handlers.staffStatusStat'
+        description: ยอดแยกตามรหัสสถานะ
+        type: object
+      fullname:
+        description: ชื่อ-นามสกุลเจ้าหน้าที่
+        example: เจ้าหน้าที่ 1
+        type: string
+      staffId:
+        description: รหัสเจ้าหน้าที่ (UUID)
+        example: 01a24049-...
+        type: string
+      total:
+        description: จำนวนคำสั่งที่ได้รับมอบหมายทั้งหมด
+        example: 25
+        type: integer
+      totalPersons:
+        description: จำนวนรายบุคคลรวมที่รับผิดชอบ
+        example: 110
+        type: integer
+    type: object
+  handlers.staffStatusStat:
+    properties:
+      count:
+        description: จำนวนคำสั่งในสถานะนี้
+        example: 12
+        type: integer
+      personCount:
+        description: จำนวนรายบุคคลในสถานะนี้
+        example: 48
+        type: integer
+    type: object
+  handlers.summaryData:
+    properties:
+      byCategory:
+        description: ยอดสรุปแยกตามรูปแบบเอกสาร
+        items:
+          $ref: '#/definitions/handlers.categoryStat'
+        type: array
+      byGroup:
+        description: ยอดสรุปแยกตามกลุ่มงาน
+        items:
+          $ref: '#/definitions/handlers.groupStat'
+        type: array
+      byStaff:
+        description: ยอดสรุปรายเจ้าหน้าที่ (เฉพาะ HEAD/DIRECTOR/ADMIN)
+        items:
+          $ref: '#/definitions/handlers.staffStat'
+        type: array
+      byStatus:
+        additionalProperties:
+          type: integer
+        description: จำนวนคำสั่งแยกตามสถานะ
+        type: object
+      byStatusPersons:
+        additionalProperties:
+          type: integer
+        description: จำนวนรายบุคคลแยกตามสถานะ
+        type: object
+      byType:
+        additionalProperties:
+          type: integer
+        description: จำนวนคำสั่งแยกตามประเภท (key -> count)
+        type: object
+      byTypeStats:
+        description: ยอดสรุปแยกตามประเภท (คำสั่งและราย)
+        items:
+          $ref: '#/definitions/handlers.typeStat'
+        type: array
+      from:
+        description: วันเวลาเริ่มต้นช่วงข้อมูล
+        type: string
+      label:
+        description: ป้ายชื่อช่วงเวลาที่สรุปผล
+        example: ปีงบประมาณ 2570
+        type: string
+      myAssigned:
+        allOf:
+        - $ref: '#/definitions/handlers.myAssignedStat'
+        description: ยอดงานที่ได้รับมอบหมายของตนเอง (CLERK/STAFF/HEAD)
+      to:
+        description: วันเวลาสิ้นสุดช่วงข้อมูล
+        type: string
+      total:
+        description: จำนวนคำสั่งทั้งหมดในช่วงเวลา
+        example: 834
+        type: integer
+      totalPersons:
+        description: จำนวนรายบุคคลทั้งหมดในช่วงเวลา
+        example: 6590
+        type: integer
+    type: object
+  handlers.surveyCell:
+    properties:
+      count:
+        description: จำนวนคำสั่งหรือคำขอฯ
+        example: 12
+        type: integer
+      personCount:
+        description: จำนวนรายบุคคลรวม
+        example: 45
+        type: integer
+    type: object
+  handlers.surveyGroupOption:
+    properties:
+      groupName:
+        description: ชื่อกลุ่มงาน
+        example: กลุ่มงานที่ 1
+        type: string
+      id:
+        description: รหัสกลุ่มงาน (UUID)
+        example: 01a23ac6-cf53-7820-9fe6-613bf2cfc01b
+        type: string
+    type: object
+  handlers.typeStat:
+    properties:
+      count:
+        description: จำนวนคำสั่ง
+        example: 180
+        type: integer
+      orderType:
+        description: ชื่อประเภทคำสั่ง
+        example: วิทยฐานะ
+        type: string
+      personCount:
+        description: จำนวนรายบุคคลรวม
+        example: 1240
+        type: integer
+    type: object
+  models.Agency:
+    properties:
+      affiliationCode:
+        type: string
+      createdAt:
+        type: string
+      deletedById:
+        description: UserID who deleted this
+        type: string
+      group:
+        $ref: '#/definitions/models.Group'
+      groupId:
+        type: string
+      id:
+        type: string
+      parentAffiliation:
+        description: OBEC, OVEC, NLA, OPS
+        type: string
+      shortName:
+        type: string
+      unitName:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  models.DocumentCategory:
+    enum:
+    - ORDER
+    - REQUEST
+    - MEETING_MINUTES
+    - OTHER
+    type: string
+    x-enum-varnames:
+    - DocCategoryOrder
+    - DocCategoryRequest
+    - DocCategoryMeetingMinutes
+    - DocCategoryOther
+  models.DocumentCategoryItem:
+    properties:
+      code:
+        type: string
+      createdAt:
+        type: string
+      deletedById:
+        description: UserID who deleted this
+        type: string
+      description:
+        type: string
+      id:
+        type: string
+      isActive:
+        type: boolean
+      name:
+        type: string
+      sortOrder:
+        type: integer
+      updatedAt:
+        type: string
+    type: object
+  models.FileLog:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        type: string
+      deletedById:
+        description: UserID who deleted this
+        type: string
+      fileName:
+        type: string
+      fileToken:
+        type: string
+      id:
+        type: string
+      orderId:
+        type: string
+      updatedAt:
+        type: string
+      version:
+        type: integer
+    type: object
+  models.Group:
+    properties:
+      assignmentMode:
+        description: AUTO_STAFF | HEAD_ASSIGN
+        type: string
+      createdAt:
+        type: string
+      deletedById:
+        description: UserID who deleted this
+        type: string
+      description:
+        type: string
+      groupName:
+        type: string
+      id:
+        type: string
+      isDeleted:
+        description: 'IsDeleted: null = active, "AGENT" = ลบโดย agent, "<userID>"
+          = ลบโดยผู้ใช้'
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  models.Order:
+    properties:
+      affiliation:
+        description: สพฐ, สอศ, สกร, สป.ศธ
+        type: string
+      assignedTo:
+        $ref: '#/definitions/models.User'
+      assignedToId:
+        type: string
+      attachmentTokens:
+        items:
+          type: string
+        type: array
+      batchId:
+        type: string
+      createdAt:
+        type: string
+      createdBy:
+        $ref: '#/definitions/models.User'
+      createdById:
+        type: string
+      criteriaCircular:
+        description: ว.9/2564, ว.10/2564, ว.11/2564, ว.12/2564
+        type: string
+      data:
+        type: string
+      deletedById:
+        description: UserID who deleted this
+        type: string
+      documentCategory:
+        $ref: '#/definitions/models.DocumentCategory'
+      dueDate:
+        description: SLA & Planning
+        type: string
+      fileHistory:
+        items:
+          $ref: '#/definitions/models.FileLog'
+        type: array
+      groupId:
+        type: string
+      headAssignedById:
+        type: string
+      id:
+        type: string
+      mainFileToken:
+        description: File versioning
+        type: string
+      orderCode:
+        type: string
+      orderDate:
+        type: string
+      orderNo:
+        type: string
+      orderType:
+        description: Legacy string field
+        type: string
+      orderTypeId:
+        type: string
+      orderTypeRef:
+        $ref: '#/definitions/models.OrderType'
+      personCount:
+        type: integer
+      slaStatus:
+        description: NORMAL, NEAR_DUE, OVERDUE
+        type: string
+      status:
+        $ref: '#/definitions/models.OrderStatus'
+      statusHistory:
+        items:
+          $ref: '#/definitions/models.StatusHistory'
+        type: array
+      subject:
+        type: string
+      unit:
+        $ref: '#/definitions/models.Agency'
+      unitId:
+        type: string
+      updatedAt:
+        type: string
+      witthayatanaDetails:
+        type: string
+    type: object
+  models.OrderStatus:
+    enum:
+    - DRAFT
+    - RECEIVED
+    - ASSIGNED
+    - AUDITING
+    - AUDIT_FINISHED
+    - REQUESTING_INFO
+    - INFO_RECEIVED
+    - WAITING_APPROVAL
+    - PROPOSED
+    type: string
+    x-enum-varnames:
+    - StatusDraft
+    - StatusReceived
+    - StatusAssigned
+    - StatusAuditing
+    - StatusAuditFinished
+    - StatusRequestingInfo
+    - StatusInfoReceived
+    - StatusWaitingApproval
+    - StatusProposed
+  models.OrderType:
+    properties:
+      createdAt:
+        type: string
+      deletedById:
+        description: UserID who deleted this
+        type: string
+      description:
+        type: string
+      id:
+        type: string
+      isActive:
+        type: boolean
+      sortOrder:
+        type: integer
+      typeName:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  models.Role:
+    enum:
+    - ADMIN
+    - DIRECTOR
+    - HEAD
+    - STAFF
+    - CLERK
+    - AGENCY
+    - SWAGGER
+    type: string
+    x-enum-varnames:
+    - RoleAdmin
+    - RoleDirector
+    - RoleHead
+    - RoleStaff
+    - RoleClerk
+    - RoleAgency
+    - RoleSwagger
+  models.StatusActor:
+    properties:
+      fullname:
+        type: string
+      role:
+        $ref: '#/definitions/models.Role'
+    type: object
+  models.StatusHistory:
+    properties:
+      changedBy:
+        type: string
+      changedByUser:
+        allOf:
+        - $ref: '#/definitions/models.StatusActor'
+        description: ChangedByUser is filled by handlers for display; it is not stored.
+      createdAt:
+        type: string
+      deletedById:
+        description: UserID who deleted this
+        type: string
+      fromStatus:
+        $ref: '#/definitions/models.OrderStatus'
+      id:
+        type: string
+      note:
+        type: string
+      orderId:
+        type: string
+      toStatus:
+        $ref: '#/definitions/models.OrderStatus'
+      updatedAt:
+        type: string
+    type: object
+  models.User:
+    properties:
+      affiliationSource:
+        description: MANUAL | EDUID
+        type: string
+      agency:
+        $ref: '#/definitions/models.Agency'
+      agencyId:
+        type: string
+      createdAt:
+        type: string
+      deletedById:
+        description: UserID who deleted this
+        type: string
+      email:
+        type: string
+      employeeCode:
+        type: string
+      failedAttempts:
+        type: integer
+      firstNameEn:
+        type: string
+      firstNameTh:
+        type: string
+      fullname:
+        type: string
+      gender:
+        type: string
+      group:
+        $ref: '#/definitions/models.Group'
+      groupId:
+        type: string
+      id:
+        type: string
+      isActive:
+        type: boolean
+      lastNameEn:
+        type: string
+      lastNameTh:
+        type: string
+      lockedUntil:
+        type: string
+      middleNameEn:
+        type: string
+      middleNameTh:
+        type: string
+      mustChangePassword:
+        type: boolean
+      nickname:
+        type: string
+      passkeyEnabled:
+        type: boolean
+      personnelType:
+        type: string
+      phone:
+        type: string
+      positionLevel:
+        type: string
+      positionTitle:
+        type: string
+      role:
+        $ref: '#/definitions/models.Role'
+      titleEn:
+        type: string
+      titleTh:
+        type: string
+      twoFactorEnabled:
+        type: boolean
+      updatedAt:
+        type: string
+      username:
+        type: string
     type: object
 host: localhost:8090
 info:
@@ -62,21 +1500,213 @@ info:
     name: API Support
     url: https://www.otepc.go.th
   description: API สำหรับระบบกำกับ ติดตาม ตรวจสอบ การบริหารงานบุคคล (สำนักงาน ก.ค.ศ.)
+    — อนุญาตให้เข้าถึงเอกสาร Swagger เฉพาะผู้ดูแลระบบ (ADMIN) ที่ผ่านการยืนยันตัวตนแล้วเท่านั้น
   license:
     name: Apache 2.0
     url: http://www.apache.org/licenses/LICENSE-2.0.html
   termsOfService: http://swagger.io/terms/
   title: oCMD Platform API
-  version: "1.0"
+  version: "1.55"
 paths:
+  /admin/document-categories:
+    get:
+      description: ดึงรายการรูปแบบเอกสาร / หนังสือราชการทั้งหมดรวมถึงรายการที่ปิดใช้งาน
+        สำหรับหน้าจัดการข้อมูลพื้นฐานของ Admin
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: รายการรูปแบบเอกสารทั้งหมด
+          schema:
+            $ref: '#/definitions/handlers.DocumentCategoriesResponse'
+        "401":
+          description: ยังไม่ได้เข้าสู่ระบบ
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: เฉพาะผู้ดูแลระบบ (ADMIN)
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: ดึงข้อมูลรูปแบบเอกสารไม่สำเร็จ
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - CookieAuth: []
+      summary: ดึงรายการรูปแบบเอกสารทั้งหมด (Admin)
+      tags:
+      - รูปแบบเอกสาร (Document Categories)
+    post:
+      consumes:
+      - application/json
+      description: สร้างรูปแบบเอกสาร / หนังสือราชการใหม่ หรือกู้คืนรหัสที่เคยถูกลบแบบ
+        Soft Delete
+      parameters:
+      - description: ข้อมูลรูปแบบเอกสารที่ต้องการสร้าง
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.documentCategoryRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: สร้างรูปแบบเอกสารสำเร็จ
+          schema:
+            $ref: '#/definitions/handlers.DocumentCategoryItemResponse'
+        "400":
+          description: ข้อมูลไม่ครบถ้วน
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: ยังไม่ได้เข้าสู่ระบบ
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: เฉพาะผู้ดูแลระบบ (ADMIN)
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: รหัสรูปแบบเอกสารซ้ำในระบบ
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: สร้างรูปแบบเอกสารไม่สำเร็จ
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - CookieAuth: []
+      summary: สร้างรูปแบบเอกสารใหม่ (Admin)
+      tags:
+      - รูปแบบเอกสาร (Document Categories)
+  /admin/document-categories/{id}:
+    delete:
+      description: ลบข้อมูลรูปแบบเอกสารแบบ Soft Delete (ไม่อนุญาตให้ลบรูปแบบมาตรฐานหรือรายการที่ถูกใช้งานอยู่)
+      parameters:
+      - description: รหัสรูปแบบเอกสาร (UUID)
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: ลบข้อมูลเรียบร้อยแล้ว
+          schema:
+            $ref: '#/definitions/handlers.MessageResponse'
+        "401":
+          description: ยังไม่ได้เข้าสู่ระบบ
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: เฉพาะผู้ดูแลระบบ (ADMIN)
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: ไม่พบรูปแบบเอกสาร
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: ไม่สามารถลบรูปแบบมาตรฐานหรือรายการที่มีการใช้งานอยู่
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: ลบรูปแบบเอกสารไม่สำเร็จ
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - CookieAuth: []
+      summary: ลบรูปแบบเอกสาร (Admin)
+      tags:
+      - รูปแบบเอกสาร (Document Categories)
+    put:
+      consumes:
+      - application/json
+      description: แก้ไขชื่อ คำอธิบาย ลำดับ หรือสถานะเปิดใช้งานของรูปแบบเอกสาร (ไม่สามารถเปลี่ยนรหัสมาตรฐานหรือปิดใช้งาน
+        ORDER)
+      parameters:
+      - description: รหัสรูปแบบเอกสาร (UUID)
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: ข้อมูลที่ต้องการแก้ไข
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.documentCategoryRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: อัปเดตรูปแบบเอกสารสำเร็จ
+          schema:
+            $ref: '#/definitions/handlers.DocumentCategoryItemResponse'
+        "400":
+          description: ข้อมูลไม่ถูกต้อง
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "401":
+          description: ยังไม่ได้เข้าสู่ระบบ
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: เฉพาะผู้ดูแลระบบ (ADMIN)
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "404":
+          description: ไม่พบรูปแบบเอกสาร
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "409":
+          description: ขัดแย้งกับกฎข้อมูลมาตรฐานหรือมีการใช้งานอยู่
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: อัปเดตรูปแบบเอกสารไม่สำเร็จ
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - CookieAuth: []
+      summary: แก้ไขรูปแบบเอกสาร (Admin)
+      tags:
+      - รูปแบบเอกสาร (Document Categories)
+  /analytics/strategic:
+    get:
+      description: วิเคราะห์ระยะเวลาดำเนินการเฉลี่ยของคำสั่งที่เสนอ อ.ก.ค.ศ. แล้วแยกตามกลุ่มงาน
+        และจัดอันดับ 10 หน่วยงานที่มีการขอข้อมูลเพิ่มเติม/ส่งกลับสูงสุด (เฉพาะ ADMIN
+        และ DIRECTOR)
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: ข้อมูลวิเคราะห์เชิงยุทธศาสตร์
+          schema:
+            $ref: '#/definitions/handlers.StrategicInsightsResponse'
+        "401":
+          description: ยังไม่ได้เข้าสู่ระบบ
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: ไม่มีสิทธิ์เข้าถึง
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: รายงานวิเคราะห์เชิงยุทธศาสตร์และคอขวด (Strategic Analytics)
+      tags:
+      - รายงานและสถิติ
   /auth/login:
     post:
       consumes:
       - application/json
       description: ตรวจสอบสิทธิ์ผู้ใช้งานและออก JWT Token (Access & Refresh) ผ่าน
-        HTTP-only Cookies พร้อมระบบป้องกัน Anti-timing attacks
+        HttpOnly Cookies (ใช้สำหรับเข้าถึง Swagger และ API ที่ต้องยืนยันตัวตน)
       parameters:
-      - description: User credentials
+      - description: ชื่อผู้ใช้และรหัสผ่าน
         in: body
         name: credentials
         required: true
@@ -86,122 +1716,579 @@ paths:
       - application/json
       responses:
         "200":
-          description: User profile and session
+          description: ข้อมูลผู้ใช้และสถานะเซสชัน
           schema:
             additionalProperties: true
             type: object
         "401":
-          description: Invalid credentials
+          description: ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      summary: ลงชื่อเข้าสู่ระบบ
+      tags:
+      - การยืนยันตัวตน
+  /auth/logout:
+    post:
+      description: ล้าง Cookie ยืนยันตัวตน (access_token และ refresh_token) ออกจากเบราว์เซอร์
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: ออกจากระบบสำเร็จ
           schema:
             additionalProperties: true
             type: object
-      summary: ลงชื่อเข้าสู่ระบบ
+      summary: ออกจากระบบ
       tags:
-      - Authentication
+      - การยืนยันตัวตน
+  /auth/me:
+    get:
+      description: ตรวจสอบสิทธิ์จาก JWT Cookie และคืนข้อมูลบัญชีผู้ใช้ บทบาท กลุ่มงาน
+        และหน่วยงานสังกัด
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: ข้อมูลผู้ใช้งานปัจจุบัน
+          schema:
+            additionalProperties: true
+            type: object
+        "401":
+          description: ยังไม่ได้เข้าสู่ระบบหรือโทเค็นหมดอายุ
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: ดึงข้อมูลผู้ใช้งานปัจจุบัน
+      tags:
+      - การยืนยันตัวตน
+  /config/document-categories:
+    get:
+      description: ดึงรายการรูปแบบเอกสาร / หนังสือราชการที่เปิดใช้งานอยู่สำหรับแบบฟอร์มและตัวกรองค้นหา
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: รายการรูปแบบเอกสารที่เปิดใช้งาน
+          schema:
+            $ref: '#/definitions/handlers.DocumentCategoriesResponse'
+        "401":
+          description: ยังไม่ได้เข้าสู่ระบบ
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: ดึงข้อมูลรูปแบบเอกสารไม่สำเร็จ
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - CookieAuth: []
+      summary: ดึงรายการรูปแบบเอกสารที่เปิดใช้งาน
+      tags:
+      - รูปแบบเอกสาร (Document Categories)
+  /files/history/{orderId}:
+    get:
+      description: ดึงประวัติการอัปโหลดและปรับปรุงเวอร์ชันไฟล์ทั้งหมดของคำสั่งที่ระบุ
+        (ตรวจสอบสิทธิ์การเข้าถึงคำสั่งก่อนส่งข้อมูล)
+      parameters:
+      - description: รหัสคำสั่ง (UUID)
+        in: path
+        name: orderId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: รายการประวัติเวอร์ชันไฟล์
+          schema:
+            $ref: '#/definitions/handlers.FileVersionHistoryResponse'
+        "401":
+          description: ยังไม่ได้เข้าสู่ระบบ
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: ไม่มีสิทธิ์เข้าถึงคำสั่งนี้
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: ดึงประวัติไฟล์ไม่สำเร็จ
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - CookieAuth: []
+      summary: ดึงประวัติเวอร์ชันไฟล์ของคำสั่ง
+      tags:
+      - ไฟล์และเอกสารแนบ
   /orders:
     get:
-      description: ดึงรายการคำสั่งตามสิทธิ์ของผู้ใช้งาน (Role-based access) พร้อมระบบค้นหาและกรองข้อมูล
+      description: ดึงรายการคำสั่งตามสิทธิ์ของผู้ใช้งานแต่ละบทบาท (AGENCY, CLERK,
+        STAFF, HEAD, DIRECTOR, ADMIN) รองรับการค้นหา ตัวกรองหลายค่า การซ่อนสถานะ และการแบ่งหน้าฝั่งเซิร์ฟเวอร์
+        (ส่ง all=true เพื่อดึงทั้งหมด)
       parameters:
-      - description: ค้นหาเลขที่หรือชื่อเรื่อง
+      - description: คำค้นหา (รหัสติดตาม, เลขที่คำสั่ง, ชื่อเรื่อง, ชื่อหน่วยงาน หรือเลขบัตรในข้อมูล)
         in: query
         name: search
         type: string
-      - description: กรองตามสถานะ
+      - description: กรองสถานะ (ระบุซ้ำหรือคั่นด้วยจุลภาคได้ เช่น DRAFT,RECEIVED)
         in: query
         name: status
         type: string
+      - description: สถานะที่ต้องการซ่อนออก (เช่น PROPOSED)
+        in: query
+        name: excludeStatus
+        type: string
+      - description: กรองรูปแบบเอกสาร (ORDER, REQUEST, MEETING_MINUTES, OTHER)
+        in: query
+        name: documentCategory
+        type: string
+      - description: กรองประเภทคำสั่ง (เช่น วิทยฐานะ)
+        in: query
+        name: orderType
+        type: string
+      - description: กรองรหัสหน่วยงาน (UUID)
+        in: query
+        name: unitId
+        type: string
+      - description: กรองรหัสกลุ่มงาน (UUID สำหรับ ADMIN/DIRECTOR)
+        in: query
+        name: groupId
+        type: string
+      - description: กำหนดเป็น true เพื่อดูเฉพาะรายการที่รอมอบหมายงาน (สำหรับ HEAD)
+        in: query
+        name: unassigned
+        type: string
+      - description: วันที่เริ่มต้น (YYYY-MM-DD)
+        in: query
+        name: from
+        type: string
+      - description: วันที่สิ้นสุด (YYYY-MM-DD)
+        in: query
+        name: to
+        type: string
+      - description: หมายเลขหน้า (เริ่มจาก 1)
+        in: query
+        name: page
+        type: integer
+      - description: จำนวนรายการต่อหน้า (ค่าเริ่มต้น 24, สูงสุด 100)
+        in: query
+        name: pageSize
+        type: integer
+      - description: ชื่อเรียกแทน pageSize
+        in: query
+        name: limit
+        type: integer
+      - description: กำหนดเป็น true เพื่อดึงข้อมูลทั้งหมดโดยไม่แบ่งหน้า (เช่น ส่งออก
+          Excel)
+        in: query
+        name: all
+        type: string
       produces:
       - application/json
       responses:
         "200":
-          description: List of orders
+          description: รายการคำสั่งและข้อมูลการแบ่งหน้า
+          schema:
+            $ref: '#/definitions/handlers.OrdersListResponse'
+        "401":
+          description: ยังไม่ได้เข้าสู่ระบบ
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: ดึงรายการคำสั่งและหนังสือราชการ
+      tags:
+      - คำสั่งและหนังสือราชการ
+  /orders/sla:
+    get:
+      description: สรุปจำนวนคำสั่งที่ยังไม่แล้วเสร็จแยกตามระดับ SLA (ปกติ, ใกล้ครบกำหนด,
+        เกินกำหนด) พร้อมรายการเร่งด่วนสูงสุด 50 รายการ (เฉพาะ ADMIN, DIRECTOR, HEAD)
+      parameters:
+      - description: กรองรหัสกลุ่มงาน (UUID สำหรับ ADMIN/DIRECTOR)
+        in: query
+        name: groupId
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: ข้อมูลสรุป SLA และรายการเร่งด่วน
+          schema:
+            $ref: '#/definitions/handlers.SLAOverviewResponse'
+        "401":
+          description: ยังไม่ได้เข้าสู่ระบบ
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: ไม่มีสิทธิ์เข้าถึง
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: รายงานภาพรวมสถานะ SLA ของคำสั่ง
+      tags:
+      - รายงานและสถิติ
+  /public/orders:
+    get:
+      description: ดึงรายการคำสั่งแบบไม่ระบุข้อมูลส่วนบุคคล สำหรับแสดงเจาะลึกตามกลุ่มสถานะและคำค้นหาบนหน้าสาธารณะ
+      parameters:
+      - description: 'ช่วงเวลาย้อนหลัง: 6m, 12m, ytd'
+        enum:
+        - 6m
+        - 12m
+        - ytd
+        in: query
+        name: range
+        type: string
+      - description: 'กลุ่มสถานะ: all, completed, in_progress, waiting_approval'
+        enum:
+        - all
+        - completed
+        - in_progress
+        - waiting_approval
+        in: query
+        name: segment
+        type: string
+      - description: คำค้นหาจากรหัสติดตาม ชื่อเรื่อง หรือหน่วยงาน
+        in: query
+        name: search
+        type: string
+      - description: จำนวนรายการสูงสุดที่ต้องการ (1–100, ค่าเริ่มต้น 20)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: รายการคำสั่งเจาะลึก
+          schema:
+            $ref: '#/definitions/handlers.PublicOrdersDrilldownResponse'
+      summary: รายการคำสั่งเจาะลึกระดับสาธารณะ (Drilldown)
+      tags:
+      - รายงานเปิดเผยข้อมูลสาธารณะ (Open Data)
+  /public/reports/monthly-survey:
+    get:
+      description: ส่งออกข้อมูลสถิติรวมคำสั่งและคำขอฯ ประจำปีงบประมาณไทยแบบไม่ระบุตัวบุคคล
+        (Zero PII / Public Aggregate) รองรับทั้งรูปแบบ JSON และ CSV (UTF-8 BOM)
+      parameters:
+      - description: ปีงบประมาณไทย (พ.ศ. เช่น 2570)
+        in: query
+        name: year
+        type: integer
+      - description: 'กรองรูปแบบเอกสาร: ALL, ORDER, REQUEST, MEETING_MINUTES, OTHER'
+        enum:
+        - ALL
+        - ORDER
+        - REQUEST
+        - MEETING_MINUTES
+        - OTHER
+        in: query
+        name: category
+        type: string
+      - description: กรองรหัสสังกัดหลัก (เช่น OBEC, OVEC, DOLE)
+        in: query
+        name: affiliation
+        type: string
+      - description: 'รูปแบบไฟล์ตอบกลับ: json (ค่าเริ่มต้น) หรือ csv'
+        enum:
+        - json
+        - csv
+        in: query
+        name: format
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: ข้อมูลสถิติเปิดภาครัฐ
+          schema:
+            $ref: '#/definitions/handlers.PublicMonthlySurveyReportResponse'
+      summary: 'บริการข้อมูลเปิดภาครัฐ: รายงานสำรวจรายเดือนและรายหน่วยงาน (Zero PII)'
+      tags:
+      - รายงานเปิดเผยข้อมูลสาธารณะ (Open Data)
+  /public/scorecard:
+    get:
+      description: ดึงข้อมูลสรุปภาพรวมการดำเนินงาน แนวโน้มรายเดือน และตัวชี้วัดธรรมาภิบาลเปรียบเทียบกับช่วงเวลาก่อนหน้า
+        (เปิดเผยสาธารณะ ไม่ระบุตัวบุคคล)
+      parameters:
+      - description: 'ช่วงเวลาย้อนหลัง: 6m (6 เดือน), 12m (12 เดือน), ytd (ตั้งแต่ต้นปี)'
+        enum:
+        - 6m
+        - 12m
+        - ytd
+        in: query
+        name: range
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: ข้อมูลกระดานชี้วัดสาธารณะ
+          schema:
+            $ref: '#/definitions/handlers.PublicScorecardResponse'
+      summary: กระดานชี้วัดประสิทธิภาพสาธารณะ (Public Scorecard)
+      tags:
+      - รายงานเปิดเผยข้อมูลสาธารณะ (Open Data)
+  /reports/export-payload/{id}:
+    get:
+      description: นำข้อมูลคำสั่งไปใส่ในไฟล์ Word (.docx) ที่จัดเลย์เอาต์แบบ "กระจายแบบไทย"
+        ไว้แล้ว
+      parameters:
+      - description: Order UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: Data payload for templater
+          schema:
+            additionalProperties: true
+            type: object
+      summary: ส่งออกข้อมูลเข้า Template หนังสือราชการ
+      tags:
+      - Reports
+  /reports/monthly-survey:
+    get:
+      description: สรุปยอดคำสั่งและจำนวนรายแยก 12 เดือนตามปีงบประมาณไทย (ต.ค.–ก.ย.)
+        × 13 ประเภทคำสั่ง, คำสั่งแยกตามหน่วยงานในพื้นที่รับผิดชอบ, คำขอฯ รายเดือน
+        และคำขอฯ แยกตามหน่วยงาน รองรับสิทธิ์ STAFF (เฉพาะของตนเอง), HEAD (ทั้งกลุ่ม
+        + รายเจ้าหน้าที่), DIRECTOR/ADMIN (ทั้งระบบหรือกรองตามกลุ่มงาน)
+      parameters:
+      - description: ปีงบประมาณไทย (พ.ศ. เช่น 2570)
+        in: query
+        name: year
+        type: integer
+      - description: 'กรองรูปแบบเอกสาร: ALL, ORDER, REQUEST, MEETING_MINUTES, OTHER'
+        enum:
+        - ALL
+        - ORDER
+        - REQUEST
+        - MEETING_MINUTES
+        - OTHER
+        in: query
+        name: category
+        type: string
+      - description: กรองเฉพาะเจ้าหน้าที่ (UUID สำหรับ HEAD/DIRECTOR/ADMIN)
+        in: query
+        name: staffId
+        type: string
+      - description: กรองเฉพาะกลุ่มงาน (UUID สำหรับ DIRECTOR/ADMIN)
+        in: query
+        name: groupId
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: ข้อมูลรายงานสำรวจรายเดือนและรายหน่วยงาน
+          schema:
+            $ref: '#/definitions/handlers.MonthlySurveyReportResponse'
+        "401":
+          description: ยังไม่ได้เข้าสู่ระบบ
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: ไม่มีสิทธิ์ดูรายงาน
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: รายงานสำรวจคำสั่ง คำขอฯ และรายงานการประชุม (รายเดือนและแยกพื้นที่รับผิดชอบ)
+      tags:
+      - รายงานและสถิติ
+  /reports/progress:
+    get:
+      description: ดึงรายการคำสั่งพร้อมสถานะปัจจุบัน ระยะเวลาที่ดำเนินการ และประวัติการเปลี่ยนสถานะ
+        (Audit Trail) รองรับการกรองตามกลุ่มงาน สถานะ ผู้รับผิดชอบ คำค้นหา และช่วงวันที่
+        (สิทธิ์ HEAD/DIRECTOR/ADMIN)
+      parameters:
+      - description: รหัสกลุ่มงาน (UUID)
+        in: query
+        name: groupId
+        type: string
+      - description: รหัสสถานะคำสั่ง (เช่น RECEIVED, AUDITING, PROPOSED)
+        in: query
+        name: status
+        type: string
+      - description: รหัสเจ้าหน้าที่ผู้รับผิดชอบ (UUID)
+        in: query
+        name: staffId
+        type: string
+      - description: คำค้นหาจากรหัสติดตามหรือชื่อเรื่อง
+        in: query
+        name: search
+        type: string
+      - description: วันที่เริ่มต้น (รูปแบบ YYYY-MM-DD)
+        in: query
+        name: from
+        type: string
+      - description: วันที่สิ้นสุด (รูปแบบ YYYY-MM-DD)
+        in: query
+        name: to
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: รายงานติดตามความคืบหน้า
+          schema:
+            $ref: '#/definitions/handlers.ProgressReportResponse'
+        "401":
+          description: ยังไม่ได้เข้าสู่ระบบ
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: ไม่มีสิทธิ์ดูรายงาน
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: รายงานติดตามความคืบหน้ารายคำสั่ง
+      tags:
+      - รายงานและสถิติ
+  /reports/summary:
+    get:
+      description: สรุปจำนวนคำสั่งและจำนวนรายบุคคลแยกตามสถานะ กลุ่มงาน รูปแบบเอกสาร
+        ประเภทคำสั่ง และรายเจ้าหน้าที่ โดยจำกัดขอบเขตข้อมูลตามสิทธิ์ของผู้ใช้งาน (STAFF/CLERK/HEAD/DIRECTOR/ADMIN)
+        และรองรับช่วงเวลาตามปีงบประมาณไทย (ต.ค.–ก.ย.)
+      parameters:
+      - description: 'รูปแบบช่วงเวลา: monthly (รายเดือน), quarterly (รายไตรมาส), yearly
+          (ปีงบประมาณ), all (ทั้งหมดทุกปีงบประมาณ)'
+        enum:
+        - monthly
+        - quarterly
+        - yearly
+        - all
+        in: query
+        name: period
+        type: string
+      - description: ปี พ.ศ. (สำหรับ monthly ใช้ปีปฏิทิน, สำหรับ quarterly/yearly
+          ใช้ปีงบประมาณไทย เช่น 2570)
+        in: query
+        name: year
+        type: integer
+      - description: เดือน (1–12 ใช้เมื่อ period=monthly)
+        in: query
+        name: month
+        type: integer
+      - description: ไตรมาสปีงบประมาณ (1=ต.ค.–ธ.ค., 2=ม.ค.–มี.ค., 3=เม.ย.–มิ.ย., 4=ก.ค.–ก.ย.)
+        in: query
+        name: quarter
+        type: integer
+      - description: กรองเฉพาะกลุ่มงาน (UUID สำหรับ ADMIN/DIRECTOR)
+        in: query
+        name: groupId
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: ข้อมูลรายงานสรุปภาพรวม
+          schema:
+            $ref: '#/definitions/handlers.SummaryReportResponse'
+        "401":
+          description: ยังไม่ได้เข้าสู่ระบบ
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: ไม่มีสิทธิ์ดูรายงาน
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: รายงานสรุปภาพรวมตามช่วงเวลา (Dashboard / Summary)
+      tags:
+      - รายงานและสถิติ
+  /staff-agencies:
+    get:
+      description: Retrieve active mappings between OTEPC staff and agencies, optionally
+        filtered by groupId, userId, or agencyId
+      parameters:
+      - description: Filter by Group ID
+        in: query
+        name: groupId
+        type: string
+      - description: Filter by User (Staff) ID
+        in: query
+        name: userId
+        type: string
+      - description: Filter by Agency ID
+        in: query
+        name: agencyId
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+        "500":
+          description: Internal Server Error
           schema:
             additionalProperties: true
             type: object
       security:
-      - ApiKeyAuth: []
-      summary: รายการคำสั่งทั้งหมด
+      - CookieAuth: []
+      summary: List staff-to-agency mappings
       tags:
-      - Orders
+      - StaffAgencies
+  /staff-agencies/bulk-assign:
     post:
       consumes:
       - application/json
-      description: สร้างรายการคำสั่งใหม่เข้าระบบ พร้อมออกรหัสติดตามอัตโนมัติ
+      description: Create or soft-delete staff-to-agency mappings for a staff user
       parameters:
-      - description: Order data
+      - description: Staff-agency assignment payload
         in: body
-        name: input
+        name: body
         required: true
         schema:
-          $ref: '#/definitions/handlers.createOrderInput'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created order
-          schema:
-            additionalProperties: true
-            type: object
-      security:
-      - ApiKeyAuth: []
-      summary: ลงรับคำสั่งใหม่
-      tags:
-      - Orders
-  /orders/{id}:
-    get:
-      description: ดึงข้อมูลคำสั่งโดยละเอียด รวมถึงประวัติการดำเนินการ (Audit Trail)
-      parameters:
-      - description: Order UUID
-        in: path
-        name: id
-        required: true
-        type: string
+          $ref: '#/definitions/handlers.BulkAssignStaffAgenciesRequest'
       produces:
       - application/json
       responses:
         "200":
-          description: Order details
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties: true
+            type: object
+        "500":
+          description: Internal Server Error
           schema:
             additionalProperties: true
             type: object
       security:
-      - ApiKeyAuth: []
-      summary: รายละเอียดคำสั่งรายรายการ
+      - CookieAuth: []
+      summary: Assign or unassign agencies to a staff member
       tags:
-      - Orders
-  /orders/{id}/status:
-    patch:
-      consumes:
-      - application/json
-      description: เปลี่ยนสถานะของคำสั่งตามลำดับขั้นตอน (Workflows) พร้อมบันทึกความเห็น
-      parameters:
-      - description: Order UUID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: New status and note
-        in: body
-        name: input
-        required: true
-        schema:
-          $ref: '#/definitions/handlers.updateStatusInput'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: Status updated
-          schema:
-            additionalProperties: true
-            type: object
-      security:
-      - ApiKeyAuth: []
-      summary: ปรับปรุงสถานะคำสั่ง
-      tags:
-      - Orders
+      - StaffAgencies
 securityDefinitions:
   ApiKeyAuth:
-    description: ใส่โทเค็นในรูปแบบ "Bearer <access_token>"
+    description: ยืนยันตัวตนผ่าน HttpOnly Cookie (access_token) หลังเข้าสู่ระบบ หรือใส่โทเค็นในรูปแบบ
+      "Bearer <access_token>"
     in: header
     name: Authorization
     type: apiKey
