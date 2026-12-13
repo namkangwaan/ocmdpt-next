@@ -15,7 +15,6 @@
         },
         "version": "1.55"
     },
-    "host": "localhost:8090",
     "basePath": "/api",
     "paths": {
         "/admin/document-categories": {
@@ -3294,9 +3293,15 @@
     },
     "securityDefinitions": {
         "ApiKeyAuth": {
-            "description": "ยืนยันตัวตนผ่าน HttpOnly Cookie (access_token) หลังเข้าสู่ระบบ หรือใส่โทเค็นในรูปแบบ \"Bearer \u003caccess_token\u003e\"",
+            "description": "ยืนยันตัวตนด้วย Header ในรูปแบบ \"Bearer \u003caccess_token\u003e\"",
             "type": "apiKey",
             "name": "Authorization",
+            "in": "header"
+        },
+        "CookieAuth": {
+            "description": "ยืนยันตัวตนอัตโนมัติผ่าน HttpOnly Cookie (access_token) หลังเข้าสู่ระบบด้วยบทบาท ADMIN",
+            "type": "apiKey",
+            "name": "Cookie",
             "in": "header"
         }
     }

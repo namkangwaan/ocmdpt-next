@@ -1493,7 +1493,6 @@ definitions:
       username:
         type: string
     type: object
-host: localhost:8090
 info:
   contact:
     email: support@otepc.go.th
@@ -2287,9 +2286,14 @@ paths:
       - StaffAgencies
 securityDefinitions:
   ApiKeyAuth:
-    description: ยืนยันตัวตนผ่าน HttpOnly Cookie (access_token) หลังเข้าสู่ระบบ หรือใส่โทเค็นในรูปแบบ
-      "Bearer <access_token>"
+    description: ยืนยันตัวตนด้วย Header ในรูปแบบ "Bearer <access_token>"
     in: header
     name: Authorization
+    type: apiKey
+  CookieAuth:
+    description: ยืนยันตัวตนอัตโนมัติผ่าน HttpOnly Cookie (access_token) หลังเข้าสู่ระบบด้วยบทบาท
+      ADMIN
+    in: header
+    name: Cookie
     type: apiKey
 swagger: "2.0"

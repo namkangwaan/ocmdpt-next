@@ -31,13 +31,17 @@ import (
 // @license.name  Apache 2.0
 // @license.url   http://www.apache.org/licenses/LICENSE-2.0.html
 
-// @host      localhost:8090
 // @BasePath  /api
+
+// @securityDefinitions.apikey CookieAuth
+// @in header
+// @name Cookie
+// @description ยืนยันตัวตนอัตโนมัติผ่าน HttpOnly Cookie (access_token) หลังเข้าสู่ระบบด้วยบทบาท ADMIN
 
 // @securityDefinitions.apikey ApiKeyAuth
 // @in header
 // @name Authorization
-// @description ยืนยันตัวตนผ่าน HttpOnly Cookie (access_token) หลังเข้าสู่ระบบ หรือใส่โทเค็นในรูปแบบ "Bearer <access_token>"
+// @description ยืนยันตัวตนด้วย Header ในรูปแบบ "Bearer <access_token>"
 
 func main() {
 	// Load .env if present (ignored in production where env vars are set directly)

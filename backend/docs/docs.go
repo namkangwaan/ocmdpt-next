@@ -3300,9 +3300,15 @@ const docTemplate = `{
     },
     "securityDefinitions": {
         "ApiKeyAuth": {
-            "description": "ยืนยันตัวตนผ่าน HttpOnly Cookie (access_token) หลังเข้าสู่ระบบ หรือใส่โทเค็นในรูปแบบ \"Bearer \u003caccess_token\u003e\"",
+            "description": "ยืนยันตัวตนด้วย Header ในรูปแบบ \"Bearer \u003caccess_token\u003e\"",
             "type": "apiKey",
             "name": "Authorization",
+            "in": "header"
+        },
+        "CookieAuth": {
+            "description": "ยืนยันตัวตนอัตโนมัติผ่าน HttpOnly Cookie (access_token) หลังเข้าสู่ระบบด้วยบทบาท ADMIN",
+            "type": "apiKey",
+            "name": "Cookie",
             "in": "header"
         }
     }
@@ -3311,7 +3317,7 @@ const docTemplate = `{
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
 	Version:          "1.55",
-	Host:             "localhost:8090",
+	Host:             "",
 	BasePath:         "/api",
 	Schemes:          []string{},
 	Title:            "oCMD Platform API",
