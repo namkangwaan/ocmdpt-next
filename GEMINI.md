@@ -70,7 +70,7 @@ pnpm dev
 
 ## Project Memory & Rules
 - **Memory Index:** ดูรายละเอียดกฎและสถานะโปรเจกต์ได้ที่ [MEMORY.md](MEMORY.md)
-- **Versioning:** [Project Versioning](project_versioning.md) (Current: v0.56)
+- **Versioning:** [Project Versioning](project_versioning.md) (Current: v0.57)
 - **Critical Rules:** [Feedback Patterns](feedback_patterns.md) (ห้ามใช้ arbitrary grid, focus trap deps, staging state, active hover contrast)
 - **Technical Specs:** [Project Assign Panels](project_assign_panels.md) (Auto-save & Layout patterns)
 

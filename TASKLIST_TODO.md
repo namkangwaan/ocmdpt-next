@@ -1,8 +1,8 @@
 # oCMD Platform — Master Task List
 
-**Current Version:** v0.56  
+**Current Version:** v0.57  
 **Last Updated:** 2026-12-13  
-**Status:** Phase 23 Complete — ADMIN-Only Thai Swagger, File History Route & Dynamic Notification Terms
+**Status:** Phase 24 Complete — Public Home Page Aggregate-Only Dimensions & Left App Drawer
 
 > **กฎการบันทึก Tasklist (บังคับสำหรับทุกงานต่อจากนี้):** ทุกครั้งที่มีการวิเคราะห์งานเพิ่มเติม (ขอบเขต ขั้นตอน รายละเอียด และงานย่อย) ให้แตก tasklist ลงในไฟล์นี้เสมอ เมื่อดำเนินการ task ใดเสร็จแล้ว ให้ติ๊กถูก ขีดฆ่า และระบุวันที่ + branch ตามรูปแบบ `- [x] ~~รายละเอียดงาน~~ — ✅ ดำเนินการแล้ว YYYY-MM-DD (branch: <branch>)` พร้อมอัปเดต `CHANGELOG.md` ทุกครั้ง
 
@@ -365,6 +365,13 @@
 
 ---
 
+## ✅ Phase 24 (v0.57): Public Home Page Aggregate-Only Dimensions & Left App Drawer — COMPLETE
+
+- [x] ~~**24.1 ซ่อนตาราง Drill-down บนหน้าแรก (`/`) และแสดงเฉพาะจำนวนตัวเลขสรุปในแต่ละมิติ** (`src/app/page.tsx`) — นำตาราง `Drill-down: รายการคำสั่งเชิงตรวจสอบ` (`/api/public/orders`) ออกทั้งหมด คงเฉพาะยอดรวมหลัก, Compare Mode, สัดส่วนตามสถานะ, แนวโน้มรายเดือน, สรุปแยกตามรูปแบบเอกสาร (`คำสั่ง`, `คำขอฯ`, `รายงานการประชุม`), แยกตาม 13 ประเภทคำสั่ง + ประเภทคำขอฯ จาก `/api/public/reports/monthly-survey` และดัชนีธรรมาภิบาล (รวมส่งออก CSV/XLSX)~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~**24.2 เพิ่ม Left App Drawer แสดงเมนูของ Webapp บนหน้าแรก** (`src/components/layout/PublicAppDrawer.tsx`, `src/app/page.tsx`) — รองรับทั้ง Desktop sticky collapsible drawer (ย่อ/ขยายได้) และ Mobile slide-over drawer พร้อม `useFocusTrap`, `Pure Light Theme`, และเมนูหลักครบทุกหมวด~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+
+---
+
 ## 🎯 Next Actions
 
 ### Backlog (Upcoming Features)
@@ -384,6 +391,6 @@
 
 ---
 
-**Version:** v0.56 (Phase 23 Complete)  
+**Version:** v0.57 (Phase 24 Complete)  
 **Last Updated:** 2026-12-13 (branch: main)  
 **Next Review:** Phase 8 / Backlog (Meeting Minutes & Attachment Individual Profiles + HRMS)

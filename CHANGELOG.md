@@ -8,12 +8,13 @@
 
 ## 📊 Project Progress Summary
 
-**Current Version:** v0.56  
+**Current Version:** v0.57  
 **Last Updated:** 2026-12-13  
-**Development Status:** ✅ Phase 23 — ADMIN-Only Thai Swagger, File History Route & Dynamic Document-Term Notifications
+**Development Status:** ✅ Phase 24 — Public Home Page Aggregate-Only Dimensions & Left App Drawer
 
 ### Recent Milestones
 
+- ✅ **v0.57** — ปรับปรุงหน้าแรกสาธารณะ (`/`) โดยซ่อนตาราง `Drill-down: รายการคำสั่งเชิงตรวจสอบ` ออกทั้งหมด เหลือเฉพาะตัวเลขสรุปในแต่ละมิติ (ภาพรวม, Compare Mode, สัดส่วนสถานะ, แนวโน้มรายเดือน, รูปแบบเอกสาร, 13 ประเภทคำสั่ง, ประเภทคำขอฯ และดัชนีธรรมาภิบาล) พร้อมเพิ่ม **Left App Drawer** (`PublicAppDrawer.tsx`) แสดงเมนูของ Webapp ทั้งแบบ Desktop ย่อ/ขยายได้ และ Mobile Slide-over
 - ✅ **v0.56** — เปิดใช้งาน Swagger API Documentation แบบ **ADMIN-only** (`/swagger/*` และ `/admin/developer/*`) พร้อมคำอธิบายภาษาไทยครบทั้ง Services (เน้นกลุ่ม Report/Analytics 8 endpoints) และคำอธิบายชื่อฟิลด์ใน Schema (`swagger_types.go`, `reports.go`, `public_scorecard.go`, `analytics.go`, `orders.go`, `auth.go`, `files.go`, `document_categories.go`) + แท็บบริการรายงานใน `/admin/developer/swagger`; ลงทะเบียน `GET /api/files/history/:orderId` ใน `backend/main.go`; และปรับข้อความแจ้งเตือนใน `orders.go` ให้ใช้ `documentTerm(order.DocumentCategory)` แทนคำว่า `"คำสั่ง"` แบบตายตัว
 - ✅ **v0.55** — แก้ไขการคำนวณปีงบประมาณไทย (`2570` สำหรับ ธ.ค. 2569) บน `/dashboard` และ `/reports/summary` พร้อมตัวเลือกสลับปีงบประมาณ/ทั้งหมด และขั้น `ASSIGNED` ใน Pipeline; รวม scoping query ระหว่าง `/api/orders`, `/api/reports/summary` และ `/api/orders/sla` ผ่าน `scopeOrdersQuery` พร้อมสคริปต์ตรวจสอบ `scripts/audit-role-counts.mjs` (ตรง PostgreSQL 100% ครบ 7 บทบาท); เพิ่ม Policy ซ่อนรายการ `PROPOSED` อัตโนมัติสำหรับ `AGENCY` บน `/orders` พร้อมปุ่มสลับ, Server-Side Pagination (`page`, `pageSize`, `all=true`), `SkeletonOrderCardGrid`, Lazy Loading (`next/dynamic` + `contentVisibility: "auto"`), และส่งออก Excel ครบทุกหน้า
 
@@ -34,6 +35,18 @@
 - ✅ **v0.40** — API Hub Perfection: Fixed Swagger Refusal + Added Technical Infrastructure Docs
 - ✅ **v0.39** — User Management Hub: Bulk Import (Excel/CSV) + Dynamic Sorting + Sidebar Sub-menu Fixed
 ...
+
+---
+
+## [v0.57] — 2026-12-13
+
+### 📊 Public Home Page Aggregate-Only Dimensions & Left App Drawer
+- **Aggregate-Only Public Dashboard (`src/app/page.tsx`)**:
+  - ซ่อนตาราง `Drill-down: รายการคำสั่งเชิงตรวจสอบ` (`/api/public/orders`) ออกจากหน้าแรกทั้งหมด เพื่อไม่เปิดเผยรายการคำสั่งรายใบบนหน้าแรกสาธารณะ
+  - แสดงเฉพาะจำนวนตัวเลขสรุปในแต่ละมิติ ได้แก่ ภาพรวม KPI, Compare Mode, สัดส่วนตามสถานะ, แนวโน้มรายเดือน, สรุปแยกตามรูปแบบเอกสาร (`คำสั่ง`, `คำขอฯ`, `รายงานการประชุม`), จำนวนคำสั่งแยกตาม 13 ประเภทคำสั่ง, จำนวนคำขอฯ แยกตามประเภทคำขอฯ (จาก `/api/public/reports/monthly-survey`) และดัชนีธรรมาภิบาล พร้อมรวมชีท `ByOrderType` และ `ByRequestType` ในการส่งออก CSV/XLSX
+  - ปรับการ์ดหลักการเปิดเผยข้อมูลเป็น Pure Light Theme (`border-primary-200 bg-primary-50/70`) และแก้ฟอนต์ขั้นต่ำเป็น `text-xs` พร้อม `aria-hidden="true"` บนไอคอนตกแต่ง
+- **Left App Drawer (`src/components/layout/PublicAppDrawer.tsx`)**:
+  - เพิ่ม App Drawer ด้านซ้ายของหน้าแรก แสดงเมนูของ Webapp แบ่ง 3 หมวด (`ข้อมูลสาธารณะ`, `เมนูหลักของระบบ`, `รายงานและการจัดการ`) รองรับการย่อ/ขยายบน Desktop และ Slide-over Drawer พร้อม `useFocusTrap` บน Mobile/Tablet
 
 ---
 
