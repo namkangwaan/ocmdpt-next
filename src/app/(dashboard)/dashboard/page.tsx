@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import { useAuthStore } from "@/stores/auth-store";
+import { getFiscalYear } from "@/lib/constants/fiscal-year";
 import { getDocumentCategoryTerm } from "@/lib/constants/document-categories";
 import { hasClerkPrivilege } from "@/lib/constants/roles";
 import { STATUS_LABELS } from "@/lib/constants/statuses";
@@ -55,9 +56,10 @@ const YAxis = dynamic(() => import("recharts").then((mod) => mod.YAxis), { ssr: 
 const CartesianGrid = dynamic(() => import("recharts").then((mod) => mod.CartesianGrid), { ssr: false });
 const Tooltip = dynamic(() => import("recharts").then((mod) => mod.Tooltip), { ssr: false });
 
-const PIPELINE_STAGES: { key: OrderStatus; short: string }[] = [
+const PIPELINE_STAGES: { key: OrderStatus | "ASSIGNED"; short: string }[] = [
   { key: "DRAFT", short: "รอลงทะเบียนรับ" },
   { key: "RECEIVED", short: "รับเรื่อง" },
+  { key: "ASSIGNED", short: "มอบหมายแล้ว" },
   { key: "AUDITING", short: "กำลังตรวจ" },
   { key: "AUDIT_FINISHED", short: "ตรวจเสร็จ" },
   { key: "REQUESTING_INFO", short: "ขอข้อมูลเพิ่ม" },
@@ -296,6 +298,11 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
 
+  const currentFiscalYear = useMemo(() => getFiscalYear(new Date()), []);
+  const [selectedFiscalYear, setSelectedFiscalYear] = useState<string>(() =>
+    String(getFiscalYear(new Date())),
+  );
+
   // AGENCY filter states
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedType, setSelectedType] = useState<string>("");
@@ -333,10 +340,11 @@ export default function DashboardPage() {
       return;
     }
 
-    const params = new URLSearchParams({
-      period: "yearly",
-      year: String(new Date().getFullYear() + 543),
-    });
+    const params = new URLSearchParams(
+      selectedFiscalYear === "all"
+        ? { period: "all" }
+        : { period: "yearly", year: selectedFiscalYear },
+    );
 
     const canAccessOtepcDrafts =
       user.role === "ADMIN" || user.role === "HEAD" || hasClerkPrivilege(user);
@@ -375,7 +383,7 @@ export default function DashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [user, router, error]);
+  }, [user, router, error, selectedFiscalYear]);
 
   useEffect(() => {
     fetchDashboardData();
@@ -514,8 +522,9 @@ export default function DashboardPage() {
         completedPersons: 0,
       };
     }
-    const activeStatuses: OrderStatus[] = [
+    const activeStatuses: Array<OrderStatus | "ASSIGNED"> = [
       "RECEIVED",
+      "ASSIGNED",
       "AUDITING",
       "AUDIT_FINISHED",
       "REQUESTING_INFO",
@@ -541,7 +550,15 @@ export default function DashboardPage() {
     };
   }, [data]);
 
-  const fiscalYear = new Date().getFullYear() + 543;
+  const fiscalYear = currentFiscalYear;
+  const periodDisplayLabel =
+    selectedFiscalYear === "all"
+      ? "ทั้งหมดทุกปีงบประมาณ"
+      : `ปีงบประมาณ ${selectedFiscalYear}`;
+  const fiscalYearOptions = useMemo(
+    () => Array.from({ length: 5 }, (_, i) => currentFiscalYear - i),
+    [currentFiscalYear],
+  );
 
   if (loading && (isAgency ? agencyOrders.length === 0 : !data)) {
     return (
@@ -940,7 +957,7 @@ export default function DashboardPage() {
         title="ภาพรวมการดำเนินงาน"
         description={
           <span className="flex flex-wrap items-center gap-2">
-            <span>ปีงบประมาณ {fiscalYear}</span>
+            <span>{periodDisplayLabel}</span>
             <span>·</span>
             <span>
               {user?.role === "HEAD"
@@ -951,6 +968,19 @@ export default function DashboardPage() {
         }
         actions={
           <>
+            <select
+              aria-label="เลือกปีงบประมาณ"
+              value={selectedFiscalYear}
+              onChange={(e) => setSelectedFiscalYear(e.target.value)}
+              className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 focus:border-primary focus:outline-none"
+            >
+              {fiscalYearOptions.map((y) => (
+                <option key={y} value={String(y)}>
+                  ปีงบประมาณ {y}
+                </option>
+              ))}
+              <option value="all">ทั้งหมดทุกปีงบประมาณ</option>
+            </select>
             {(hasClerkPrivilege(user) || user?.role === "ADMIN") && (
               <Link href="/orders/new">
                 <Button type="button">
@@ -1073,7 +1103,7 @@ export default function DashboardPage() {
           <p className="text-xs font-medium text-on-ink-muted">รายการนำส่งทั้งหมด</p>
           <p className="mt-3 text-4xl font-bold tabular-nums">{tallies.total.toLocaleString("th-TH")}</p>
           <p className="mt-2 text-xs text-on-ink-muted">
-            {tallies.totalPersons.toLocaleString("th-TH")} ราย · ปีงบประมาณ {fiscalYear}
+            {tallies.totalPersons.toLocaleString("th-TH")} ราย · {periodDisplayLabel}
           </p>
         </Card>
 
@@ -1150,7 +1180,7 @@ export default function DashboardPage() {
           <span className="text-xs text-muted-foreground">สถานะเรียลไทม์ (คำสั่ง / ราย)</span>
         </div>
         <div className="overflow-x-auto">
-          <div className="grid min-w-[960px] grid-cols-8 divide-x divide-border p-5">
+          <div className="grid min-w-[1040px] grid-cols-9 divide-x divide-border p-5">
             {PIPELINE_STAGES.map((stage) => {
               const count = data?.byStatus[stage.key] ?? 0;
               const personCount = data?.byStatusPersons?.[stage.key] ?? 0;
@@ -1233,7 +1263,7 @@ export default function DashboardPage() {
               <ChevronRight size={14} aria-hidden="true" />
             </Link>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 divide-y sm:divide-y-0 sm:divide-x divide-border p-4 gap-y-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 divide-y sm:divide-y-0 sm:divide-x divide-border p-4 gap-y-3">
             {PIPELINE_STAGES.filter((s) => s.key !== "DRAFT").map((stage) => {
               const st = data.myAssigned?.byStatus?.[stage.key];
               const cnt = st?.count ?? 0;

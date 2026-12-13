@@ -85,7 +85,7 @@ export function Header() {
       <div className="flex items-center gap-6">
         {/* Date Display */}
         <div className="hidden xl:flex items-center gap-3 px-4 py-2 bg-slate-50 rounded-lg border border-slate-100 hover:bg-white hover:shadow-soft transition-all duration-300 cursor-default group">
-          <CalendarIcon className="w-4 h-4 text-primary group-hover:scale-110 transition-transform duration-300" />
+          <CalendarIcon className="w-4 h-4 text-primary group-hover:scale-110 transition-transform duration-300" aria-hidden="true" />
           <span className="text-xs font-medium text-slate-600">
             {formatThaiDate(today, { long: true })}
           </span>
@@ -94,6 +94,9 @@ export function Header() {
         {/* Notifications Bell */}
         <div className="relative" ref={notifRef}>
           <button
+            type="button"
+            aria-label="การแจ้งเตือน"
+            aria-expanded={showNotifications}
             onClick={() => { setShowNotifications(!showNotifications); setShowUserMenu(false); }}
             className={cn(
               "relative p-2.5 rounded-lg transition-all duration-200 active:scale-90 group border-2 min-w-[44px] min-h-[44px]",
@@ -105,7 +108,7 @@ export function Header() {
             <Bell className={cn("w-5 h-5 transition-transform duration-300", !showNotifications && "group-hover:rotate-12")} aria-hidden="true" />
             <span className="sr-only">การแจ้งเตือน</span>
             {unreadCount > 0 && (
-              <span className="absolute -top-1 -right-1 w-5 h-5 bg-rose-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center border-2 border-white shadow-sm group-hover:scale-110 transition-transform">
+              <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 bg-rose-500 text-white text-xs font-bold rounded-full flex items-center justify-center border-2 border-white shadow-sm group-hover:scale-110 transition-transform">
                 {unreadCount}
               </span>
             )}
@@ -123,7 +126,7 @@ export function Header() {
               <div className="max-h-[400px] overflow-y-auto no-scrollbar">
                 {notifications.length === 0 ? (
                   <div className="py-12 text-center text-slate-300">
-                    <Clock className="w-8 h-8 mx-auto mb-2 opacity-20" />
+                    <Clock className="w-8 h-8 mx-auto mb-2 opacity-20" aria-hidden="true" />
                     <p className="text-xs font-medium">ไม่มีการแจ้งเตือนในขณะนี้</p>
                   </div>
                 ) : (
@@ -135,7 +138,7 @@ export function Header() {
                             "w-8 h-8 rounded-lg flex items-center justify-center shrink-0",
                             n.type === "success" ? "bg-emerald-100 text-emerald-600" : "bg-indigo-100 text-primary"
                           )}>
-                            {n.type === "success" ? <CheckCircle2 className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
+                            {n.type === "success" ? <CheckCircle2 className="w-4 h-4" aria-hidden="true" /> : <AlertCircle className="w-4 h-4" aria-hidden="true" />}
                           </div>
                           <div className="flex-1 min-w-0">
                             <p className="text-xs font-semibold text-slate-900 mb-0.5">{n.title}</p>
@@ -214,7 +217,7 @@ export function Header() {
                   onClick={() => setShowUserMenu(false)}
                   className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
                 >
-                  <User className="w-4 h-4 text-slate-400" />
+                  <User className="w-4 h-4 text-slate-400" aria-hidden="true" />
                   โปรไฟล์ของฉัน
                 </Link>
               </div>
@@ -224,7 +227,7 @@ export function Header() {
                   onClick={handleLogout}
                   className="w-full flex items-center gap-3 px-4 py-3 text-sm font-medium text-rose-600 hover:bg-rose-50 transition-colors"
                 >
-                  <LogOut className="w-4 h-4" />
+                  <LogOut className="w-4 h-4" aria-hidden="true" />
                   ออกจากระบบ
                 </button>
               </div>

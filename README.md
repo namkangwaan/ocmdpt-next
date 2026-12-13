@@ -4,7 +4,7 @@
 
 หน่วยงาน (AGENCY) ส่งคำสั่ง/คำขอเข้าระบบ เจ้าหน้าที่ ก.ค.ศ. ลงทะเบียนรับ มอบหมาย ตรวจสอบ ขอข้อมูลเพิ่มเติม และเสนอ อ.ก.ค.ศ. โดยหน่วยงานติดตามความคืบหน้าได้แบบเรียลไทม์
 
-**เวอร์ชันปัจจุบัน:** v0.54 (2026-12-13) · ดูรายละเอียดใน [CHANGELOG.md](CHANGELOG.md)
+**เวอร์ชันปัจจุบัน:** v0.55 (2026-12-13) · ดูรายละเอียดใน [CHANGELOG.md](CHANGELOG.md)
 
 ## ภาพรวม
 
@@ -24,7 +24,7 @@
 - **รูปแบบเอกสาร / หนังสือราชการ** (ตั้งค่าเพิ่ม/ลบ/แก้ไขได้ที่ `/admin/settings/base-data`): `คำสั่ง` (`ORDER`), `คำขอฯ` (`REQUEST`), `รายงานการประชุม` (`MEETING_MINUTES`), `อื่น ๆ` (`OTHER`) และรายการที่แอดมินเพิ่มใหม่ โดยคำเรียกในหน้า `/orders/new` จะเปลี่ยนตามรูปแบบที่เลือกอัตโนมัติทั้งฝั่ง `AGENCY`, `CLERK` และ `STAFF`
 - **บันทึกร่าง (JSONB Staging)**: ร่างแบบฟอร์มของทั้ง `AGENCY` และเจ้าหน้าที่ `OTEPC` ถูกเก็บในตาราง `order_drafts` แยกจาก `orders` จริงจนกว่าจะกดส่ง/ยืนยันสมบูรณ์
 - **รหัสติดตามคำสั่ง (`orderCode`)**: ใช้รูปแบบ `oCMD-{C|R|E|A}-{YY}-{affiliationCode}-{seq}` (`C` คำสั่ง, `R` คำขอ, `E` รายงานการประชุม, `A` อื่นๆ)
-- **รายการคำสั่ง (`/orders`) & รายละเอียด (`/orders/[id]`)**: รองรับสลับมุมมอง **Card Grid / Data Table** (สำหรับ `AGENCY`, `CLERK`, `STAFF`, `HEAD`), แสดง `เลขที่ / วันที่ (หนังสือนำส่ง)` เป็น 2 badge ต่อท้ายชื่อหน่วยงาน, ซ่อนวันที่รับเข้าระบบจนกว่าจะยืนยันรับหนังสือ, และเปิดแถบเครื่องมือ PDF Viewer ใน `OrderDocumentViewer`
+- **รายการคำสั่ง (`/orders`) & รายละเอียด (`/orders/[id]`)**: รองรับสลับมุมมอง **Card Grid / Data Table** (สำหรับ `AGENCY`, `CLERK`, `STAFF`, `HEAD`), Server-Side Pagination (`page`, `pageSize` / `all=true`), View-Aware Skeleton (`SkeletonOrderCardGrid` / `SkeletonTable`), Lazy Loading, ค่าเริ่มต้นสำหรับ `AGENCY` ซ่อนรายการ `PROPOSED` พร้อมปุ่มสลับ, แสดง `เลขที่ / วันที่ (หนังสือนำส่ง)` เป็น 2 badge ต่อท้ายชื่อหน่วยงาน, ซ่อนวันที่รับเข้าระบบจนกว่าจะยืนยันรับหนังสือ, และเปิดแถบเครื่องมือ PDF Viewer ใน `OrderDocumentViewer`
 - **แดชบอร์ด (`/dashboard`)**: แสดงยอด `รอลงทะเบียนรับ (DRAFT)` พร้อมจำนวนรายสำหรับ `CLERK`, `STAFF`, `HEAD`, `DIRECTOR`, สรุปยอดรายเจ้าหน้าที่ (`HEAD`), และสรุปงานที่ได้รับมอบหมายของตนเอง (`STAFF`)
 - **รายงานรวมเดือน & แยกพื้นที่รับผิดชอบ (`/reports/monthly-survey`)**: รายงาน 4 มุมมอง (`คำสั่ง · รายเดือน`, `คำสั่ง · แยกพื้นที่รับผิดชอบ`, `คำขอฯ · รายเดือน`, `คำขอฯ · แยกพื้นที่รับผิดชอบ`) สำหรับ `STAFF`, `HEAD`, `DIRECTOR`, `ADMIN` พร้อมส่งออก Excel หลายชีท และ **Public Open Data API** (`GET /api/public/reports/monthly-survey?year=2570&format=json|csv`, Zero PII)
 - **เครื่องมือ Seed ข้อมูลทดสอบ**: `docker exec ocmdpt_api /app/seed-test-orders -mode=seed|clean|reset` สำหรับสร้าง/ล้างข้อมูลคำสั่งทดสอบ >500 รายการ (ใช้ `test.pdf`)
@@ -98,6 +98,7 @@ pnpm lint           # eslint
 pnpm build          # production build
 pnpm test:unit      # unit tests (node:test)
 pnpm test:e2e       # e2e API tests (ต้องรัน backend ก่อน)
+node scripts/audit-role-counts.mjs  # ตรวจสอบยอด DB vs API ครบทุกบทบาท (ต้องรัน Docker DB + API)
 npx tsc --noEmit    # ตรวจชนิดข้อมูล
 
 cd backend

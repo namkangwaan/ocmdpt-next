@@ -1,6 +1,8 @@
 "use client";
 
+import { getFiscalQuarter, getFiscalYear } from "@/lib/constants/fiscal-year";
 import { STATUS_LABELS } from "@/lib/constants/statuses";
+import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import type { OrderStatus } from "@/types/enums";
 import {
@@ -27,39 +29,49 @@ const FISCAL_QUARTERS = [
   { value: "4", label: "ไตรมาส 4 (ก.ค. – ก.ย.)" },
 ];
 
-const currentFiscalYear = () => {
-  const now = new Date();
-  const year = now.getFullYear() + 543;
-  return now.getMonth() >= 9 ? year + 1 : year;
-};
-
 export default function SummaryReportPage() {
+  const { error } = useToast();
   const [data, setData] = useState<SummaryStats | null>(null);
   const [loading, setLoading] = useState(true);
 
   const [period, setPeriod] = useState<"monthly" | "quarterly" | "yearly">(
     "monthly",
   );
-  const [month, setMonth] = useState(new Date().getMonth() + 1);
-  const [quarter, setQuarter] = useState("1");
-  const [yearBE, setYearBE] = useState(currentFiscalYear());
+  const [month, setMonth] = useState(() => new Date().getMonth() + 1);
+  const [quarter, setQuarter] = useState(() =>
+    getFiscalQuarter(new Date()).replace("Q", ""),
+  );
+  const [calendarYearBE, setCalendarYearBE] = useState(
+    () => new Date().getFullYear() + 543,
+  );
+  const [fiscalYearBE, setFiscalYearBE] = useState(() =>
+    getFiscalYear(new Date()),
+  );
+
+  const activeYearBE = period === "monthly" ? calendarYearBE : fiscalYearBE;
 
   const fetchSummary = useCallback(async () => {
     setLoading(true);
-    const params = new URLSearchParams({ period, year: String(yearBE) });
+    const params = new URLSearchParams({ period, year: String(activeYearBE) });
     if (period === "monthly") params.set("month", String(month));
     if (period === "quarterly") params.set("quarter", quarter);
 
     try {
-      const res = await fetch(`/api/reports/summary?${params}`);
+      const res = await fetch(`/api/reports/summary?${params}`, {
+        credentials: "include",
+      });
       const result = await res.json();
-      if (result.success) setData(result.data);
-    } catch (err) {
-      console.error(err);
+      if (result.success) {
+        setData(result.data);
+      } else {
+        error("โหลดรายงานไม่สำเร็จ", result.message || "ไม่สามารถดึงข้อมูลสรุปได้");
+      }
+    } catch {
+      error("เกิดข้อผิดพลาด", "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อโหลดรายงานได้");
     } finally {
       setLoading(false);
     }
-  }, [period, month, quarter, yearBE]);
+  }, [period, month, quarter, activeYearBE, error]);
 
   useEffect(() => {
     fetchSummary();
@@ -100,7 +112,11 @@ export default function SummaryReportPage() {
     XLSX.writeFile(wb, `รายงานสรุป_${data.label || "export"}.xlsx`);
   };
 
-  const years = Array.from({ length: 5 }, (_, i) => currentFiscalYear() - i);
+  const baseYear =
+    period === "monthly"
+      ? new Date().getFullYear() + 543
+      : getFiscalYear(new Date());
+  const years = Array.from({ length: 5 }, (_, i) => baseYear - i);
 
   return (
     <div className="animate-in space-y-8 pb-20">
@@ -159,9 +175,10 @@ export default function SummaryReportPage() {
           <div className="flex-1 grid grid-cols-1 md:grid-cols-3 gap-4 min-w-[300px]">
             {period === "monthly" && (
               <select
+                aria-label="เลือกเดือน"
                 value={month}
                 onChange={(e) => setMonth(Number(e.target.value))}
-                className="shadcn-input text-sm"
+                className="shadcn-input text-sm bg-white"
               >
                 {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => (
                   <option key={m} value={m}>
@@ -172,9 +189,10 @@ export default function SummaryReportPage() {
             )}
             {period === "quarterly" && (
               <select
+                aria-label="เลือกไตรมาส"
                 value={quarter}
                 onChange={(e) => setQuarter(e.target.value)}
-                className="shadcn-input text-sm"
+                className="shadcn-input text-sm bg-white"
               >
                 {FISCAL_QUARTERS.map((q) => (
                   <option key={q.value} value={q.value}>
@@ -184,13 +202,18 @@ export default function SummaryReportPage() {
               </select>
             )}
             <select
-              value={yearBE}
-              onChange={(e) => setYearBE(Number(e.target.value))}
-              className="shadcn-input text-sm"
+              aria-label={period === "monthly" ? "เลือกปี พ.ศ." : "เลือกปีงบประมาณ"}
+              value={activeYearBE}
+              onChange={(e) => {
+                const next = Number(e.target.value);
+                if (period === "monthly") setCalendarYearBE(next);
+                else setFiscalYearBE(next);
+              }}
+              className="shadcn-input text-sm bg-white"
             >
               {years.map((y) => (
                 <option key={y} value={y}>
-                  พ.ศ. {y}
+                  {period === "monthly" ? `พ.ศ. ${y}` : `ปีงบประมาณ ${y}`}
                 </option>
               ))}
             </select>

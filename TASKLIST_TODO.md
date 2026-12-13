@@ -1,8 +1,8 @@
 # oCMD Platform — Master Task List
 
-**Current Version:** v0.54  
+**Current Version:** v0.55  
 **Last Updated:** 2026-12-13  
-**Status:** Phase 20 Complete — Phase 18 Planned for Next Session
+**Status:** Phase 18, Phase 21 & Phase 22 Complete
 
 > **กฎการบันทึก Tasklist (บังคับสำหรับทุกงานต่อจากนี้):** ทุกครั้งที่มีการวิเคราะห์งานเพิ่มเติม (ขอบเขต ขั้นตอน รายละเอียด และงานย่อย) ให้แตก tasklist ลงในไฟล์นี้เสมอ เมื่อดำเนินการ task ใดเสร็จแล้ว ให้ติ๊กถูก ขีดฆ่า และระบุวันที่ + branch ตามรูปแบบ `- [x] ~~รายละเอียดงาน~~ — ✅ ดำเนินการแล้ว YYYY-MM-DD (branch: <branch>)` พร้อมอัปเดต `CHANGELOG.md` ทุกครั้ง
 
@@ -80,53 +80,24 @@
 
 ## 🔄 Phase 8: Implementation & Testing — IN PROGRESS
 
-### 8.1: Accessibility Implementation (P0 Critical)
+### 8.1: Accessibility Implementation (P0 Critical) — COMPLETE
 
 **Estimated: 8 hours | Priority: HIGH | WCAG Impact: +15 points**
 
-- [ ] **Add Alt Text to Icons** (2 hours)
-  - [ ] `pdf-advanced-viewer.tsx` — File upload icons
-  - [ ] `file-upload.tsx` — All icon containers
-  - [ ] `header.tsx` — Notification bell, search icon
-  - [ ] `thai-date-picker.tsx` — Calendar icons, chevrons
-  - [ ] All `Lucide` icon wrappers need `aria-label` or `aria-hidden`
-
-- [ ] **Implement Focus Traps in Modals** (3 hours)
-  - [ ] `confirmation-dialog.tsx` — Add focus trap hook
-  - [ ] All admin page modals — Create reusable focus trap component
-  - [ ] Test: Tab key cycles through focusable elements only
-  - [ ] Test: Escape key closes modal
-
-- [ ] **Add Skip Links** (1 hour)
-  - [ ] `src/app/(dashboard)/layout.tsx` — Add skip to main content link
-  - [ ] `src/app/layout.tsx` — Add skip to navigation link
-  - [ ] Style: Visible on focus only (sr-only + focus:not-sr-only)
-
-- [ ] **Fix Color Contrast** (2 hours)
-  - [ ] Warning badges: `bg-amber-100 text-amber-700` → `bg-amber-200 text-amber-800`
-  - [ ] Success badges with borders: Add `border border-emerald-300`
-  - [ ] Verify all text meets 4.5:1 ratio (AA)
+- [x] ~~**Add Alt Text to Icons** (`pdf-advanced-viewer.tsx`, `file-upload.tsx`, `header.tsx`, `thai-date-picker.tsx` — `aria-label` / `aria-hidden="true"` ครบทุกจุด)~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~**Implement Focus Traps in Modals** (`confirmation-dialog.tsx` และ modal หน้า admin ใช้ `useFocusTrap` รองรับ Tab cycle + Escape)~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~**Add Skip Links** (`src/components/layout/AppShell.tsx` `#main` skip link แบบ `sr-only focus:not-sr-only`)~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~**Fix Color Contrast** (warning/success badges ใน `badge.tsx`, `tasks/page.tsx`, `monthly-survey/page.tsx` ใช้ `text-ink`/`text-amber-900` + `border`)~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
 
 ---
 
-### 8.2: Performance Implementation
+### 8.2: Performance Implementation — COMPLETE
 
 **Estimated: 2 hours | Priority: HIGH | Bundle Impact: -50%**
 
-- [ ] **Dynamic Imports for Heavy Components** (1 hour)
-  - [ ] `pdf-advanced-viewer.tsx` — Lazy load with `dynamic()`
-  - [ ] Chart components in `dashboard/page.tsx` — Lazy load recharts
-  - [ ] Export functions — Lazy load xlsx/docxtemplater
-
-- [ ] **Add Skeleton Loaders** (30 min)
-  - [ ] PDF viewer loading state
-  - [ ] Chart loading states
-  - [ ] Table/data loading states
-
-- [ ] **Code Splitting Verification** (30 min)
-  - [ ] Run `pnpm build` and analyze chunks
-  - [ ] Verify route-based splitting is working
-  - [ ] Check bundle size reduction
+- [x] ~~**Dynamic Imports for Heavy Components** (`dashboard/page.tsx` lazy-load recharts, `orders/page.tsx` lazy-load `ConfirmationDialog`/`ThaiDateRangePicker`/`xlsx`, `doc-generator.ts` lazy-load `pizzip`/`docxtemplater`/`file-saver`)~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~**Add Skeleton Loaders** (`SkeletonOrderCardGrid`, `SkeletonTable`, และ loading states ใน `/orders`, `/reports/summary`)~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~**Code Splitting Verification** (`pnpm build` Next.js 16.2.2 Turbopack ผ่าน 50/50 static pages, 0 errors)~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
 
 ---
 
@@ -333,27 +304,19 @@
 
 ---
 
-## 📋 Phase 18 (Planned — Next Session): Role-Based DB Count Audit & Dashboard Fiscal Year Reconciliation
+## ✅ Phase 18 (v0.55): Role-Based DB Count Audit & Dashboard Fiscal Year Reconciliation — COMPLETE
 
 **เป้าหมาย:** ตรวจสอบและแก้ไขความถูกต้องของจำนวนคำสั่ง / จำนวนรายที่แสดงในหน้า `/dashboard`, `/orders` และ `/reports/*` เทียบกับฐานข้อมูล PostgreSQL จริงตามสิทธิ์ของผู้ใช้งานแต่ละบทบาท (`AGENCY`, `CLERK`, `STAFF` โดยเฉพาะ Group 3, `HEAD`, `DIRECTOR`, `ADMIN`)
 
-- [ ] **18.1 แก้ไขการคำนวณปีงบประมาณไทย (Root Cause ที่ทำให้ `/dashboard` ขึ้น 0 รายการ)**
-  - [ ] เปลี่ยน `src/app/(dashboard)/dashboard/page.tsx` (lines 309, 515) จาก `new Date().getFullYear() + 543` มาใช้ `getFiscalYear(new Date())` จาก `src/lib/constants/fiscal-year.ts` (วันที่ 13 ธ.ค. 2569 = ปีงบประมาณ `2570` ไม่ใช่ `2569`)
-  - [ ] ตรวจสอบและแก้ค่า default ปีงบประมาณใน `backend/handlers/reports.go` (`SummaryReport`) และหน้า `src/app/(dashboard)/reports/summary/page.tsx` ให้คำนวณปีงบประมาณไทยตรงกัน (`เดือน >= ต.ค. → year + 544`, นอกนั้น `year + 543`)
-  - [ ] พิจารณาเพิ่มตัวเลือกสลับปีงบประมาณ หรือช่วงเวลา (`ทั้งหมด / ปีงบประมาณปัจจุบัน`) บน `/dashboard` เพื่อไม่ให้ข้อมูลข้ามปีงบประมาณหายจากสายตาโดยไม่ตั้งใจ
-- [ ] **18.2 ตรวจสอบความสอดคล้องของ Scoping Query ระหว่าง `/api/orders` กับ `/api/reports/summary` และ `/api/orders/sla`**
-  - [ ] ตรวจเทียบเงื่อนไข `WHERE` ใน `ListOrders` (`backend/handlers/orders.go`) กับ `scopeSummaryQuery` (`backend/handlers/reports.go`) และ `GetSLAOverview` สำหรับทุกบทบาท:
-    - `AGENCY`: `orders.unit_id = *agencyID` (ตรวจทั้ง `orders` และ `order_drafts`)
-    - `CLERK`: ตรวจ `orders.group_id = *groupID` เทียบ `agencies.group_id = *groupID` และ `orders.created_by_id = userID` (รวมกรณีหน่วยงานที่ย้ายกลุ่มหรือ `orders.group_id` เป็น NULL)
-    - `STAFF` (รวม Group 3 และกรณี `hasClerkPrivilege`): ตรวจยอดรวมของกลุ่ม, ยอดรอลงทะเบียนรับ (`DRAFT`), ยอดลงทะเบียนรับแล้ว (`RECEIVED`+), และยอด `myAssigned` (`assigned_to_id = userID`)
-    - `HEAD`: ตรวจ `agencies.group_id = *groupID`, ยอดรอลงทะเบียนรับ/ลงทะเบียนรับแล้ว, และตาราง `byStaff` (จำนวนคำสั่ง + จำนวนรายแยกตามสถานะของเจ้าหน้าที่แต่ละคนในกลุ่ม)
-    - `DIRECTOR` / `ADMIN`: ตรวจยอดรวมทั้งระบบ, ยอดแยกตามกลุ่มงาน (`byGroup`), และกลุ่มหน่วยงานที่ยังไม่ได้ผูกกลุ่ม (`group_id IS NULL` — 78 หน่วยงานในฐานข้อมูลปัจจุบัน)
-- [ ] **18.3 จัดทำสคริปต์ตรวจสอบอัตโนมัติ (DB Ground-Truth vs API Reconciliation Script)**
-  - [ ] สร้างสคริปต์ตรวจสอบที่ login ด้วยบัญชีตัวแทนของแต่ละบทบาท (`AGENCY`, `CLERK`, `STAFF` Group 3, `HEAD`, `DIRECTOR`) เรียก `GET /api/orders` และ `GET /api/reports/summary` แล้วเทียบจำนวนคำสั่ง (`count`) และจำนวนราย (`SUM(person_count)`) แยกตามสถานะกับ SQL query ตรงบน PostgreSQL (`ocmdpt_db`)
-  - [ ] ยืนยันผลความถูกต้องครบ 100% ทุกบทบาททั้งก่อนและหลังการกด `ยืนยันลงทะเบียนรับหนังสือ` (`DRAFT` → `RECEIVED`), การมอบหมายงาน (`assigned_to_id`), และการเปลี่ยนสถานะ
-- [ ] **18.4 อัปเดตเอกสารหลังดำเนินการเสร็จ (ตาม Project Rule)**
-  - [ ] ขีดฆ่า task ที่เสร็จใน `TASKLIST_TODO.md` พร้อมระบุวันที่และ branch (`- [x] ~~...~~ — ✅ ดำเนินการแล้ว YYYY-MM-DD (branch: <branch>)`)
-  - [ ] อัปเดต `CHANGELOG.md`, `project_versioning.md`, `MEMORY.md`, `GEMINI.md` และ `README.md`
+- [x] ~~**18.1 แก้ไขการคำนวณปีงบประมาณไทย (Root Cause ที่ทำให้ `/dashboard` ขึ้น 0 รายการ)**~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+  - [x] ~~เปลี่ยน `src/app/(dashboard)/dashboard/page.tsx` มาใช้ `getFiscalYear(new Date())` จาก `src/lib/constants/fiscal-year.ts` (วันที่ 13 ธ.ค. 2569 = ปีงบประมาณ `2570`)~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+  - [x] ~~แก้ค่า default ปีงบประมาณใน `backend/handlers/reports.go` (`summaryDateRange` + `Asia/Bangkok`) และ `src/app/(dashboard)/reports/summary/page.tsx` ให้ตรงกัน~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+  - [x] ~~เพิ่มตัวเลือกสลับปีงบประมาณและช่วงเวลา (`ปีงบประมาณปัจจุบัน` – ย้อนหลัง 4 ปี / `ทั้งหมดทุกปีงบประมาณ`) บน `/dashboard` พร้อมขั้น `ASSIGNED` ใน Pipeline~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~**18.2 ตรวจสอบความสอดคล้องของ Scoping Query ระหว่าง `/api/orders` กับ `/api/reports/summary` และ `/api/orders/sla`**~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+  - [x] ~~รวม logic การกรองสิทธิ์ไว้ใน `scopeOrdersQuery` (`backend/handlers/policy.go`) ใช้ร่วมกันทั้ง `ListOrders`, `SummaryReport` และ `GetSLAOverview` (แก้ `COALESCE(agencies.group_id::text, orders.group_id::text)`, คง `HEAD` ภายใต้ `agencies.group_id = *groupID`, และรวม `DRAFT` ใน `ListOrders`)~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~**18.3 จัดทำสคริปต์ตรวจสอบอัตโนมัติ (DB Ground-Truth vs API Reconciliation Script)**~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+  - [x] ~~สร้าง `scripts/audit-role-counts.mjs` (พร้อม `--selftest`) ทดสอบเทียบยอด API กับ PostgreSQL ครบ 7 บทบาท (`ADMIN`, `DIRECTOR`, `HEAD`, `CLERK`, `STAFF G1`, `STAFF G3`, `AGENCY`) ตลอดวงจร `BASELINE -> DRAFT -> RECEIVED -> ASSIGNED -> AUDITING -> SOFT_DELETE` ตรงกัน 100%~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~**18.4 อัปเดตเอกสารหลังดำเนินการเสร็จ (ตาม Project Rule)**~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
 
 ---
 
@@ -376,40 +339,20 @@
 
 ---
 
-## 📋 Phase 21 (Planned): AGENCY `/orders` Initial Load & Auto-Filter / Default Filter Policy
+## ✅ Phase 21 (v0.55): AGENCY `/orders` Initial Load & Auto-Filter / Default Filter Policy — COMPLETE
 
-**เป้าหมาย:** กำหนดกติกาและค่าเริ่มต้น (Default Filter / Initial Load Config) สำหรับหน้า `/orders` ของบทบาท `AGENCY` ว่ารายการคำสั่งที่ส่งเข้าระบบแล้วจะถูกซ่อนหรือ filter out ออกโดยอัตโนมัติเมื่อถึงสถานะใด หรือเงื่อนไขใด เพื่อไม่ให้รายการสะสมจนใช้งานช้าหรือสับสน
-
-- [ ] **21.1 กำหนด Policy การซ่อน / Filter Out อัตโนมัติสำหรับ `AGENCY` บน `/orders`**
-  - [ ] ระบุสถานะที่ควรซ่อนออกจากการโหลดเริ่มต้น (เช่น สถานะ `PROPOSED` ที่เสนอ อ.ก.ค.ศ. เสร็จสิ้นแล้ว หรือรายการที่ปิดงานเกิน X วัน / ข้ามปีงบประมาณ) เทียบกับสถานะที่ต้องแสดงเสมอ (`DRAFT`, `RECEIVED`, `AUDITING`, `REQUESTING_INFO`, `INFO_RECEIVED`)
-  - [ ] ตัดสินใจว่าจะตั้งเป็นค่า default filter แบบผู้ใช้กดสลับดู "แสดงรายการที่เสร็จสิ้นแล้ว" ได้ หรือให้แอดมินตั้งค่า Default Filter Config ได้จาก `/admin/settings`
-- [ ] **21.2 ออกแบบและพัฒนา Initial Load / Default Filter Config (Frontend & Backend)**
-  - [ ] เพิ่ม default status/period filter บน `/orders` สำหรับ `AGENCY` พร้อมป้ายบอกชัดเจนว่ามีตัวกรองอัตโนมัติทำงานอยู่และปุ่ม "แสดงทั้งหมด"
-  - [ ] เพิ่ม pagination / lazy load หรือ server-side default limit หากจำนวนรายการต่อหน่วยงานเพิ่มขึ้นในอนาคต
-- [ ] **21.3 ทดสอบและอัปเดตเอกสาร (`TASKLIST_TODO.md`, `CHANGELOG.md`)**
+- [x] ~~**21.1 กำหนด Policy การซ่อน / Filter Out อัตโนมัติสำหรับ `AGENCY` บน `/orders`** — ซ่อนรายการสถานะ `PROPOSED` (เสนอ อ.ก.ค.ศ. แล้ว) โดยค่าเริ่มต้นเมื่อยังไม่ได้เลือกตัวกรองสถานะ พร้อมปุ่มสลับ `"แสดงทั้งหมด"` / `"ซ่อนรายการเสร็จสิ้น"`~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~**21.2 ออกแบบและพัฒนา Initial Load / Default Filter Config** (`backend/handlers/orders.go` รองรับ `excludeStatus`, `src/app/(dashboard)/orders/page.tsx`, `src/lib/utils/orders-pagination.ts`)~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~**21.3 ทดสอบและอัปเดตเอกสาร (`tests/unit/orders-pagination.test.ts`, `TASKLIST_TODO.md`, `CHANGELOG.md`)**~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
 
 ---
 
-## 📋 Phase 22 (Planned): `/orders` Skeleton Loading, Server-Side Pagination & Lazy Loading (All Roles)
+## ✅ Phase 22 (v0.55): `/orders` Skeleton Loading, Server-Side Pagination & Lazy Loading (All Roles) — COMPLETE
 
-**เป้าหมาย:** เพิ่มประสิทธิภาพและความลื่นไหลในการโหลดหน้า `/orders` สำหรับทุกบทบาท (`AGENCY`, `CLERK`, `STAFF`, `HEAD`, `DIRECTOR`, `ADMIN`) เมื่อปริมาณข้อมูลคำสั่งเพิ่มสูงขึ้น รองรับทั้งมุมมอง `Card Grid` และ `Data Table`
-
-- [ ] **22.1 Backend Server-Side Pagination (`backend/handlers/orders.go` — `ListOrders`)**
-  - [ ] เพิ่ม query parameters `page` (default `1`), `pageSize` / `limit` (default `24`, max `100`; และโหมด `all=true` หรือ dedicated export สำหรับส่งออก Excel เฉพาะกรณีที่ร้องขอ)
-  - [ ] แยกนับยอดรวม `total` (`COUNT(*)`) จาก query ที่ผ่านเงื่อนไขสิทธิ์และตัวกรองเดียวกันก่อนใส่ `OFFSET` / `LIMIT`
-  - [ ] คืน metadata การแบ่งหน้าใน response (`pagination: { page, pageSize, total, totalPages, hasNext, hasPrev }`) โดยยังคงโครงสร้าง `data: [...]` แบบ backward-compatible กับผู้เรียกเดิม (เช่น `/dashboard` ของ AGENCY หรือ E2E tests)
-- [ ] **22.2 View-Aware Skeleton Loading (`src/components/ui/skeleton.tsx`, `src/app/(dashboard)/orders/page.tsx`)**
-  - [ ] สร้าง `SkeletonOrderCardGrid` ให้ตรงกับเลย์เอาต์การ์ด 1/2/3 คอลัมน์ของ `/orders` (badge, title, 2×2 metadata grid, footer) และใช้คู่กับ `SkeletonTable` ตาม `viewMode` (`grid` ↔ `table`)
-  - [ ] แสดง skeleton state ที่ลื่นไหลทั้งตอน initial load, ตอนเปลี่ยนหน้า (pagination), และตอนปรับตัวกรอง/ค้นหา โดยป้องกัน layout shift (CLS)
-- [ ] **22.3 Page Pagination UI & Lazy Loading (`src/app/(dashboard)/orders/page.tsx`)**
-  - [ ] เพิ่มแถบ **Pagination Bar** สำหรับทุกบทบาท: แสดงช่วงรายการ (`แสดง 1–24 จาก 830 รายการ`), ปุ่ม ย้อนกลับ / เลขหน้า / ถัดไป, และตัวเลือกจำนวนรายการต่อหน้า (`12`, `24`, `48`, `100` รายการ) พร้อมรีเซ็ตกลับหน้า `1` อัตโนมัติเมื่อเปลี่ยนคำค้นหาหรือตัวกรอง
-  - [ ] เพิ่ม **Lazy Loading**:
-    - รองรับการโหลดข้อมูลแบบค่อยเป็นค่อยไป (`IntersectionObserver` / progressive load หรือโหมด "โหลดเพิ่ม" ในมุมมอง Card Grid + `content-visibility: auto` สำหรับรายการจำนวนมาก)
-    - ใช้ `dynamic()` lazy-load คอมโพเนนต์หนักที่ไม่จำเป็นต้องโหลดทันที (เช่น `ConfirmationDialog`, `ThaiDateRangePicker` ในแผงตัวกรองที่พับอยู่) และคง dynamic `import("xlsx")` เฉพาะเมื่อกดส่งออก Excel
-  - [ ] ตรวจสอบปุ่ม **ส่งออก Excel** ให้รองรับการส่งออกข้อมูลตามตัวกรองครบถ้วนแม้เปิดใช้ pagination
-- [ ] **22.4 ทดสอบประสิทธิภาพ & ปิดงานตาม Project Rule**
-  - [ ] ทดสอบกับข้อมูล seed >830 รายการครบทุกบทบาท (`AGENCY`, `CLERK`, `STAFF`, `HEAD`, `DIRECTOR`, `ADMIN`) ทั้งมุมมอง `Card Grid` และ `Data Table`
-  - [ ] รัน `go test ./...`, `pnpm exec tsc --noEmit`, `pnpm lint`, ขีดฆ่า task ใน `TASKLIST_TODO.md` พร้อมวันที่และ branch และอัปเดต `CHANGELOG.md`
+- [x] ~~**22.1 Backend Server-Side Pagination** (`backend/handlers/orders_pagination.go`, `backend/handlers/orders_pagination_test.go`, `backend/handlers/orders.go` — `ListOrders`) รองรับ `page`, `pageSize` / `limit` (default `24`, max `100`), `all=true`, `COUNT(*)`, และ `pagination` metadata แบบ backward-compatible~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~**22.2 View-Aware Skeleton Loading** (`src/components/ui/skeleton.tsx` — `SkeletonOrderCardGrid` คู่กับ `SkeletonTable` ตาม `viewMode`)~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~**22.3 Page Pagination UI & Lazy Loading** (`src/app/(dashboard)/orders/page.tsx`) — แถบ Pagination Bar (`12`/`24`/`48`/`100`), `next/dynamic` สำหรับ `ConfirmationDialog` และ `ThaiDateRangePicker`, `contentVisibility: "auto"` บนการ์ด, และส่งออก Excel ครบทุกหน้าผ่าน `all=true`~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~**22.4 ทดสอบประสิทธิภาพ & ปิดงานตาม Project Rule** (`go test -v ./...`, `pnpm test:unit` 36/36, `pnpm exec tsc --noEmit`, `pnpm lint`, `pnpm test:e2e` 5/5)~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
 
 ---
 
@@ -428,23 +371,10 @@
     - `STAFF` สามารถเข้าถึงรายการบัญชีแนบท้ายของแต่ละคำสั่งเพื่อใช้ตรวจสอบตามประเภทคำสั่งและรายการคำสั่งได้
     - บันทึกประวัติการใช้งานข้อมูลส่วนบุคคล (PDPA Audit Log) ทุกครั้งที่ `STAFF` เปิดดู/ตรวจสอบคำสั่งหรือคำขอ และทุกครั้งที่ `CLERK` บันทึกหรือลงทะเบียนรับข้อมูลส่วนบุคคล
 
-**Start with 8.1 (Accessibility P0):**
-
-1. Add alt text to all icons
-2. Implement focus traps in modals
-3. Add skip links to layouts
-4. Fix color contrast issues
-
-**Then 8.2 (Performance):**
-
-1. Add dynamic imports
-2. Lazy load heavy components
-3. Verify bundle reduction
-
-**Then continue through 8.3 → 8.4 → 8.5 → 8.6 → 8.7**
+**Next Phase 8 Step: 8.3 (Accessibility P1) → 8.4 → 8.5 → 8.6 → 8.7**
 
 ---
 
-**Version:** v0.54 (Phase 20 Complete)  
+**Version:** v0.55 (Phase 18, Phase 21 & Phase 22 Complete)  
 **Last Updated:** 2026-12-13 (branch: main)  
-**Next Review:** Phase 18 (Role-Based DB Count Audit)
+**Next Review:** Phase 8 / Backlog (Meeting Minutes & Attachment Individual Profiles + HRMS)

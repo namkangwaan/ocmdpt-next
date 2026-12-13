@@ -493,14 +493,14 @@ describe("STAFF 10-point workflow & document viewer/download E2E", () => {
     );
   });
 
-  it("Document viewer inline PDF vs attachment download Content-Disposition headers", async () => {
-    // Main file inline view for PDF viewer (?view=1)
+  it("Document viewer & attachment download force Content-Disposition: attachment", async () => {
+    // Even with ?view=1, backend enforces attachment + no-store per security policy (v0.50+)
     const inlineRes = await staffClient.request(
       `/api/files/download/${encodeURIComponent(mainFileToken)}?view=1`,
     );
     assert.equal(inlineRes.status, 200);
     assert.match(inlineRes.headers.get("content-type") || "", /^application\/pdf/);
-    assert.match(inlineRes.headers.get("content-disposition") || "", /^inline;/);
+    assert.match(inlineRes.headers.get("content-disposition") || "", /^attachment;/);
 
     // Main file direct download (no ?view=1)
     const mainDlRes = await staffClient.request(

@@ -59,3 +59,43 @@ func enforceClerkGroupLimit(tx *gorm.DB, targetGroupID *string, excludeUserID st
 	}
 	return nil
 }
+
+// scopeOrdersQuery applies role-based scoping to an orders query that already joins
+// `LEFT JOIN agencies ON agencies.id = orders.unit_id AND agencies.deleted_at IS NULL`
+// and filters `orders.deleted_at IS NULL`.
+func scopeOrdersQuery(q *gorm.DB, userID string, role models.Role, groupID *string, agencyID *string, requestedGroupID string) *gorm.DB {
+	switch role {
+	case models.RoleAgency:
+		if agencyID != nil && *agencyID != "" {
+			return q.Where("orders.unit_id = ?", *agencyID)
+		}
+		return q.Where("1 = 0")
+	case models.RoleClerk:
+		if groupID != nil && *groupID != "" {
+			return q.Where("(orders.created_by_id = ? OR COALESCE(agencies.group_id::text, orders.group_id::text) = ?)", userID, *groupID)
+		}
+		return q.Where("orders.created_by_id = ?", userID)
+	case models.RoleStaff:
+		if hasClerkPrivilege(role, groupID) {
+			if groupID != nil && *groupID != "" {
+				return q.Where("(orders.assigned_to_id = ? OR orders.created_by_id = ? OR COALESCE(agencies.group_id::text, orders.group_id::text) = ?)", userID, userID, *groupID)
+			}
+			return q.Where("(orders.assigned_to_id = ? OR orders.created_by_id = ?)", userID, userID)
+		}
+		if groupID != nil && *groupID != "" {
+			return q.Where("(orders.assigned_to_id = ? OR COALESCE(agencies.group_id::text, orders.group_id::text) = ?)", userID, *groupID)
+		}
+		return q.Where("orders.assigned_to_id = ?", userID)
+	case models.RoleHead:
+		// Security invariant: always scope HEAD strictly to agencies.group_id = *groupID.
+		if groupID != nil && *groupID != "" {
+			return q.Where("agencies.group_id = ?", *groupID)
+		}
+		return q.Where("1 = 0")
+	default: // ADMIN, DIRECTOR
+		if requestedGroupID != "" {
+			return q.Where("COALESCE(agencies.group_id::text, orders.group_id::text) = ?", requestedGroupID)
+		}
+		return q
+	}
+}

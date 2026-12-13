@@ -8,11 +8,13 @@
 
 ## 📊 Project Progress Summary
 
-**Current Version:** v0.54  
+**Current Version:** v0.55  
 **Last Updated:** 2026-12-13  
-**Development Status:** ✅ Phase 20 — Agency-Scoped Orders & Requests Survey Reports, Multi-Sheet Excel Export & Public Open Data API
+**Development Status:** ✅ Phase 18, 21, 22 — Role-Based DB Count Audit, Fiscal Year Reconciliation, AGENCY Default Filter & `/orders` Pagination
 
 ### Recent Milestones
+
+- ✅ **v0.55** — แก้ไขการคำนวณปีงบประมาณไทย (`2570` สำหรับ ธ.ค. 2569) บน `/dashboard` และ `/reports/summary` พร้อมตัวเลือกสลับปีงบประมาณ/ทั้งหมด และขั้น `ASSIGNED` ใน Pipeline; รวม scoping query ระหว่าง `/api/orders`, `/api/reports/summary` และ `/api/orders/sla` ผ่าน `scopeOrdersQuery` พร้อมสคริปต์ตรวจสอบ `scripts/audit-role-counts.mjs` (ตรง PostgreSQL 100% ครบ 7 บทบาท); เพิ่ม Policy ซ่อนรายการ `PROPOSED` อัตโนมัติสำหรับ `AGENCY` บน `/orders` พร้อมปุ่มสลับ, Server-Side Pagination (`page`, `pageSize`, `all=true`), `SkeletonOrderCardGrid`, Lazy Loading (`next/dynamic` + `contentVisibility: "auto"`), และส่งออก Excel ครบทุกหน้า
 
 - ✅ **v0.54** — ขยายรายงาน `/reports/monthly-survey` เป็น 4 แท็บครบวงจร (**คำสั่ง · รายเดือน**, **คำสั่ง · แยกพื้นที่รับผิดชอบ**, **คำขอฯ · รายเดือน**, **คำขอฯ · แยกพื้นที่รับผิดชอบ**) พร้อมส่งออก Excel ครบทุกชีท (5 ชีทสำหรับ `HEAD`/`DIRECTOR`/`ADMIN`) และเพิ่ม **Public Open Data / Data Governance API** (`GET /api/public/reports/monthly-survey` รองรับ JSON + CSV แบบ Zero PII)
 - ✅ **v0.53** — เพิ่มรายงาน **จำนวนคำสั่ง คำขอ และรายงาน แบบรวมเดือน ประจำปีงบประมาณ** (`/reports/monthly-survey`, `GET /api/reports/monthly-survey`) แยก 12 เดือน (ต.ค.–ก.ย.) × 13 ประเภทคำสั่ง + คำขอฯ + รายงานการประชุม (คำสั่ง/ราย) รองรับสิทธิ์ `STAFF` (เฉพาะของตนเอง), `HEAD` (รวมกลุ่ม + ตารางสรุปรายเจ้าหน้าที่ในกลุ่มเดียวกัน + คลิกดูรายบุคคล), `DIRECTOR`/`ADMIN` พร้อมส่งออกไฟล์ Excel (`.xlsx`) แบบหัวตารางผสาน 3 ชั้น
@@ -31,6 +33,24 @@
 - ✅ **v0.40** — API Hub Perfection: Fixed Swagger Refusal + Added Technical Infrastructure Docs
 - ✅ **v0.39** — User Management Hub: Bulk Import (Excel/CSV) + Dynamic Sorting + Sidebar Sub-menu Fixed
 ...
+
+---
+
+## [v0.55] — 2026-12-13
+
+### 🔍 Role-Based DB Count Audit, Fiscal Year Fix, AGENCY Default Filter & `/orders` Server-Side Pagination
+- **Fiscal Year & Pipeline Fix (`src/app/(dashboard)/dashboard/page.tsx`, `src/app/(dashboard)/reports/summary/page.tsx`, `backend/handlers/reports.go`)**:
+  - เปลี่ยนจาก `year + 543` มาใช้ `getFiscalYear(new Date())` / `currentThaiFiscalYearBE` (`Asia/Bangkok`) ให้ตรงปีงบประมาณไทย (`2570` ณ วันที่ 13 ธ.ค. 2569) พร้อมตัวเลือกสลับปีงบประมาณ (`2570`–`2566` และ `ทั้งหมดทุกปีงบประมาณ`) บน `/dashboard` และแยกปีปฏิทิน (`monthly`) กับปีงบประมาณ (`quarterly`/`yearly`) บน `/reports/summary`
+  - เพิ่มขั้น `ASSIGNED` (`มอบหมายแล้ว`) ใน Pipeline View (9 ขั้น) และ `myAssigned` (8 ขั้น) เพื่อให้ยอด `รอลงทะเบียนรับ + กำลังดำเนินการ + เสนอ อ.ก.ค.ศ.` ตรงกับ `total` 100%
+- **Unified Scoping & SLA Summary (`backend/handlers/policy.go`, `backend/handlers/orders.go`, `backend/handlers/reports.go`)**:
+  - รวมศูนย์ role-based scoping ใน `scopeOrdersQuery` ใช้ร่วมกันทั้ง `ListOrders`, `SummaryReport` และ `GetSLAOverview` (cast `COALESCE(agencies.group_id::text, orders.group_id::text)` สำหรับ PostgreSQL, คง `HEAD` ภายใต้ `agencies.group_id = *groupID`, รวม `DRAFT` ใน `ListOrders` และ `orderAccessDenial`, ปรับ `GetSLAOverview` ให้คืน `{ summary: { normal, nearDue, overdue }, orders }`)
+- **DB Ground-Truth vs API Reconciliation (`scripts/audit-role-counts.mjs`, `backend/handlers/reports_test.go`, `tests/unit/fiscal-year.test.ts`)**:
+  - สร้าง `scripts/audit-role-counts.mjs` (พร้อม `--selftest`) ทดสอบเทียบยอดคำสั่งและจำนวนรายจาก API กับ SQL จริงใน `ocmdpt_db` ครบ 7 บทบาท (`ADMIN`, `DIRECTOR`, `HEAD`, `CLERK`, `STAFF G1`, `STAFF G3`, `AGENCY`) ตลอดวงจร `BASELINE -> AFTER_CREATE_DRAFT -> AFTER_RECEIVE -> AFTER_ASSIGN -> AFTER_ACCEPT_AUDITING -> AFTER_SOFT_DELETE`
+- **AGENCY Auto-Filter, Server-Side Pagination & Lazy Loading (`backend/handlers/orders_pagination.go`, `src/app/(dashboard)/orders/page.tsx`, `src/components/ui/skeleton.tsx`, `src/lib/utils/orders-pagination.ts`)**:
+  - **Phase 21**: ซ่อนรายการ `PROPOSED` อัตโนมัติเมื่อ `AGENCY` เปิดหน้า `/orders` พร้อมแถบแจ้งและปุ่มสลับ `"แสดงทั้งหมด"` / `"ซ่อนรายการเสร็จสิ้น"` (`excludeStatus=PROPOSED`)
+  - **Phase 22**: เพิ่ม server-side pagination (`page`, `pageSize` / `limit`, `all=true`, `pagination` metadata) แบบ backward-compatible, `SkeletonOrderCardGrid` คู่กับ `SkeletonTable`, แถบ Pagination Bar (`12`/`24`/`48`/`100`), `next/dynamic` สำหรับ `ConfirmationDialog` และ `ThaiDateRangePicker`, `contentVisibility: "auto"` บนการ์ด และส่งออก Excel ครบทุกหน้าผ่าน `all=true`
+- **Phase 8.1 & 8.2 Verification (`src/components/layout/header.tsx`, `src/lib/utils/doc-generator.ts`)**:
+  - เพิ่ม `aria-hidden="true"` และ ARIA attributes ให้ไอคอนและปุ่มแจ้งเตือนใน `header.tsx` (เปลี่ยน badge เป็น `text-xs`), เปลี่ยน `doc-generator.ts` เป็น dynamic import (`pizzip`, `docxtemplater`, `file-saver`) และยืนยัน `pnpm build` (50/50 static pages, 0 errors)
 
 ---
 

@@ -1,7 +1,3 @@
-import PizZip from "pizzip";
-import Docxtemplater from "docxtemplater";
-import { saveAs } from "file-saver";
-
 /**
  * Interface for the official document payload
  */
@@ -40,18 +36,25 @@ export async function generateOfficialDoc(
     const templateResponse = await fetch(templateUrl);
     const content = await templateResponse.arrayBuffer();
 
-    // 3. Initialize PizZip and Docxtemplater
+    // 3. Lazy-load PizZip, Docxtemplater, and file-saver on demand
+    const [{ default: PizZip }, { default: Docxtemplater }, { saveAs }] = await Promise.all([
+      import("pizzip"),
+      import("docxtemplater"),
+      import("file-saver"),
+    ]);
+
+    // 4. Initialize PizZip and Docxtemplater
     const zip = new PizZip(content);
     const doc = new Docxtemplater(zip, {
       paragraphLoop: true,
       linebreaks: true,
     });
 
-    // 4. Render the document with data
+    // 5. Render the document with data
     // Note: We ensured numerals are Thai via the Backend API / Utility
     doc.render(data);
 
-    // 5. Generate and download
+    // 6. Generate and download
     const out = doc.getZip().generate({
       type: "blob",
       mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",

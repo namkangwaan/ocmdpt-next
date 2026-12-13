@@ -5,6 +5,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -168,38 +169,67 @@ type summaryData struct {
 	MyAssigned      *myAssignedStat    `json:"myAssigned,omitempty"`
 }
 
-func scopeSummaryQuery(q *gorm.DB, userID string, role models.Role, groupID *string, requestedGroupID string) *gorm.DB {
-	switch role {
-	case models.RoleClerk:
-		if groupID != nil {
-			return q.Where("orders.created_by_id = ? OR orders.group_id = ?", userID, *groupID)
-		}
-		return q.Where("orders.created_by_id = ?", userID)
-	case models.RoleStaff:
-		if hasClerkPrivilege(role, groupID) {
-			if groupID != nil {
-				return q.Where("orders.assigned_to_id = ? OR orders.created_by_id = ? OR orders.group_id = ?", userID, userID, *groupID)
-			}
-			return q.Where("orders.assigned_to_id = ? OR orders.created_by_id = ?", userID, userID)
-		}
-		if groupID != nil {
-			return q.Where("orders.assigned_to_id = ? OR orders.group_id = ?", userID, *groupID)
-		}
-		return q.Where("orders.assigned_to_id = ?", userID)
-	case models.RoleHead:
-		if groupID != nil {
-			return q.Where("agencies.group_id = ?", *groupID)
-		}
-		return q.Where("1 = 0")
-	default: // ADMIN, DIRECTOR
-		if requestedGroupID != "" {
-			return q.Where("orders.group_id = ?", requestedGroupID)
-		}
-		return q
+func currentThaiFiscalQuarter(now time.Time) int {
+	bkk := time.FixedZone("Asia/Bangkok", 7*3600)
+	month := now.In(bkk).Month()
+	switch {
+	case month >= time.October:
+		return 1
+	case month <= time.March:
+		return 2
+	case month <= time.June:
+		return 3
+	default:
+		return 4
 	}
 }
 
-// GET /api/reports/summary?period=monthly&year=2568&month=4
+func summaryDateRange(period, yearParam, monthParam, quarterParam string, now time.Time) (from, to time.Time, hasRange bool, label string) {
+	bkk := time.FixedZone("Asia/Bangkok", 7*3600)
+	local := now.In(bkk)
+
+	switch period {
+	case "all":
+		return time.Time{}, time.Time{}, false, "ทั้งหมดทุกปีงบประมาณ"
+	case "quarterly":
+		yearBE := parseIntQuery(yearParam, currentThaiFiscalYearBE(local))
+		yearCE := yearBE - 543
+		q := parseIntQuery(quarterParam, currentThaiFiscalQuarter(local))
+		if q < 1 {
+			q = 1
+		} else if q > 4 {
+			q = 4
+		}
+		fiscalBase := time.Date(yearCE-1, time.October, 1, 0, 0, 0, 0, bkk)
+		from = fiscalBase.AddDate(0, (q-1)*3, 0)
+		to = from.AddDate(0, 3, 0)
+		return from, to, true, fmt.Sprintf("ไตรมาส %d ปีงบประมาณ %d", q, yearBE)
+	case "yearly":
+		yearBE := parseIntQuery(yearParam, currentThaiFiscalYearBE(local))
+		yearCE := yearBE - 543
+		from = time.Date(yearCE-1, time.October, 1, 0, 0, 0, 0, bkk)
+		to = time.Date(yearCE, time.October, 1, 0, 0, 0, 0, bkk)
+		return from, to, true, fmt.Sprintf("ปีงบประมาณ %d", yearBE)
+	default: // monthly
+		yearBE := parseIntQuery(yearParam, local.Year()+543)
+		month := parseIntQuery(monthParam, int(local.Month()))
+		if month < 1 {
+			month = 1
+		} else if month > 12 {
+			month = 12
+		}
+		yearCE := yearBE - 543
+		from = time.Date(yearCE, time.Month(month), 1, 0, 0, 0, 0, bkk)
+		to = from.AddDate(0, 1, 0)
+		thaiMonths := []string{"", "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน",
+			"พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม",
+			"กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"}
+		label = fmt.Sprintf("%s %d", thaiMonths[month], yearBE)
+		return from, to, true, label
+	}
+}
+
+// GET /api/reports/summary?period=monthly&year=2569&month=12
 func SummaryReport(c *gin.Context) {
 	userID, role, groupID := middleware.GetClaims(c)
 	if role == models.RoleAgency {
@@ -208,45 +238,17 @@ func SummaryReport(c *gin.Context) {
 	}
 
 	period := c.DefaultQuery("period", "monthly")
-	yearBE := parseIntQuery(c.Query("year"), time.Now().Year()+543)
-	month := parseIntQuery(c.Query("month"), int(time.Now().Month()))
-	yearCE := yearBE - 543
+	from, to, hasRange, label := summaryDateRange(period, c.Query("year"), c.Query("month"), c.Query("quarter"), time.Now())
 
-	var from, to time.Time
-	var label string
-
-	switch period {
-	case "quarterly":
-		// Thai fiscal year quarters: Q1=Oct-Dec, Q2=Jan-Mar, Q3=Apr-Jun, Q4=Jul-Sep
-		q := parseIntQuery(c.Query("quarter"), 1)
-		fiscalBase := time.Date(yearCE-1, 10, 1, 0, 0, 0, 0, time.UTC)
-		from = fiscalBase.AddDate(0, (q-1)*3, 0)
-		to = from.AddDate(0, 3, 0)
-		label = fmt.Sprintf("ไตรมาส %d ปี %d", q, yearBE)
-	case "yearly":
-		// Thai fiscal year: Oct(year-1) → Sep(year)
-		from = time.Date(yearCE-1, 10, 1, 0, 0, 0, 0, time.UTC)
-		to = time.Date(yearCE, 10, 1, 0, 0, 0, 0, time.UTC)
-		label = fmt.Sprintf("ปีงบประมาณ %d", yearBE)
-	default: // monthly
-		from = time.Date(yearCE, time.Month(month), 1, 0, 0, 0, 0, time.UTC)
-		to = from.AddDate(0, 1, 0)
-		thaiMonths := []string{"", "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน",
-			"พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม",
-			"กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"}
-		if month >= 1 && month <= 12 {
-			label = fmt.Sprintf("%s %d", thaiMonths[month], yearBE)
-		}
-	}
-
-	rangeWhere := "orders.created_at >= ? AND orders.created_at < ?"
-	requestedGroupID := c.Query("groupId")
+	requestedGroupID := strings.TrimSpace(c.Query("groupId"))
 	newBaseQuery := func() *gorm.DB {
 		q := db.DB.Model(&models.Order{}).
 			Joins("LEFT JOIN agencies ON agencies.id = orders.unit_id AND agencies.deleted_at IS NULL").
-			Where("orders.deleted_at IS NULL").
-			Where(rangeWhere, from, to)
-		return scopeSummaryQuery(q, userID, role, groupID, requestedGroupID)
+			Where("orders.deleted_at IS NULL")
+		if hasRange {
+			q = q.Where("orders.created_at >= ? AND orders.created_at < ?", from, to)
+		}
+		return scopeOrdersQuery(q, userID, role, groupID, nil, requestedGroupID)
 	}
 
 	var totalRow struct {
@@ -267,10 +269,13 @@ func SummaryReport(c *gin.Context) {
 		PersonCount int64  `gorm:"column:person_count"`
 	}
 	var statusCounts []statusCount
-	newBaseQuery().
+	if err := newBaseQuery().
 		Select("orders.status AS status, COUNT(*) AS count, COALESCE(SUM(orders.person_count), 0) AS person_count").
 		Group("orders.status").
-		Scan(&statusCounts)
+		Scan(&statusCounts).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "ดึงข้อมูลสรุปตามสถานะไม่สำเร็จ"})
+		return
+	}
 	byStatus := map[string]int64{}
 	byStatusPersons := map[string]int64{}
 	for _, s := range statusCounts {
@@ -285,13 +290,19 @@ func SummaryReport(c *gin.Context) {
 		PersonCount int64  `gorm:"column:person_count"`
 	}
 	var groupCounts []groupCount
-	newBaseQuery().
-		Select("COALESCE(orders.group_id, '') AS group_id, COUNT(*) AS count, COALESCE(SUM(orders.person_count), 0) AS person_count").
-		Group("orders.group_id").
-		Scan(&groupCounts)
+	if err := newBaseQuery().
+		Select("COALESCE(agencies.group_id::text, orders.group_id::text, '') AS group_id, COUNT(*) AS count, COALESCE(SUM(orders.person_count), 0) AS person_count").
+		Group("COALESCE(agencies.group_id::text, orders.group_id::text, '')").
+		Scan(&groupCounts).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "ดึงข้อมูลสรุปตามกลุ่มงานไม่สำเร็จ"})
+		return
+	}
 
 	var allGroups []models.Group
-	db.DB.Where("deleted_at IS NULL").Find(&allGroups)
+	if err := db.DB.Where("deleted_at IS NULL").Find(&allGroups).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "ดึงข้อมูลกลุ่มงานไม่สำเร็จ"})
+		return
+	}
 	groupMap := make(map[string]string, len(allGroups))
 	for _, g := range allGroups {
 		groupMap[g.ID] = g.GroupName
@@ -318,11 +329,14 @@ func SummaryReport(c *gin.Context) {
 		PersonCount int64  `gorm:"column:person_count"`
 	}
 	var catRows []catRow
-	newBaseQuery().
+	if err := newBaseQuery().
 		Select("COALESCE(orders.document_category, 'ORDER') AS document_category, COUNT(*) AS count, COALESCE(SUM(orders.person_count), 0) AS person_count").
 		Group("orders.document_category").
 		Order("count DESC").
-		Scan(&catRows)
+		Scan(&catRows).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "ดึงข้อมูลสรุปตามรูปแบบเอกสารไม่สำเร็จ"})
+		return
+	}
 	byCategory := make([]categoryStat, 0, len(catRows))
 	for _, cr := range catRows {
 		byCategory = append(byCategory, categoryStat{
@@ -340,11 +354,14 @@ func SummaryReport(c *gin.Context) {
 		PersonCount int64  `gorm:"column:person_count"`
 	}
 	var typeCounts []typeCount
-	newBaseQuery().
+	if err := newBaseQuery().
 		Select("COALESCE(NULLIF(orders.order_type, ''), 'ไม่ระบุประเภท') AS order_type, COUNT(*) AS count, COALESCE(SUM(orders.person_count), 0) AS person_count").
 		Group("COALESCE(NULLIF(orders.order_type, ''), 'ไม่ระบุประเภท')").
 		Order("count DESC").
-		Scan(&typeCounts)
+		Scan(&typeCounts).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "ดึงข้อมูลสรุปตามประเภทคำสั่งไม่สำเร็จ"})
+		return
+	}
 	byType := map[string]int64{}
 	byTypeStats := make([]typeStat, 0, len(typeCounts))
 	for _, t := range typeCounts {
@@ -361,14 +378,22 @@ func SummaryReport(c *gin.Context) {
 	if role == models.RoleHead || role == models.RoleAdmin || role == models.RoleDirector {
 		var staffUsers []models.User
 		staffQ := db.DB.Where("deleted_at IS NULL AND is_active = true AND role IN ?", []models.Role{models.RoleStaff, models.RoleHead, models.RoleClerk})
-		if role == models.RoleHead && groupID != nil {
-			staffQ = staffQ.Where("group_id = ?", *groupID)
+		if role == models.RoleHead {
+			if groupID != nil && *groupID != "" {
+				staffQ = staffQ.Where("group_id = ?", *groupID)
+			} else {
+				staffQ = staffQ.Where("1 = 0")
+			}
 		} else if requestedGroupID != "" {
 			staffQ = staffQ.Where("group_id = ?", requestedGroupID)
 		}
-		staffQ.Order("fullname ASC").Find(&staffUsers)
+		if err := staffQ.Order("fullname ASC").Find(&staffUsers).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "ดึงข้อมูลรายชื่อเจ้าหน้าที่ไม่สำเร็จ"})
+			return
+		}
 
 		staffIndex := make(map[string]*staffStat, len(staffUsers))
+		seenStaff := make(map[string]bool, len(staffUsers))
 		for _, u := range staffUsers {
 			entry := &staffStat{
 				StaffID:  u.ID,
@@ -376,6 +401,7 @@ func SummaryReport(c *gin.Context) {
 				ByStatus: map[string]staffStatusStat{},
 			}
 			staffIndex[u.ID] = entry
+			seenStaff[u.ID] = true
 		}
 
 		type staffOrderRow struct {
@@ -386,12 +412,15 @@ func SummaryReport(c *gin.Context) {
 			PersonCount  int64  `gorm:"column:person_count"`
 		}
 		var staffOrderRows []staffOrderRow
-		newBaseQuery().
+		if err := newBaseQuery().
 			Joins("JOIN users u ON u.id = orders.assigned_to_id AND u.deleted_at IS NULL").
 			Where("orders.assigned_to_id IS NOT NULL").
 			Select("orders.assigned_to_id AS assigned_to_id, u.fullname AS fullname, orders.status AS status, COUNT(*) AS count, COALESCE(SUM(orders.person_count), 0) AS person_count").
 			Group("orders.assigned_to_id, u.fullname, orders.status").
-			Scan(&staffOrderRows)
+			Scan(&staffOrderRows).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "ดึงข้อมูลสรุปรายเจ้าหน้าที่ไม่สำเร็จ"})
+			return
+		}
 
 		for _, r := range staffOrderRows {
 			entry, ok := staffIndex[r.AssignedToID]
@@ -417,17 +446,30 @@ func SummaryReport(c *gin.Context) {
 				byStaff = append(byStaff, *entry)
 			}
 		}
+		var extraStaff []staffStat
+		for id, entry := range staffIndex {
+			if !seenStaff[id] {
+				extraStaff = append(extraStaff, *entry)
+			}
+		}
+		sort.Slice(extraStaff, func(i, j int) bool {
+			return extraStaff[i].Fullname < extraStaff[j].Fullname
+		})
+		byStaff = append(byStaff, extraStaff...)
 	}
 
 	// My assigned breakdown (especially for STAFF)
 	var myAssigned *myAssignedStat
 	if role == models.RoleStaff || role == models.RoleHead || role == models.RoleClerk {
 		var myRows []statusCount
-		newBaseQuery().
+		if err := newBaseQuery().
 			Where("orders.assigned_to_id = ?", userID).
 			Select("orders.status AS status, COUNT(*) AS count, COALESCE(SUM(orders.person_count), 0) AS person_count").
 			Group("orders.status").
-			Scan(&myRows)
+			Scan(&myRows).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "ดึงข้อมูลงานที่ได้รับมอบหมายไม่สำเร็จ"})
+			return
+		}
 
 		stat := &myAssignedStat{
 			ByStatus: map[string]staffStatusStat{},

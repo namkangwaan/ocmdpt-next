@@ -456,6 +456,27 @@ func buildOrderData(input createOrderInput, resolved *resolvedOrderFields, exist
 
 // ── Access Control ───────────────────────────────────────────────────
 
+func agencyGroupID(order *models.Order) *string {
+	if order.Unit.ID != "" {
+		return order.Unit.GroupID
+	}
+	if order.UnitID == "" {
+		return nil
+	}
+	var agency models.Agency
+	if err := db.DB.Select("group_id").Where("id = ? AND deleted_at IS NULL", order.UnitID).First(&agency).Error; err != nil {
+		return nil
+	}
+	return agency.GroupID
+}
+
+func effectiveOrderGroupID(order *models.Order) *string {
+	if g := agencyGroupID(order); g != nil && *g != "" {
+		return g
+	}
+	return order.GroupID
+}
+
 // orderAccessDenial evaluates whether the caller may access the order. It returns "" when
 // access is allowed, otherwise the (Thai) denial message. It never writes a response.
 func orderAccessDenial(c *gin.Context, order *models.Order, userID string, role models.Role, groupID *string) string {
@@ -463,7 +484,8 @@ func orderAccessDenial(c *gin.Context, order *models.Order, userID string, role 
 	case models.RoleAdmin, models.RoleDirector:
 		return ""
 	case models.RoleHead:
-		if groupID != nil && order.GroupID != nil && *order.GroupID != *groupID {
+		ag := agencyGroupID(order)
+		if groupID == nil || *groupID == "" || ag == nil || *ag != *groupID {
 			return "ไม่มีสิทธิ์เข้าถึงคำสั่งของกลุ่มอื่น"
 		}
 		return ""
@@ -471,7 +493,8 @@ func orderAccessDenial(c *gin.Context, order *models.Order, userID string, role 
 		if order.CreatedByID != nil && *order.CreatedByID == userID {
 			return ""
 		}
-		if groupID != nil && order.GroupID != nil && *order.GroupID == *groupID {
+		eff := effectiveOrderGroupID(order)
+		if groupID != nil && eff != nil && *eff == *groupID {
 			return ""
 		}
 		return "ไม่มีสิทธิ์เข้าถึงคำสั่งนี้"
@@ -485,16 +508,17 @@ func orderAccessDenial(c *gin.Context, order *models.Order, userID string, role 
 		if order.AssignedToID != nil && *order.AssignedToID == userID {
 			return ""
 		}
+		eff := effectiveOrderGroupID(order)
 		if hasClerkPrivilege(role, groupID) {
 			if order.CreatedByID != nil && *order.CreatedByID == userID {
 				return ""
 			}
-			if groupID != nil && order.GroupID != nil && *order.GroupID == *groupID {
+			if groupID != nil && eff != nil && *eff == *groupID {
 				return ""
 			}
 		}
-		// Unassigned or group orders are view-only for STAFF in the same group (except DRAFT)
-		if groupID != nil && order.GroupID != nil && *order.GroupID == *groupID && order.Status != models.StatusDraft {
+		// Group orders (including DRAFT awaiting registration) are view-only for STAFF in the same group.
+		if groupID != nil && eff != nil && *eff == *groupID {
 			return ""
 		}
 		return "ไม่มีสิทธิ์เข้าถึงคำสั่งนี้"
@@ -536,56 +560,22 @@ func ListOrders(c *gin.Context) {
 	search := strings.TrimSpace(c.Query("search"))
 
 	query := db.DB.Model(&models.Order{}).
+		Joins("LEFT JOIN agencies ON agencies.id = orders.unit_id AND agencies.deleted_at IS NULL").
+		Where("orders.deleted_at IS NULL").
 		Preload("Unit").Preload("Unit.Group").Preload("AssignedTo").
 		Preload("StatusHistory", func(tx *gorm.DB) *gorm.DB {
 			return tx.Where("to_status = ?", models.StatusReceived).Order("created_at DESC")
 		})
 
-	switch role {
-	case models.RoleClerk:
-		if groupID != nil {
-			query = query.Where("created_by_id = ? OR orders.group_id = ?", userID, *groupID)
-		} else {
-			query = query.Where("created_by_id = ?", userID)
-		}
-	case models.RoleStaff:
-		if hasClerkPrivilege(role, groupID) {
-			if groupID != nil {
-				query = query.Where("assigned_to_id = ? OR created_by_id = ? OR orders.group_id = ?", userID, userID, *groupID)
-			} else {
-				query = query.Where("assigned_to_id = ? OR created_by_id = ?", userID, userID)
-			}
-		} else if groupID != nil {
-			query = query.Where("assigned_to_id = ? OR orders.group_id = ?", userID, *groupID)
-		} else {
-			query = query.Where("assigned_to_id = ?", userID)
-		}
-	case models.RoleHead:
-		if groupID != nil {
-			query = query.Where("orders.group_id = ?", *groupID)
-			if c.Query("unassigned") == "true" {
-				query = query.Where("status = ? AND assigned_to_id IS NULL", models.StatusReceived)
-			}
-		}
-	case models.RoleAgency:
-		agencyID := middleware.GetAgencyID(c)
-		if agencyID != nil {
-			query = query.Where("orders.unit_id = ?", *agencyID)
-		} else {
-			query = query.Where("1 = 0")
-		}
-	default: // ADMIN, DIRECTOR
-		if g := c.Query("groupId"); g != "" {
-			query = query.Where("orders.group_id = ?", g)
-		}
-	}
-
-	if !hasClerkPrivilege(role, groupID) && role != models.RoleAdmin && role != models.RoleAgency {
-		query = query.Where("status != ?", models.StatusDraft)
+	query = scopeOrdersQuery(query, userID, role, groupID, middleware.GetAgencyID(c), strings.TrimSpace(c.Query("groupId")))
+	if role == models.RoleHead && groupID != nil && c.Query("unassigned") == "true" {
+		query = query.Where("orders.status = ? AND orders.assigned_to_id IS NULL", models.StatusReceived)
 	}
 
 	if statuses := parseMultiQuery(c, "status"); len(statuses) > 0 {
 		query = query.Where("orders.status IN ?", statuses)
+	} else if excluded := parseMultiQuery(c, "excludeStatus"); len(excluded) > 0 {
+		query = query.Where("orders.status NOT IN ?", excluded)
 	}
 	if cats := parseMultiQuery(c, "documentCategory"); len(cats) > 0 {
 		upper := make([]string, 0, len(cats))
@@ -607,6 +597,7 @@ func ListOrders(c *gin.Context) {
 		query = query.Where("orders.created_at < (?::date + INTERVAL '1 day')", to)
 	}
 
+	var searchOrder *clause.Expr
 	if search != "" {
 		like := "%" + search + "%"
 		prefix := search + "%"
@@ -625,7 +616,7 @@ func ListOrders(c *gin.Context) {
 			)`,
 			like, like, like, like, like, like,
 		)
-		query = query.Order(clause.Expr{
+		searchOrder = &clause.Expr{
 			SQL: `CASE
 				WHEN orders.order_code = ? THEN 0
 				WHEN orders.order_code ILIKE ? THEN 1
@@ -634,15 +625,43 @@ func ListOrders(c *gin.Context) {
 				ELSE 4
 			END`,
 			Vars: []any{search, prefix, like, jsonSearch},
-		})
+		}
 	}
 
+	pg := parseOrderPaginationParams(c.Query("page"), c.Query("pageSize"), c.Query("limit"), c.Query("all"))
+
+	var total int64
+	if pg.Enabled {
+		if err := query.Session(&gorm.Session{}).Count(&total).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "ไม่สามารถนับจำนวนคำสั่งได้"})
+			return
+		}
+	}
+
+	if searchOrder != nil {
+		query = query.Order(*searchOrder)
+	}
+	query = query.Order("orders.created_at DESC")
+
 	var orders []models.Order
-	if err := query.Order("orders.created_at DESC").Find(&orders).Error; err != nil {
+	if !pg.Enabled {
+		if err := query.Find(&orders).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "ไม่สามารถดึงข้อมูลคำสั่งได้"})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"success": true, "data": orders})
+		return
+	}
+
+	if err := query.Offset(pg.Offset).Limit(pg.PageSize).Find(&orders).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "ไม่สามารถดึงข้อมูลคำสั่งได้"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": orders})
+	c.JSON(http.StatusOK, gin.H{
+		"success":    true,
+		"data":       orders,
+		"pagination": buildOrderPaginationMeta(pg.Page, pg.PageSize, total),
+	})
 }
 
 func GetOrder(c *gin.Context) {
@@ -1415,17 +1434,49 @@ func DeleteOrder(c *gin.Context) {
 }
 
 func GetSLAOverview(c *gin.Context) {
-	_, role, groupID := middleware.GetClaims(c)
-	baseQ := db.DB.Model(&models.Order{}).Where("deleted_at IS NULL").Where("status != ?", "PROPOSED")
-	if role == models.RoleHead && groupID != nil {
-		baseQ = baseQ.Where("group_id = ?", *groupID)
+	userID, role, groupID := middleware.GetClaims(c)
+	baseQ := db.DB.Model(&models.Order{}).
+		Joins("LEFT JOIN agencies ON agencies.id = orders.unit_id AND agencies.deleted_at IS NULL").
+		Where("orders.deleted_at IS NULL").
+		Where("orders.status NOT IN (?, ?)", models.StatusDraft, models.StatusProposed)
+	baseQ = scopeOrdersQuery(baseQ, userID, role, groupID, nil, strings.TrimSpace(c.Query("groupId")))
+
+	var summary struct {
+		Normal  int64 `gorm:"column:normal"`
+		NearDue int64 `gorm:"column:near_due"`
+		Overdue int64 `gorm:"column:overdue"`
 	}
+	if err := baseQ.Session(&gorm.Session{}).
+		Select(
+			"COALESCE(SUM(CASE WHEN orders.sla_status = 'OVERDUE' THEN 1 ELSE 0 END), 0) AS overdue, " +
+				"COALESCE(SUM(CASE WHEN orders.sla_status = 'NEAR_DUE' THEN 1 ELSE 0 END), 0) AS near_due, " +
+				"COALESCE(SUM(CASE WHEN orders.sla_status NOT IN ('OVERDUE', 'NEAR_DUE') OR orders.sla_status IS NULL THEN 1 ELSE 0 END), 0) AS normal",
+		).
+		Scan(&summary).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "ไม่สามารถสรุปข้อมูล SLA ได้"})
+		return
+	}
+
 	var orders []models.Order
-	if err := baseQ.Preload("Unit").Order("due_date ASC NULLS LAST").Limit(50).Find(&orders).Error; err != nil {
+	if err := baseQ.Session(&gorm.Session{}).
+		Preload("Unit").
+		Order("orders.due_date ASC NULLS LAST").
+		Limit(50).
+		Find(&orders).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "ไม่สามารถดึงข้อมูล SLA ได้"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": orders})
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"data": gin.H{
+			"summary": gin.H{
+				"normal":  summary.Normal,
+				"nearDue": summary.NearDue,
+				"overdue": summary.Overdue,
+			},
+			"orders": orders,
+		},
+	})
 }
 
 func ptrToString(s *string) string {

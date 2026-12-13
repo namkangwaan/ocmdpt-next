@@ -1,8 +1,6 @@
 "use client";
 
-import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
-import { ThaiDateRangePicker } from "@/components/ui/thai-date-range-picker";
-import { SkeletonTable } from "@/components/ui/skeleton";
+import { SkeletonOrderCardGrid, SkeletonTable } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { SOCKET_EVENTS, useSocket } from "@/hooks/use-socket";
 import {
@@ -15,6 +13,17 @@ import { hasClerkPrivilege } from "@/lib/constants/roles";
 import { STATUS_LABELS } from "@/lib/constants/statuses";
 import { cn } from "@/lib/utils";
 import { parseOrderData } from "@/lib/utils/order-detail-parser";
+import {
+  buildOrdersQueryParams,
+  calculatePageRange,
+  DEFAULT_ORDER_PAGE_SIZE,
+  filterAgencyActiveOrders,
+  getPageWindow,
+  ORDER_PAGE_SIZE_OPTIONS,
+  resolveOrdersPagination,
+  shouldHideAgencyProposed,
+  type OrdersPaginationMeta,
+} from "@/lib/utils/orders-pagination";
 import { formatThaiDate } from "@/lib/utils/thai-date";
 import { useAuthStore } from "@/stores/auth-store";
 import type { DocumentCategory, OrderStatus } from "@/types/enums";
@@ -24,6 +33,7 @@ import {
   AlertCircle,
   Calendar,
   Check,
+  ChevronLeft,
   ChevronRight,
   Download,
   FileText,
@@ -38,9 +48,20 @@ import {
   Inbox,
   ShieldCheck
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { EmptyState } from "@/components/ui";
+
+const ConfirmationDialog = dynamic(
+  () => import("@/components/ui/confirmation-dialog").then((m) => m.ConfirmationDialog),
+  { ssr: false },
+);
+
+const ThaiDateRangePicker = dynamic(
+  () => import("@/components/ui/thai-date-range-picker").then((m) => m.ThaiDateRangePicker),
+  { ssr: false },
+);
 
 interface OrderTypeOption {
   id: string;
@@ -125,6 +146,16 @@ export default function OrdersPage() {
   const [orderTypes, setOrderTypes] = useState<OrderTypeOption[]>([]);
   const [showFilters, setShowFilters] = useState(false);
   const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
+  const [agencyHideCompleted, setAgencyHideCompleted] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_ORDER_PAGE_SIZE);
+  const [pagination, setPagination] = useState<OrdersPaginationMeta>({
+    page: 1,
+    pageSize: DEFAULT_ORDER_PAGE_SIZE,
+    total: 0,
+    totalPages: 1,
+  });
+  const [exportingExcel, setExportingExcel] = useState(false);
   const isAgency = user?.role === "AGENCY";
   const canSwitchViewMode = Boolean(
     user &&
@@ -171,7 +202,14 @@ export default function OrdersPage() {
   }, [documentCategoryFilters, orderTypes]);
 
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(search), 300);
+    const t = setTimeout(() => {
+      setDebouncedSearch((prev) => {
+        if (prev !== search) {
+          setPage(1);
+        }
+        return search;
+      });
+    }, 300);
     return () => clearTimeout(t);
   }, [search]);
 
@@ -298,16 +336,27 @@ export default function OrdersPage() {
       const committedStatuses = statusFilters.filter((s): s is OrderStatus => s !== "ORDER_DRAFT");
       const fetchCommitted = statusFilters.length === 0 || committedStatuses.length > 0;
       const fetchDrafts = canAccessDrafts && wantsDraft;
+      const hideAgencyProposed = shouldHideAgencyProposed(
+        isAgency,
+        agencyHideCompleted,
+        statusFilters.length,
+      );
 
-      const params = new URLSearchParams();
-      if (debouncedSearch) params.set("search", debouncedSearch);
-      for (const status of committedStatuses) params.append("status", status);
-      for (const cat of documentCategoryFilters) params.append("documentCategory", cat);
-      for (const ot of orderTypeFilters) params.append("orderType", ot);
-      for (const unitId of agencyFilters) params.append("unitId", unitId);
-      if (dateFrom) params.set("from", dateFrom);
-      if (dateTo) params.set("to", dateTo);
-      if (groupFilter) params.set("groupId", groupFilter);
+      const params = buildOrdersQueryParams({
+        search: debouncedSearch,
+        committedStatuses,
+        hasExplicitStatusFilter: statusFilters.length > 0,
+        documentCategories: documentCategoryFilters,
+        orderTypes: orderTypeFilters,
+        unitIds: agencyFilters,
+        from: dateFrom,
+        to: dateTo,
+        groupId: groupFilter,
+        isAgency,
+        agencyHideCompleted,
+        page,
+        pageSize,
+      });
 
       const draftParams = new URLSearchParams();
       if (debouncedSearch) draftParams.set("search", debouncedSearch);
@@ -324,10 +373,30 @@ export default function OrdersPage() {
           : Promise.resolve({ success: true, data: [] }),
       ]);
 
-      if (ordersData.success) setOrders(ordersData.data ?? []);
+      if (ordersData.success) {
+        const rawOrders: OrderListItem[] = ordersData.data ?? [];
+        const filteredOrders = filterAgencyActiveOrders(rawOrders, hideAgencyProposed);
+        const resolved = resolveOrdersPagination(
+          filteredOrders,
+          ordersData.pagination,
+          page,
+          pageSize,
+        );
+        setOrders(resolved.items);
+        setPagination(resolved.pagination);
+      } else if (fetchCommitted) {
+        error("โหลดข้อมูลไม่สำเร็จ", ordersData.message || "ไม่สามารถโหลดรายการคำสั่งได้");
+      }
+
       if (draftsData.success) setDrafts(draftsData.data ?? []);
       else if (!fetchDrafts) setDrafts([]);
-      if (!fetchCommitted) setOrders([]);
+
+      if (!fetchCommitted) {
+        setOrders([]);
+        setPagination({ page: 1, pageSize, total: 0, totalPages: 1 });
+      }
+    } catch {
+      error("เกิดข้อผิดพลาด", "ไม่สามารถติดต่อเซิร์ฟเวอร์ได้");
     } finally {
       setLoading(false);
     }
@@ -341,6 +410,11 @@ export default function OrdersPage() {
     dateFrom,
     dateTo,
     groupFilter,
+    isAgency,
+    agencyHideCompleted,
+    page,
+    pageSize,
+    error,
   ]);
 
   const handleDeleteDraft = async () => {
@@ -380,78 +454,131 @@ export default function OrdersPage() {
     setDateFrom("");
     setDateTo("");
     setGroupFilter("");
+    setPage(1);
   };
 
   const toggleStatusFilter = (key: StatusFilterValue) => {
+    setPage(1);
     setStatusFilters((prev) =>
       prev.includes(key) ? prev.filter((s) => s !== key) : [...prev, key],
     );
   };
 
   const toggleDocumentCategory = (code: DocumentCategory) => {
+    setPage(1);
     setDocumentCategoryFilters((prev) =>
       prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code],
     );
   };
 
   const toggleOrderType = (name: string) => {
+    setPage(1);
     setOrderTypeFilters((prev) =>
       prev.includes(name) ? prev.filter((n) => n !== name) : [...prev, name],
     );
   };
 
   const toggleAgencyFilter = (id: string) => {
+    setPage(1);
     setAgencyFilters((prev) =>
       prev.includes(id) ? prev.filter((a) => a !== id) : [...prev, id],
     );
   };
 
   const handleExportExcel = async () => {
-    if (orders.length === 0) return;
-    const XLSX = await import("xlsx");
-    const rows = orders.map((o) => {
-      const docLabel = [
-        getDocumentCategoryTerm(o.documentCategory, documentCategories),
-        o.orderType,
-      ].filter(Boolean).join(" · ");
-      const orderNoDate = [
-        o.orderNo || "—",
-        o.orderDate ? `(${formatThaiDate(o.orderDate)})` : null,
-      ].filter(Boolean).join(" ");
-      const parsed = parseOrderData(o.data);
-      const bookNoMoe = parsed.bookNoMoe || o.bookNoMoe || "";
-      const dateMoe = parsed.dateMoe || o.dateMoe || "";
-      const receivedAt = o.statusHistory?.find((h) => h.toStatus === "RECEIVED")?.createdAt || null;
-      const dispatchNoDate = [
-        bookNoMoe || "—",
-        dateMoe ? `(${formatThaiDate(dateMoe)})` : null,
-      ].filter(Boolean).join(" ");
-      const base: Record<string, string> = {
-        รหัสติดตาม: o.orderCode,
-        เรื่อง: o.subject,
-        หน่วยงาน: o.unit?.shortName || o.unit?.unitName || o.unitName || "—",
-        "รูปแบบเอกสาร / ประเภท": docLabel || "—",
-        "เลขที่ / วันที่ (หนังสือนำส่ง)": dispatchNoDate,
-        "เลขที่ / วันที่ (ออกคำสั่ง)": orderNoDate,
-        สถานะ: STATUS_LABELS[o.status as OrderStatus] || o.status,
-      };
-      if (isAgency) {
+    if (exportingExcel) return;
+    setExportingExcel(true);
+    try {
+      const committedStatuses = statusFilters.filter((s): s is OrderStatus => s !== "ORDER_DRAFT");
+      const hideAgencyProposed = shouldHideAgencyProposed(
+        isAgency,
+        agencyHideCompleted,
+        statusFilters.length,
+      );
+      const exportParams = buildOrdersQueryParams({
+        search: debouncedSearch,
+        committedStatuses,
+        hasExplicitStatusFilter: statusFilters.length > 0,
+        documentCategories: documentCategoryFilters,
+        orderTypes: orderTypeFilters,
+        unitIds: agencyFilters,
+        from: dateFrom,
+        to: dateTo,
+        groupId: groupFilter,
+        isAgency,
+        agencyHideCompleted,
+        all: true,
+      });
+
+      const res = await fetch(`/api/orders?${exportParams}`, { credentials: "include" });
+      if (!res.ok) {
+        error("ส่งออกข้อมูลไม่สำเร็จ", "ไม่สามารถดึงรายการทั้งหมดสำหรับส่งออก Excel ได้");
+        return;
+      }
+      const data = await res.json();
+      if (!data.success) {
+        error("ส่งออกข้อมูลไม่สำเร็จ", data.message || "ไม่สามารถดึงรายการทั้งหมดสำหรับส่งออก Excel ได้");
+        return;
+      }
+
+      const exportOrders = filterAgencyActiveOrders(
+        (data.data ?? []) as OrderListItem[],
+        hideAgencyProposed,
+      );
+      if (exportOrders.length === 0) {
+        error("ไม่มีข้อมูลสำหรับส่งออก", "ไม่พบรายการคำสั่งที่ตรงตามตัวกรองปัจจุบัน");
+        return;
+      }
+
+      const XLSX = await import("xlsx");
+      const rows = exportOrders.map((o) => {
+        const docLabel = [
+          getDocumentCategoryTerm(o.documentCategory, documentCategories),
+          o.orderType,
+        ].filter(Boolean).join(" · ");
+        const orderNoDate = [
+          o.orderNo || "—",
+          o.orderDate ? `(${formatThaiDate(o.orderDate)})` : null,
+        ].filter(Boolean).join(" ");
+        const parsed = parseOrderData(o.data);
+        const bookNoMoe = parsed.bookNoMoe || o.bookNoMoe || "";
+        const dateMoe = parsed.dateMoe || o.dateMoe || "";
+        const receivedAt = o.statusHistory?.find((h) => h.toStatus === "RECEIVED")?.createdAt || null;
+        const dispatchNoDate = [
+          bookNoMoe || "—",
+          dateMoe ? `(${formatThaiDate(dateMoe)})` : null,
+        ].filter(Boolean).join(" ");
+        const base: Record<string, string> = {
+          รหัสติดตาม: o.orderCode,
+          เรื่อง: o.subject,
+          หน่วยงาน: o.unit?.shortName || o.unit?.unitName || o.unitName || "—",
+          "รูปแบบเอกสาร / ประเภท": docLabel || "—",
+          "เลขที่ / วันที่ (หนังสือนำส่ง)": dispatchNoDate,
+          "เลขที่ / วันที่ (ออกคำสั่ง)": orderNoDate,
+          สถานะ: STATUS_LABELS[o.status as OrderStatus] || o.status,
+        };
+        if (isAgency) {
+          return {
+            ...base,
+            วันที่รับเข้าสู่ระบบ: receivedAt ? formatThaiDate(receivedAt) : "",
+          };
+        }
         return {
           ...base,
-          วันที่รับเข้าสู่ระบบ: receivedAt ? formatThaiDate(receivedAt) : "",
+          วันที่รับเข้าสู่ระบบ: receivedAt ? formatThaiDate(receivedAt) : "รอลงทะเบียนรับ",
+          ผู้รับผิดชอบ: o.assignedTo?.fullname ?? "ยังไม่มอบหมาย",
         };
-      }
-      return {
-        ...base,
-        วันที่รับเข้าสู่ระบบ: receivedAt ? formatThaiDate(receivedAt) : "รอลงทะเบียนรับ",
-        ผู้รับผิดชอบ: o.assignedTo?.fullname ?? "ยังไม่มอบหมาย",
-      };
-    });
-    const ws = XLSX.utils.json_to_sheet(rows);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "ทะเบียนคำสั่ง");
-    const buf = XLSX.write(wb, { bookType: "xlsx", type: "array" });
-    saveAs(new Blob([buf], { type: "application/octet-stream" }), `ทะเบียนคำสั่ง_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      });
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "ทะเบียนคำสั่ง");
+      const buf = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+      saveAs(new Blob([buf], { type: "application/octet-stream" }), `ทะเบียนคำสั่ง_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch {
+      error("เกิดข้อผิดพลาด", "ไม่สามารถส่งออกไฟล์ Excel ได้");
+    } finally {
+      setExportingExcel(false);
+    }
   };
 
   useSocket({
@@ -515,10 +642,11 @@ export default function OrdersPage() {
           <button
             type="button"
             onClick={handleExportExcel}
-            disabled={loading}
+            disabled={loading || exportingExcel}
             className="px-5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 hover:text-primary hover:border-primary-200 hover:bg-primary-50 transition-colors shadow-sm flex items-center gap-2.5 font-bold text-xs tracking-wider disabled:opacity-40"
           >
-            <Download className="w-4 h-4" aria-hidden="true" /> ส่งออก Excel
+            <Download className="w-4 h-4" aria-hidden="true" />
+            {exportingExcel ? "กำลังส่งออก..." : "ส่งออก Excel"}
           </button>
           <button
             type="button"
@@ -718,6 +846,7 @@ export default function OrdersPage() {
                 onChange={({ from, to }) => {
                   setDateFrom(from);
                   setDateTo(to);
+                  setPage(1);
                 }}
                 placeholder={isAgency ? "เลือกช่วงวันที่ออกหนังสือส่ง..." : "เลือกช่วงวันที่ลงรับ..."}
               />
@@ -725,7 +854,14 @@ export default function OrdersPage() {
             {(user?.role === "ADMIN" || user?.role === "DIRECTOR") && groups.length > 0 && (
               <div className="space-y-3">
                 <label className="text-xs font-bold text-slate-600 tracking-wider">กลุ่มงาน</label>
-                <select value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)} className="shadcn-input bg-white">
+                <select
+                  value={groupFilter}
+                  onChange={(e) => {
+                    setGroupFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  className="shadcn-input bg-white"
+                >
                   <option value="">ทุกกลุ่ม</option>
                   {groups.map((g) => (<option key={g.id} value={g.id}>{g.groupName}</option>))}
                 </select>
@@ -743,7 +879,7 @@ export default function OrdersPage() {
       {/* Search Bar */}
       <div className="bg-white rounded-[2rem] p-6 border border-slate-100 shadow-xl shadow-slate-900/5">
         <div className="relative group">
-          <Search className="absolute left-5 top-1/2 -translate-y-1/2 w-6 h-6 text-slate-300 group-focus-within:text-primary transition-colors" />
+          <Search className="absolute left-5 top-1/2 -translate-y-1/2 w-6 h-6 text-slate-300 group-focus-within:text-primary transition-colors" aria-hidden="true" />
           <input
             type="text"
             placeholder="ค้นหารหัสติดตาม, เลขที่คำสั่ง, ชื่อเรื่อง หรือหน่วยงาน..."
@@ -753,11 +889,36 @@ export default function OrdersPage() {
           />
           {loading && (
             <div className="absolute right-5 top-1/2 -translate-y-1/2">
-              <RefreshCw className="w-5 h-5 animate-spin text-primary/20" />
+              <RefreshCw className="w-5 h-5 animate-spin text-primary/20" aria-hidden="true" />
             </div>
           )}
         </div>
       </div>
+
+      {/* Phase 21: AGENCY Default Active-Orders Filter Notice Pill */}
+      {isAgency && statusFilters.length === 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary-200 bg-primary-50 px-4 py-3 text-xs">
+          <div className="flex items-center gap-2 font-semibold text-primary">
+            <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>
+              {agencyHideCompleted
+                ? "ซ่อนรายการที่เสนอ อ.ก.ค.ศ. แล้วโดยอัตโนมัติ"
+                : "กำลังแสดงรายการทั้งหมด (รวมรายการที่เสนอ อ.ก.ค.ศ.)"}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setAgencyHideCompleted((prev) => !prev);
+              setPage(1);
+            }}
+            aria-pressed={!agencyHideCompleted}
+            className="rounded-xl border border-primary-200 bg-white px-3.5 py-1.5 font-bold text-primary hover:bg-primary hover:text-white transition-colors"
+          >
+            {agencyHideCompleted ? "แสดงทั้งหมด" : "ซ่อนรายการเสร็จสิ้น"}
+          </button>
+        </div>
+      )}
 
       {/* Active Drafts Section (AGENCY & OTEPC Clerks) */}
       {canAccessDrafts &&
@@ -845,7 +1006,11 @@ export default function OrdersPage() {
 
       {/* Grid Content */}
       {loading && orders.length === 0 && drafts.length === 0 ? (
-        <SkeletonTable rows={8} />
+        canSwitchViewMode && viewMode === "table" ? (
+          <SkeletonTable rows={8} />
+        ) : (
+          <SkeletonOrderCardGrid count={6} />
+        )
       ) : statusFilters.length === 1 && statusFilters[0] === "ORDER_DRAFT" && drafts.length === 0 ? (
         <EmptyState icon={Inbox} title="ไม่พบรายการบันทึกร่าง" description="ยังไม่มีแบบฟอร์มที่บันทึกร่างค้างไว้" action={<button type="button" onClick={clearFilters} className="px-6 py-3 bg-primary text-white rounded-xl font-bold text-xs tracking-wider hover:bg-primary-700 transition-colors">แสดงทั้งหมด</button>} className="bg-white rounded-2xl border border-slate-200 shadow-sm" />
       ) : statusFilters.length === 1 && statusFilters[0] === "ORDER_DRAFT" ? null : orders.length === 0 && drafts.length === 0 ? (
@@ -975,6 +1140,7 @@ export default function OrdersPage() {
               <Link
                 key={order.id}
                 href={`/orders/${order.id}`}
+                style={{ contentVisibility: "auto" }}
                 className={cn(
                   "doc-card group block p-6 rounded-2xl border border-slate-200 shadow-sm transition-all duration-200 ease-out hover:-translate-y-1 hover:border-primary-300 hover:shadow-lg hover:shadow-primary/10 active:translate-y-0 active:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 motion-reduce:hover:translate-y-0",
                   idx < 10 ? `stagger-${(idx % 5) + 1}` : "animate-in",
@@ -1065,6 +1231,103 @@ export default function OrdersPage() {
           })}
         </div>
       )}
+
+      {/* Phase 22.3: Accessible Pagination Bar */}
+      {orders.length > 0 && !(statusFilters.length === 1 && statusFilters[0] === "ORDER_DRAFT") && (() => {
+        const range = calculatePageRange(
+          pagination.page,
+          pagination.pageSize,
+          pagination.total,
+        );
+        const pageWindow = getPageWindow(range.page, range.totalPages);
+        return (
+          <nav
+            aria-label="การแบ่งหน้ารายการคำสั่ง"
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm"
+          >
+            <p className="text-xs font-semibold text-slate-600">
+              แสดง {range.start}–{range.end} จาก {range.total} รายการ
+            </p>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor="orders-page-size"
+                  className="text-xs font-semibold text-slate-500 whitespace-nowrap"
+                >
+                  ต่อหน้า
+                </label>
+                <select
+                  id="orders-page-size"
+                  aria-label="จำนวนรายการต่อหน้า"
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value));
+                    setPage(1);
+                  }}
+                  className="h-9 rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-bold text-slate-700 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                >
+                  {ORDER_PAGE_SIZE_OPTIONS.map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  aria-label="หน้าก่อนหน้า"
+                  disabled={range.page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-600 hover:border-primary-200 hover:bg-primary-50 hover:text-primary transition-colors disabled:opacity-40 disabled:pointer-events-none"
+                >
+                  <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+                </button>
+
+                {pageWindow.map((item, idx) =>
+                  item === "ellipsis" ? (
+                    <span
+                      key={`ellipsis-${idx}`}
+                      aria-hidden="true"
+                      className="inline-flex h-9 w-7 items-center justify-center text-xs font-bold text-slate-400"
+                    >
+                      …
+                    </span>
+                  ) : (
+                    <button
+                      key={item}
+                      type="button"
+                      aria-label={`หน้า ${item}`}
+                      aria-current={item === range.page ? "page" : undefined}
+                      onClick={() => setPage(item)}
+                      className={cn(
+                        "inline-flex h-9 min-w-9 px-2.5 items-center justify-center rounded-xl text-xs font-bold transition-colors border",
+                        item === range.page
+                          ? "border-primary bg-primary text-white shadow-xs hover:bg-primary-700"
+                          : "border-slate-300 bg-white text-slate-700 hover:border-primary-200 hover:bg-primary-50 hover:text-primary",
+                      )}
+                    >
+                      {item}
+                    </button>
+                  ),
+                )}
+
+                <button
+                  type="button"
+                  aria-label="หน้าถัดไป"
+                  disabled={range.page >= range.totalPages}
+                  onClick={() => setPage((p) => Math.min(range.totalPages, p + 1))}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-600 hover:border-primary-200 hover:bg-primary-50 hover:text-primary transition-colors disabled:opacity-40 disabled:pointer-events-none"
+                >
+                  <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </nav>
+        );
+      })()}
 
       <ConfirmationDialog
         isOpen={Boolean(draftToDelete)}
