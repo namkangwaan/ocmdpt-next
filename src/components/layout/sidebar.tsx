@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
-import { hasClerkPrivilege } from "@/lib/constants/roles";
+import { getUserRoles, hasAnyRole, hasClerkPrivilege } from "@/lib/constants/roles";
 import type { Role } from "@/types/enums";
 import {
   Activity,
@@ -223,7 +223,7 @@ export function Sidebar() {
             const filteredItems = section.items.filter(
               (item) =>
                 user &&
-                (item.roles.includes(user.role) ||
+                (hasAnyRole(user, item.roles) ||
                   (item.href === "/orders/new" && hasClerkPrivilege(user)))
             );
 
@@ -316,7 +316,9 @@ export function Sidebar() {
           {!isCollapsed && (
             <div className="flex-1 min-w-0 animate-in fade-in duration-300">
               <p className="text-xs font-semibold text-slate-900 truncate leading-none">{user?.fullname}</p>
-              <p className="text-[11px] font-medium text-slate-400 mt-1 truncate">{ROLE_LABELS[user?.role ?? ""] ?? user?.role}</p>
+              <p className="text-[11px] font-medium text-slate-400 mt-1 truncate">
+                {getUserRoles(user).map((r) => ROLE_LABELS[r] ?? r).join(" · ")}
+              </p>
             </div>
           )}
         </div>

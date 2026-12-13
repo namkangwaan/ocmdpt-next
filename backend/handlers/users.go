@@ -18,43 +18,75 @@ import (
 )
 
 type createUserInput struct {
-	Username string      `json:"username" binding:"required"`
-	Password string      `json:"password" binding:"required"`
-	Fullname string      `json:"fullname" binding:"required"`
-	Role     models.Role `json:"role"     binding:"required"`
-	GroupID  *string     `json:"groupId"`
-	AgencyID *string     `json:"agencyId"`
+	Username   string           `json:"username" binding:"required"`
+	Password   string           `json:"password" binding:"required"`
+	Fullname   string           `json:"fullname" binding:"required"`
+	Role       models.Role      `json:"role"     binding:"required"`
+	ExtraRoles *models.RoleList `json:"extraRoles"`
+	GroupID    *string          `json:"groupId"`
+	AgencyID   *string          `json:"agencyId"`
 	Email              string      `json:"email"`
 	Phone              *string     `json:"phone"`
 	MustChangePassword *bool       `json:"mustChangePassword"`
 }
 
 type updateUserInput struct {
-	Username           string      `json:"username"`
-	Password           string      `json:"password"`
-	Fullname           string      `json:"fullname"`
-	TitleTh            *string     `json:"titleTh"`
-	FirstNameTh        *string     `json:"firstNameTh"`
-	MiddleNameTh       *string     `json:"middleNameTh"`
-	LastNameTh         *string     `json:"lastNameTh"`
-	TitleEn            *string     `json:"titleEn"`
-	FirstNameEn        *string     `json:"firstNameEn"`
-	MiddleNameEn       *string     `json:"middleNameEn"`
-	LastNameEn         *string     `json:"lastNameEn"`
-	Nickname           *string     `json:"nickname"`
-	Gender             *string     `json:"gender"`
-	EmployeeCode       *string     `json:"employeeCode"`
-	PositionTitle      *string     `json:"positionTitle"`
-	PersonnelType      *string     `json:"personnelType"`
-	PositionLevel      *string     `json:"positionLevel"`
-	Role               models.Role `json:"role"`
-	GroupID            *string     `json:"groupId"`
-	AgencyID           *string     `json:"agencyId"`
-	Email              string      `json:"email"`
-	Phone              *string     `json:"phone"`
-	IsActive           *bool       `json:"isActive"`
-	MustChangePassword *bool       `json:"mustChangePassword"`
-	PasskeyEnabled     *bool       `json:"passkeyEnabled"`
+	Username           string           `json:"username"`
+	Password           string           `json:"password"`
+	Fullname           string           `json:"fullname"`
+	TitleTh            *string          `json:"titleTh"`
+	FirstNameTh        *string          `json:"firstNameTh"`
+	MiddleNameTh       *string          `json:"middleNameTh"`
+	LastNameTh         *string          `json:"lastNameTh"`
+	TitleEn            *string          `json:"titleEn"`
+	FirstNameEn        *string          `json:"firstNameEn"`
+	MiddleNameEn       *string          `json:"middleNameEn"`
+	LastNameEn         *string          `json:"lastNameEn"`
+	Nickname           *string          `json:"nickname"`
+	Gender             *string          `json:"gender"`
+	EmployeeCode       *string          `json:"employeeCode"`
+	PositionTitle      *string          `json:"positionTitle"`
+	PersonnelType      *string          `json:"personnelType"`
+	PositionLevel      *string          `json:"positionLevel"`
+	Role               models.Role      `json:"role"`
+	ExtraRoles         *models.RoleList `json:"extraRoles"`
+	GroupID            *string          `json:"groupId"`
+	AgencyID           *string          `json:"agencyId"`
+	Email              string           `json:"email"`
+	Phone              *string          `json:"phone"`
+	IsActive           *bool            `json:"isActive"`
+	MustChangePassword *bool            `json:"mustChangePassword"`
+	PasskeyEnabled     *bool            `json:"passkeyEnabled"`
+}
+
+var validAssignableRoles = map[models.Role]bool{
+	models.RoleAdmin:    true,
+	models.RoleDirector: true,
+	models.RoleHead:     true,
+	models.RoleStaff:    true,
+	models.RoleClerk:    true,
+	models.RoleAgency:   true,
+}
+
+func sanitizeExtraRoles(primary models.Role, raw []models.Role) models.RoleList {
+	seen := map[models.Role]bool{primary: true}
+	out := make(models.RoleList, 0, len(raw))
+	for _, r := range raw {
+		if validAssignableRoles[r] && !seen[r] {
+			seen[r] = true
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func roleListContains(roles []models.Role, target models.Role) bool {
+	for _, r := range roles {
+		if r == target {
+			return true
+		}
+	}
+	return false
 }
 
 // GET /api/users
@@ -70,7 +102,7 @@ func ListUsers(c *gin.Context) {
 	}
 
 	if r := c.Query("role"); r != "" {
-		query = query.Where("role = ?", r)
+		query = query.Where("(role = ? OR extra_roles @> ?::jsonb)", r, fmt.Sprintf("[%q]", r))
 	}
 	if g := c.Query("groupId"); g != "" {
 		query = query.Where("group_id = ?", g)
@@ -131,6 +163,11 @@ func CreateUser(c *gin.Context) {
 		return
 	}
 
+	var cleanExtra models.RoleList
+	if input.ExtraRoles != nil {
+		cleanExtra = sanitizeExtraRoles(input.Role, *input.ExtraRoles)
+	}
+
 	// HEAD can only create users in their own group
 	if role == models.RoleHead {
 		if groupID == nil {
@@ -141,7 +178,8 @@ func CreateUser(c *gin.Context) {
 		input.GroupID = groupID
 
 		// HEAD cannot create ADMIN or DIRECTOR roles
-		if input.Role == models.RoleAdmin || input.Role == models.RoleDirector {
+		if input.Role == models.RoleAdmin || input.Role == models.RoleDirector ||
+			roleListContains(cleanExtra, models.RoleAdmin) || roleListContains(cleanExtra, models.RoleDirector) {
 			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "หัวหน้ากลุ่มไม่สามารถสร้างบทบาท ADMIN หรือ DIRECTOR ได้"})
 			return
 		}
@@ -158,7 +196,7 @@ func CreateUser(c *gin.Context) {
 	}
 
 	// Check CLERK limit: at most 1 active CLERK per group (except Group 3)
-	if input.Role == models.RoleClerk {
+	if input.Role == models.RoleClerk || roleListContains(cleanExtra, models.RoleClerk) {
 		if err := enforceClerkGroupLimit(db.DB, input.GroupID, ""); err != nil {
 			c.JSON(http.StatusConflict, gin.H{"success": false, "message": err.Error()})
 			return
@@ -172,12 +210,13 @@ func CreateUser(c *gin.Context) {
 	}
 
 	user := models.User{
-		Username: input.Username,
-		Password: hash,
-		Fullname: input.Fullname,
-		Role:     input.Role,
-		GroupID:  input.GroupID,
-		AgencyID: input.AgencyID,
+		Username:           input.Username,
+		Password:           hash,
+		Fullname:           input.Fullname,
+		Role:               input.Role,
+		ExtraRoles:         cleanExtra,
+		GroupID:            input.GroupID,
+		AgencyID:           input.AgencyID,
 		Email:              input.Email,
 		Phone:              input.Phone,
 		IsActive:           true,
@@ -319,6 +358,22 @@ func UpdateUser(c *gin.Context) {
 	if input.Role != "" {
 		resultingRole = input.Role
 	}
+	resultingExtraRoles := sanitizeExtraRoles(resultingRole, user.ExtraRoles)
+	if input.ExtraRoles != nil {
+		resultingExtraRoles = sanitizeExtraRoles(resultingRole, *input.ExtraRoles)
+		updates["extra_roles"] = resultingExtraRoles
+	} else if input.Role != "" {
+		// Ensure primary role isn't duplicated inside extra_roles when role changes.
+		updates["extra_roles"] = resultingExtraRoles
+	}
+
+	_, callerRole, _ := middleware.GetClaims(c)
+	if callerRole == models.RoleHead && (resultingRole == models.RoleAdmin || resultingRole == models.RoleDirector ||
+		roleListContains(resultingExtraRoles, models.RoleAdmin) || roleListContains(resultingExtraRoles, models.RoleDirector)) {
+		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "หัวหน้ากลุ่มไม่สามารถกำหนดบทบาท ADMIN หรือ DIRECTOR ได้"})
+		return
+	}
+
 	resultingGroupID := user.GroupID
 	if input.GroupID != nil {
 		resultingGroupID = input.GroupID
@@ -327,7 +382,7 @@ func UpdateUser(c *gin.Context) {
 	if input.IsActive != nil {
 		resultingActive = *input.IsActive
 	}
-	if resultingRole == models.RoleClerk && resultingActive {
+	if (resultingRole == models.RoleClerk || roleListContains(resultingExtraRoles, models.RoleClerk)) && resultingActive {
 		if err := enforceClerkGroupLimit(db.DB, resultingGroupID, user.ID); err != nil {
 			c.JSON(http.StatusConflict, gin.H{"success": false, "message": err.Error()})
 			return

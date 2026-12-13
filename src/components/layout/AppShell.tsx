@@ -7,6 +7,7 @@ import {
   BarChart3,
   BookOpen,
   ClipboardCheck,
+  FileSpreadsheet,
   FileText,
   KeyRound,
   LayoutDashboard,
@@ -26,7 +27,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useAuthStore } from "@/stores/auth-store";
-import { hasClerkPrivilege } from "@/lib/constants/roles";
+import { getUserRoles, hasAnyRole, hasClerkPrivilege } from "@/lib/constants/roles";
 import { getFiscalYear } from "@/lib/constants/fiscal-year";
 import type { Role } from "@/types/enums";
 import { cn } from "@/lib/utils";
@@ -108,6 +109,12 @@ const NAV_SECTIONS: NavSection[] = [
         label: "รายงานสรุปภาพรวม",
         icon: BarChart3,
         roles: ["ADMIN", "DIRECTOR", "HEAD"],
+      },
+      {
+        href: "/reports/monthly-survey",
+        label: "รายงานรวมเดือน",
+        icon: FileSpreadsheet,
+        roles: ["ADMIN", "DIRECTOR", "HEAD", "STAFF"],
       },
       {
         href: "/users",
@@ -215,7 +222,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     ...section,
     items: section.items.filter(
       (item) =>
-        item.roles.includes(role) ||
+        hasAnyRole(user, item.roles) ||
         (item.href === "/orders/new" && hasClerkPrivilege(user)),
     ),
   })).filter((section) => section.items.length > 0);
@@ -306,7 +313,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="hidden leading-tight sm:block">
                 <span className="block text-xs font-semibold text-slate-900">{fullName}</span>
                 <span className="block text-xs text-slate-500">
-                  {ROLE_LABELS[role] ?? role}
+                  {getUserRoles(user).map((r) => ROLE_LABELS[r] ?? r).join(" · ")}
                 </span>
               </span>
             </button>
@@ -483,7 +490,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <p className="pointer-events-none fixed right-4 bottom-2 text-[9px] text-ink/25 print:hidden" aria-hidden>
-        {fullName} · {ROLE_LABELS[role] ?? role}
+        {fullName} · {getUserRoles(user).map((r) => ROLE_LABELS[r] ?? r).join(" · ")}
       </p>
     </div>
   );

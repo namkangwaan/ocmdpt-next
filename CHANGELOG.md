@@ -8,12 +8,13 @@
 
 ## 📊 Project Progress Summary
 
-**Current Version:** v0.57  
+**Current Version:** v0.58  
 **Last Updated:** 2026-12-13  
-**Development Status:** ✅ Phase 24 — Public Home Page Aggregate-Only Dimensions & Left App Drawer
+**Development Status:** ✅ Phase 25 — Multi-Role RBAC (Dual CLERK + STAFF Capabilities)
 
 ### Recent Milestones
 
+- ✅ **v0.58** — รองรับระบบ **Multi-Role RBAC (1 คนถือได้หลายบทบาท)** ทั้งฝั่ง Backend (`extra_roles` JSONB, `JWTClaims.Roles`, `RequireRoles`, `users.go`, `auth.go`, `orders.go`, `reports.go`, `info_requests.go`, `policy.go`) และ Frontend (`proxy.ts`, `AppShell.tsx`, `sidebar.tsx`, `profile/page.tsx`, `dashboard/page.tsx`, `orders/[id]/page.tsx`, `users/manage/*`) พร้อม migration เติมบทบาท `STAFF` ให้บัญชี `CLERK` ปัจจุบัน (เช่น `@bunyaporn.b`) เพื่อให้ลงทะเบียนรับหนังสือและตรวจสอบคำสั่งได้ครบทั้งสองบทบาท
 - ✅ **v0.57** — ปรับปรุงหน้าแรกสาธารณะ (`/`) โดยซ่อนตาราง `Drill-down: รายการคำสั่งเชิงตรวจสอบ` ออกทั้งหมด เหลือเฉพาะตัวเลขสรุปในแต่ละมิติ (ภาพรวม, Compare Mode, สัดส่วนสถานะ, แนวโน้มรายเดือน, รูปแบบเอกสาร, 13 ประเภทคำสั่ง, ประเภทคำขอฯ และดัชนีธรรมาภิบาล) พร้อมเพิ่ม **Left App Drawer** (`PublicAppDrawer.tsx`) แสดงเมนูของ Webapp ทั้งแบบ Desktop ย่อ/ขยายได้ และ Mobile Slide-over
 - ✅ **v0.56** — เปิดใช้งาน Swagger API Documentation แบบ **ADMIN-only** (`/swagger/*` และ `/admin/developer/*`) พร้อมคำอธิบายภาษาไทยครบทั้ง Services (เน้นกลุ่ม Report/Analytics 8 endpoints) และคำอธิบายชื่อฟิลด์ใน Schema (`swagger_types.go`, `reports.go`, `public_scorecard.go`, `analytics.go`, `orders.go`, `auth.go`, `files.go`, `document_categories.go`) + แท็บบริการรายงานใน `/admin/developer/swagger`; ลงทะเบียน `GET /api/files/history/:orderId` ใน `backend/main.go`; และปรับข้อความแจ้งเตือนใน `orders.go` ให้ใช้ `documentTerm(order.DocumentCategory)` แทนคำว่า `"คำสั่ง"` แบบตายตัว
 - ✅ **v0.55** — แก้ไขการคำนวณปีงบประมาณไทย (`2570` สำหรับ ธ.ค. 2569) บน `/dashboard` และ `/reports/summary` พร้อมตัวเลือกสลับปีงบประมาณ/ทั้งหมด และขั้น `ASSIGNED` ใน Pipeline; รวม scoping query ระหว่าง `/api/orders`, `/api/reports/summary` และ `/api/orders/sla` ผ่าน `scopeOrdersQuery` พร้อมสคริปต์ตรวจสอบ `scripts/audit-role-counts.mjs` (ตรง PostgreSQL 100% ครบ 7 บทบาท); เพิ่ม Policy ซ่อนรายการ `PROPOSED` อัตโนมัติสำหรับ `AGENCY` บน `/orders` พร้อมปุ่มสลับ, Server-Side Pagination (`page`, `pageSize`, `all=true`), `SkeletonOrderCardGrid`, Lazy Loading (`next/dynamic` + `contentVisibility: "auto"`), และส่งออก Excel ครบทุกหน้า
@@ -35,6 +36,21 @@
 - ✅ **v0.40** — API Hub Perfection: Fixed Swagger Refusal + Added Technical Infrastructure Docs
 - ✅ **v0.39** — User Management Hub: Bulk Import (Excel/CSV) + Dynamic Sorting + Sidebar Sub-menu Fixed
 ...
+
+---
+
+## [v0.58] — 2026-12-13
+
+### 👥 Multi-Role RBAC (Dual CLERK + STAFF Support)
+- **Backend Multi-Role (`backend/models/models.go`, `backend/db/db.go`, `backend/middleware/auth.go`)**:
+  - เพิ่มคอลัมน์ `extra_roles` (`RoleList` JSONB) ใน `models.User` พร้อม method `AllRoles()` / `HasRole()` และ unit tests (`roles_test.go`)
+  - เพิ่ม `Roles []models.Role` ใน `JWTClaims`, ปรับ `RequireRoles` ให้ตรวจจากทุกบทบาทของผู้ใช้ (`auth_roles_test.go`), และเพิ่ม one-time migration `migration_clerk_dual_staff_v1` เติม `["STAFF"]` ให้บัญชี `CLERK` ที่ใช้งานอยู่
+- **Handlers & Policy (`auth.go`, `policy.go`, `orders.go`, `info_requests.go`, `reports.go`, `tasks.go`, `users.go`)**:
+  - ส่ง `roles` และ `extraRoles` ใน `Login` / `Me` (พร้อมต่ออายุ cookie `access_token` อัตโนมัติเมื่อสิทธิ์ใน DB เปลี่ยน)
+  - รองรับผู้ถือ `CLERK + STAFF` ในการเข้าถึง `/api/tasks`, `/api/reports/monthly-survey`, การขอข้อมูลเพิ่มเติม, การอัปเดตสถานะงานที่ได้รับมอบหมาย และการกำหนด `extraRoles` ผ่าน `POST/PUT /api/users`
+- **Frontend Navigation, Profile & User Management (`roles.ts`, `proxy.ts`, `AppShell.tsx`, `sidebar.tsx`, `profile/page.tsx`, `dashboard/page.tsx`, `orders/[id]/page.tsx`, `users/manage/*`)**:
+  - ปรับการตรวจสิทธิ์เมนูและ route ทั้งหมดมาใช้ `hasRole`/`hasAnyRole` ให้บัญชี `CLERK + STAFF` เห็นทั้งเมนู `บันทึกรายการคำสั่ง`, `ตรวจสอบคำสั่ง` (`/tasks`), และ `รายงานรวมเดือน` (`/reports/monthly-survey`)
+  - แสดงป้ายบทบาททั้งหมดใน Profile, Header, Sidebar และเพิ่มตัวเลือก **"บทบาทเพิ่มเติม (ถือได้หลายบทบาท)"** ในหน้าจัดการผู้ใช้
 
 ---
 

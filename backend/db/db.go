@@ -91,6 +91,10 @@ func Connect() {
 	if err := DB.Exec(`UPDATE file_uploads SET status = 'STAGED' WHERE (status IS NULL OR status = '') AND deleted_at IS NULL;`).Error; err != nil {
 		log.Printf("Warning: failed to backfill file_uploads.status: %v", err)
 	}
+	if err := DB.Exec(`UPDATE users SET extra_roles = '[]'::jsonb WHERE extra_roles IS NULL;`).Error; err != nil {
+		log.Printf("Warning: failed to backfill users.extra_roles: %v", err)
+	}
+	migrateClerkDualStaffRole(DB)
 	if err := DB.Exec(`ALTER TABLE order_drafts ALTER COLUMN unit_id DROP NOT NULL;`).Error; err != nil {
 		log.Printf("Warning: failed to drop NOT NULL on order_drafts.unit_id: %v", err)
 	}
@@ -405,4 +409,28 @@ func migrateOrderCodesToPolicy(database *gorm.DB) {
 	}
 
 	log.Printf("Migrated %d legacy order_code(s) to oCMD policy format", updated)
+}
+
+func migrateClerkDualStaffRole(db *gorm.DB) {
+	const flagKey = "migration_clerk_dual_staff_v1"
+	var flag models.Setting
+	if err := db.Where("key = ?", flagKey).First(&flag).Error; err == nil && flag.Value == "done" {
+		return
+	}
+
+	res := db.Exec(`
+		UPDATE users
+		SET extra_roles = '["STAFF"]'::jsonb
+		WHERE role = ? AND is_active = true AND deleted_at IS NULL
+		  AND (extra_roles IS NULL OR extra_roles = '[]'::jsonb)
+	`, models.RoleClerk)
+	if res.Error != nil {
+		log.Printf("Warning: failed to backfill STAFF extra_role for CLERK users: %v", res.Error)
+		return
+	}
+
+	if err := db.Save(&models.Setting{Key: flagKey, Value: "done"}).Error; err != nil {
+		log.Printf("Warning: failed to persist %s flag: %v", flagKey, err)
+	}
+	log.Printf("Migrated %d active CLERK user(s) to dual CLERK+STAFF roles", res.RowsAffected)
 }

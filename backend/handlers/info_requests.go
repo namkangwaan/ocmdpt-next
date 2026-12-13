@@ -106,7 +106,7 @@ func ListPendingInfoRequests(c *gin.Context) {
 // POST /api/orders/:id/info-requests — STAFF creates an info request requiring HEAD approval
 func CreateInfoRequest(c *gin.Context) {
 	userID, role, groupID := middleware.GetClaims(c)
-	if role != models.RoleStaff && role != models.RoleHead && role != models.RoleAdmin {
+	if !middleware.HasAnyRole(c, models.RoleStaff, models.RoleHead, models.RoleAdmin) {
 		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "ไม่มีสิทธิ์สร้างคำขอข้อมูลเพิ่มเติม"})
 		return
 	}
@@ -134,7 +134,7 @@ func CreateInfoRequest(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "ไม่มีสิทธิ์เข้าถึงคำสั่งของกลุ่มอื่น"})
 		return
 	}
-	if role == models.RoleStaff {
+	if !middleware.HasAnyRole(c, models.RoleHead, models.RoleAdmin) {
 		if order.AssignedToID == nil || *order.AssignedToID != userID {
 			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "ต้องได้รับมอบหมายงานจากหัวหน้ากลุ่มก่อนจึงจะขอข้อมูลเพิ่มเติมได้"})
 			return

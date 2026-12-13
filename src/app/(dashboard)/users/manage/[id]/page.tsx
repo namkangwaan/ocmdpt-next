@@ -51,6 +51,7 @@ interface UserDetail {
   personnelType: string;
   positionLevel: string;
   role: Role;
+  extraRoles?: Role[];
   groupId: string | null;
   group?: { id: string; groupName: string } | null;
   agencyId: string | null;
@@ -131,6 +132,7 @@ export default function UserDetailPage() {
 
   // Role & Group forms
   const [roleValue, setRoleValue] = useState<Role>("STAFF");
+  const [extraRolesValue, setExtraRolesValue] = useState<Role[]>([]);
   const [groupValue, setGroupValue] = useState<string>("");
 
   // Account modals
@@ -166,6 +168,7 @@ export default function UserDetailPage() {
       agencyId: u.agencyId || "",
     });
     setRoleValue(u.role);
+    setExtraRolesValue((u.extraRoles ?? []).filter((r) => r !== u.role));
     setGroupValue(u.groupId || "");
     setUsernameDraft(u.username);
   }, []);
@@ -346,6 +349,16 @@ export default function UserDetailPage() {
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold">
                   {ROLE_LABELS[userDetail.role] ?? userDetail.role}
                 </span>
+                {(userDetail.extraRoles ?? [])
+                  .filter((r) => r !== userDetail.role)
+                  .map((r) => (
+                    <span
+                      key={r}
+                      className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold"
+                    >
+                      +{ROLE_LABELS[r] ?? r}
+                    </span>
+                  ))}
                 <h1 className="text-lg font-bold text-slate-900 truncate">{userDetail.fullname}</h1>
               </div>
               <p className="text-xs text-slate-500 truncate mt-0.5">{userDetail.email || "ยังไม่ได้ระบุอีเมล"}</p>
@@ -696,7 +709,10 @@ export default function UserDetailPage() {
                   key={r}
                   type="button"
                   aria-pressed={selected}
-                  onClick={() => setRoleValue(r)}
+                  onClick={() => {
+                    setRoleValue(r);
+                    setExtraRolesValue((prev) => prev.filter((item) => item !== r));
+                  }}
                   className={cn(
                     "p-4 rounded-xl border-2 text-left transition-colors flex items-start justify-between gap-3",
                     selected
@@ -713,11 +729,57 @@ export default function UserDetailPage() {
               );
             })}
           </div>
+
+          <div className="pt-4 border-t border-slate-100 space-y-3">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">บทบาทเพิ่มเติม (ถือได้หลายบทบาท)</h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                เลือกบทบาทเสริมสำหรับผู้ใช้งาน 1 คน (เช่น น้องธุรการ + เจ้าหน้าที่ตรวจสอบคำสั่ง)
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {(Object.keys(ROLE_LABELS) as Role[])
+                .filter((r) => r !== roleValue)
+                .map((r) => {
+                  const active = extraRolesValue.includes(r);
+                  return (
+                    <button
+                      key={r}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() =>
+                        setExtraRolesValue((prev) =>
+                          prev.includes(r) ? prev.filter((x) => x !== r) : [...prev, r],
+                        )
+                      }
+                      className={cn(
+                        "p-3.5 rounded-xl border text-left transition-colors flex items-start justify-between gap-3",
+                        active
+                          ? "bg-emerald-50 border-emerald-500 text-emerald-900 hover:bg-emerald-100"
+                          : "bg-white border-slate-200 text-slate-700 hover:border-slate-300",
+                      )}
+                    >
+                      <div>
+                        <p className="text-xs font-bold">{ROLE_LABELS[r]} ({r})</p>
+                        <p className="text-xs text-slate-600 mt-0.5">{ROLE_DESCRIPTIONS[r]}</p>
+                      </div>
+                      {active && <Check className="w-4 h-4 shrink-0 text-emerald-700" aria-hidden="true" />}
+                    </button>
+                  );
+                })}
+            </div>
+          </div>
+
           <div className="flex justify-end">
             <button
               type="button"
               disabled={saving}
-              onClick={() => patchUser({ role: roleValue }, "อัปเดตสิทธิ์ผู้ใช้งานแล้ว")}
+              onClick={() =>
+                patchUser(
+                  { role: roleValue, extraRoles: extraRolesValue },
+                  "อัปเดตสิทธิ์ผู้ใช้งานแล้ว",
+                )
+              }
               className="inline-flex items-center gap-2 px-5 py-2.5 bg-primary text-white rounded-xl text-sm font-semibold hover:bg-primary-700 disabled:opacity-50"
             >
               <Save className="w-4 h-4" aria-hidden="true" />

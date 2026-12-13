@@ -32,6 +32,7 @@ interface User {
   username: string;
   fullname: string;
   role: Role;
+  extraRoles?: Role[];
   roleLabel: string;
   groupId: string | null;
   groupName: string | null;
@@ -60,6 +61,7 @@ const EMPTY_FORM = {
   username: "",
   fullname: "",
   role: "STAFF" as Role,
+  extraRoles: [] as Role[],
   email: "",
   phone: "",
   groupId: "",
@@ -359,6 +361,7 @@ export default function UsersManagePage() {
       username: user.username,
       fullname: user.fullname,
       role: user.role,
+      extraRoles: (user.extraRoles ?? []).filter((r) => r !== user.role),
       email: user.email,
       phone: user.phone || "",
       groupId: user.groupId || "",
@@ -385,7 +388,10 @@ export default function UsersManagePage() {
           "Content-Type": "application/json",
           "X-Requested-With": "XMLHttpRequest",
         },
-        body: JSON.stringify(validated.data),
+        body: JSON.stringify({
+          ...validated.data,
+          extraRoles: form.extraRoles.filter((r) => r !== form.role),
+        }),
       });
       const data = await res.json();
       if (data.success) {
@@ -626,9 +632,24 @@ export default function UsersManagePage() {
                     </td>
                     <td className="px-8 py-5 text-slate-600 font-mono text-xs">{u.username}</td>
                     <td className="px-8 py-5">
-                      <span className={cn("inline-block px-3 py-1 rounded-lg text-xs font-semibold uppercase tracking-wider border", ROLE_COLORS[u.role])}>
-                        {u.roleLabel}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className={cn("inline-block px-3 py-1 rounded-lg text-xs font-semibold uppercase tracking-wider border", ROLE_COLORS[u.role])}>
+                          {u.roleLabel}
+                        </span>
+                        {(u.extraRoles ?? [])
+                          .filter((r) => r !== u.role)
+                          .map((r) => (
+                            <span
+                              key={r}
+                              className={cn(
+                                "inline-block px-2.5 py-0.5 rounded-lg text-xs font-semibold border",
+                                ROLE_COLORS[r] ?? "bg-slate-50 text-slate-700 border-slate-200",
+                              )}
+                            >
+                              +{ROLE_LABELS[r] ?? r}
+                            </span>
+                          ))}
+                      </div>
                     </td>
                     <td className="px-8 py-5 text-slate-600 text-xs font-semibold">{u.groupName || "—"}</td>
                     <td className="px-8 py-5 text-slate-500 text-xs">{u.email || "—"}</td>
@@ -719,6 +740,7 @@ export default function UsersManagePage() {
                         setForm({
                           ...form,
                           role: newRole,
+                          extraRoles: form.extraRoles.filter((r) => r !== newRole),
                           groupId:
                             newRole === "ADMIN" || newRole === "DIRECTOR"
                               ? ""
@@ -773,6 +795,44 @@ export default function UsersManagePage() {
                         * ปลดล็อคพิเศษสำหรับแอดมิน: สามารถกำหนดกลุ่มให้ผู้บริหารได้หากจำเป็น
                       </p>
                     )}
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <label className="field-label">บทบาทเพิ่มเติม (ถือได้หลายบทบาท)</label>
+                  <div className="flex flex-wrap gap-2">
+                    {(Object.entries(ROLE_LABELS) as [Role, string][])
+                      .filter(([key]) => key !== form.role)
+                      .map(([key, label]) => {
+                        const active = form.extraRoles.includes(key);
+                        const disabledByHead =
+                          currentUser?.role === "HEAD" &&
+                          (key === "ADMIN" || key === "DIRECTOR");
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            disabled={disabledByHead}
+                            aria-pressed={active}
+                            onClick={() =>
+                              setForm((prev) => ({
+                                ...prev,
+                                extraRoles: prev.extraRoles.includes(key)
+                                  ? prev.extraRoles.filter((r) => r !== key)
+                                  : [...prev.extraRoles, key],
+                              }))
+                            }
+                            className={cn(
+                              "px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors",
+                              active
+                                ? "bg-emerald-50 border-emerald-500 text-emerald-800"
+                                : "bg-white border-slate-200 text-slate-600 hover:border-slate-300",
+                              disabledByHead && "opacity-40 cursor-not-allowed",
+                            )}
+                          >
+                            {active ? `✓ ${label}` : `+ ${label}`}
+                          </button>
+                        );
+                      })}
                   </div>
                 </div>
                 <div className="space-y-1">

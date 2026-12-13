@@ -8,6 +8,8 @@ export interface AuthUser {
   username: string;
   fullname: string;
   role: Role;
+  roles?: Role[];
+  extraRoles?: Role[];
   groupId: string | null;
   groupName: string | null;
   agencyId?: string | null;

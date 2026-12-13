@@ -1,6 +1,10 @@
 package models
 
 import (
+	"database/sql/driver"
+	"encoding/json"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -42,6 +46,49 @@ const (
 	RoleAgency   Role = "AGENCY"
 	RoleSwagger  Role = "SWAGGER"
 )
+
+// RoleList stores additional RBAC roles in a PostgreSQL JSONB array.
+type RoleList []Role
+
+// Value implements driver.Valuer so GORM writes RoleList as a JSON array string.
+func (r RoleList) Value() (driver.Value, error) {
+	if len(r) == 0 {
+		return "[]", nil
+	}
+	b, err := json.Marshal([]Role(r))
+	if err != nil {
+		return nil, err
+	}
+	return string(b), nil
+}
+
+// Scan implements sql.Scanner so GORM reads RoleList from JSONB bytes or string.
+func (r *RoleList) Scan(value any) error {
+	if value == nil {
+		*r = RoleList{}
+		return nil
+	}
+	var bytes []byte
+	switch v := value.(type) {
+	case []byte:
+		bytes = v
+	case string:
+		bytes = []byte(v)
+	default:
+		return fmt.Errorf("RoleList.Scan: unsupported type %T", value)
+	}
+	trimmed := strings.TrimSpace(string(bytes))
+	if trimmed == "" || trimmed == "null" {
+		*r = RoleList{}
+		return nil
+	}
+	var parsed []Role
+	if err := json.Unmarshal([]byte(trimmed), &parsed); err != nil {
+		return err
+	}
+	*r = RoleList(parsed)
+	return nil
+}
 
 type OrderStatus string
 
@@ -153,6 +200,7 @@ type User struct {
 	PersonnelType      string     `gorm:"size:100" json:"personnelType"`
 	PositionLevel      string     `gorm:"size:100" json:"positionLevel"`
 	Role               Role       `gorm:"index" json:"role"`
+	ExtraRoles         RoleList   `gorm:"type:jsonb;default:'[]'" json:"extraRoles"`
 	GroupID            *string    `gorm:"index" json:"groupId"`
 	Group              *Group     `json:"group,omitempty"`
 	AgencyID           *string    `gorm:"index" json:"agencyId"`
@@ -171,6 +219,39 @@ type User struct {
 	PasskeyEnabled     bool       `gorm:"default:false" json:"passkeyEnabled"`
 	ResetToken         *string    `json:"-"`
 	ResetTokenExpiry   *time.Time `json:"-"`
+}
+
+// AllRoles returns the deduplicated slice of the user's primary role and extraRoles.
+func (u *User) AllRoles() []Role {
+	seen := make(map[Role]bool, 1+len(u.ExtraRoles))
+	roles := make([]Role, 0, 1+len(u.ExtraRoles))
+	if u.Role != "" {
+		seen[u.Role] = true
+		roles = append(roles, u.Role)
+	}
+	for _, r := range u.ExtraRoles {
+		if r != "" && !seen[r] {
+			seen[r] = true
+			roles = append(roles, r)
+		}
+	}
+	return roles
+}
+
+// HasRole reports whether target is present in either u.Role or u.ExtraRoles.
+func (u *User) HasRole(target Role) bool {
+	if target == "" {
+		return false
+	}
+	if u.Role == target {
+		return true
+	}
+	for _, r := range u.ExtraRoles {
+		if r == target {
+			return true
+		}
+	}
+	return false
 }
 
 type Agency struct {

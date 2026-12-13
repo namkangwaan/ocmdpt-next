@@ -1,17 +1,17 @@
 # Project Versioning
 
-**Current Version:** v0.57
+**Current Version:** v0.58
 **Last Updated:** 2026-12-13
-**Status:** Phase 24 — Public Home Page Aggregate-Only Dimensions & Left App Drawer
+**Status:** Phase 25 — Multi-Role RBAC (Dual CLERK + STAFF Capabilities)
 
-## State at v0.57
+## State at v0.58
 - Repository: https://github.com/namkangwaan/ocmdpt-next (private), branch `main`
 - Stack: Go (Gin/GORM, PostgreSQL) in Docker (`api` :8090 on 127.0.0.1, `db`) + Next.js 16 (`pnpm dev` :3000)
 - Docker volumes: `pgdata`, `uploads`
-- Verified (2026-12-13): `pnpm test:unit` (37/37 passed), `pnpm exec tsc --noEmit` (0 errors), `pnpm lint` (0 errors, 13 warnings), `pnpm build` (50/50 static pages, 0 errors); live home page `/` rendered on `:3000` with `PublicAppDrawer`, zero Drill-down table, and dimensional aggregate APIs (`orderTypes=13`, `requestTypes=5`)
-- New in v0.57:
-  - Removed the individual-order Drill-down table from `/` (`src/app/page.tsx`) and replaced it with aggregate dimensional counts only (overview, compare mode, status breakdown, monthly trend, document categories, 13 order types, 5 request types, governance metrics)
-  - Added responsive Left App Drawer (`src/components/layout/PublicAppDrawer.tsx`) with desktop collapse/expand and mobile focus-trapped slide-over menu
+- Verified (2026-12-13): `cd backend; go test -v ./...` passed (all packages including `roles_test.go`, `auth_roles_test.go`); `pnpm test:unit` (40/40 passed), `pnpm exec tsc --noEmit` (0 errors), `pnpm lint` (0 errors, 13 warnings), `pnpm build` (50/50 static pages); `docker compose build --no-cache api && docker compose up -d api` succeeded; live dual-role `CLERK+STAFF` (`u1005`) verified on `/api/auth/me`, `/api/tasks`, `/api/reports/monthly-survey`, and `PUT /api/users/:id`; `node scripts/audit-role-counts.mjs` passed 100%; `pnpm test:e2e` (5/5 passed)
+- New in v0.58:
+  - Added multi-role RBAC support (`User.ExtraRoles` JSONB, `JWTClaims.Roles`, `RequireRoles` multi-role check, and `migration_clerk_dual_staff_v1` backfilling `STAFF` on active `CLERK` accounts)
+  - Updated `auth.go`, `policy.go`, `orders.go`, `info_requests.go`, `reports.go`, `tasks.go`, `users.go`, `src/proxy.ts`, `AppShell.tsx`, `sidebar.tsx`, `profile/page.tsx`, `dashboard/page.tsx`, `orders/[id]/page.tsx`, and `users/manage/*` so 1 user can hold and manage multiple roles (e.g. `CLERK` + `STAFF`)
 
 ## Open items (carried from v0.50)
 - Resolved in v0.55: ~~Seed files with real emails are untracked (clone will not build until replaced by sanitized seeds)~~ (`backend/db/seed_sanitized.go`)

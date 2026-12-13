@@ -8,6 +8,7 @@ import {
   validateProfileUpdate,
 } from "@/lib/validation/auth";
 import { useAuthStore } from "@/stores/auth-store";
+import { getUserRoles } from "@/lib/constants/roles";
 import {
   BadgeCheck,
   Building2,
@@ -209,15 +210,20 @@ export default function ProfilePage() {
               {user.fullname}
             </h2>
             <p className="text-slate-400 font-semibold text-sm">@{user.username}</p>
-            <span
-              className={cn(
-                "inline-block mt-2 text-xs font-medium px-3 py-1 rounded-full",
-                ROLE_COLORS[user.role],
-              )}
-            >
-              <BadgeCheck className="inline w-3 h-3 mr-1" />
-              {ROLE_LABELS[user.role] ?? user.role}
-            </span>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              {getUserRoles(user).map((r) => (
+                <span
+                  key={r}
+                  className={cn(
+                    "inline-flex items-center text-xs font-medium px-3 py-1 rounded-full",
+                    ROLE_COLORS[r] ?? "bg-slate-100 text-slate-700",
+                  )}
+                >
+                  <BadgeCheck className="inline w-3 h-3 mr-1" aria-hidden="true" />
+                  {ROLE_LABELS[r] ?? r}
+                </span>
+              ))}
+            </div>
           </div>
         </div>
 

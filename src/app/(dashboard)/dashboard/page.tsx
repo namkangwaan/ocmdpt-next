@@ -37,7 +37,7 @@ import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import { useAuthStore } from "@/stores/auth-store";
 import { getFiscalYear } from "@/lib/constants/fiscal-year";
 import { getDocumentCategoryTerm } from "@/lib/constants/document-categories";
-import { hasClerkPrivilege } from "@/lib/constants/roles";
+import { hasAnyRole, hasClerkPrivilege, hasRole } from "@/lib/constants/roles";
 import { STATUS_LABELS } from "@/lib/constants/statuses";
 import { formatThaiDate } from "@/lib/utils/thai-date";
 import { parseOrderData } from "@/lib/utils/order-detail-parser";
@@ -1260,7 +1260,7 @@ export default function DashboardPage() {
       )}
 
       {/* STAFF: My Assigned Orders & Status Breakdown */}
-      {user?.role === "STAFF" && data?.myAssigned && (
+      {hasRole(user, "STAFF") && data?.myAssigned && (
         <Card className="p-0 overflow-hidden border-primary-200">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-primary-100 bg-primary-50/70 px-5 py-3.5">
             <div className="flex items-center gap-2.5">
@@ -1420,7 +1420,7 @@ export default function DashboardPage() {
             {QUICK_LINKS.filter(
               (item) =>
                 !item.roles ||
-                item.roles.includes(user?.role ?? "") ||
+                hasAnyRole(user, item.roles) ||
                 (item.href === "/orders/new" && hasClerkPrivilege(user)),
             ).map(
               (item) => (

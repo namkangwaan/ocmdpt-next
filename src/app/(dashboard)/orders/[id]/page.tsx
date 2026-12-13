@@ -26,7 +26,7 @@ import {
   getWitthayatanaCriteriaCircular,
   isWitthayatanaOrder,
 } from "@/lib/constants/witthayatana";
-import { hasClerkPrivilege } from "@/lib/constants/roles";
+import { hasAnyRole, hasClerkPrivilege, hasRole } from "@/lib/constants/roles";
 import { STATUS_LABELS } from "@/lib/constants/statuses";
 import { cn } from "@/lib/utils";
 import {
@@ -144,9 +144,7 @@ export default function OrderDetailPage() {
   const { success, error } = useToast();
   const user = useAuthStore((s) => s.user);
   const canReceiveOrder =
-    user?.role === "ADMIN" ||
-    user?.role === "HEAD" ||
-    user?.role === "STAFF" ||
+    hasAnyRole(user, ["ADMIN", "HEAD", "STAFF"]) ||
     hasClerkPrivilege(user);
   const isAgency = user?.role === "AGENCY";
 
@@ -248,9 +246,12 @@ export default function OrderDetailPage() {
   const canAgencyDelete = isAgency && order?.status === "DRAFT";
   const isAgencyViewOnly = isAgency && Boolean(order) && !canAgencyEdit;
   const isAssignedStaff =
-    user?.role === "STAFF" && Boolean(order?.assignedToId && order.assignedToId === user.id);
+    hasRole(user, "STAFF") && Boolean(order?.assignedToId && order.assignedToId === user?.id);
   const isUnassignedStaffView =
-    user?.role === "STAFF" && Boolean(order) && !isAssignedStaff;
+    hasRole(user, "STAFF") &&
+    !hasAnyRole(user, ["ADMIN", "HEAD", "CLERK"]) &&
+    Boolean(order) &&
+    !isAssignedStaff;
 
   const handleAcceptWork = async () => {
     if (!order) return;

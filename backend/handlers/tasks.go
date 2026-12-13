@@ -277,7 +277,8 @@ func GetAssignableStaff(c *gin.Context) {
 	if targetGroupID == "" && groupID != nil { targetGroupID = *groupID }
 
 	var users []models.User
-	db.DB.Where("is_active = true AND role IN ?", []models.Role{models.RoleStaff, models.RoleClerk}).
+	db.DB.Where("is_active = true AND (role IN ? OR extra_roles @> ?::jsonb OR extra_roles @> ?::jsonb)",
+		[]models.Role{models.RoleStaff, models.RoleClerk}, `["STAFF"]`, `["CLERK"]`).
 		Where("group_id = ?", targetGroupID).Find(&users)
 
 	type StaffLoad struct {

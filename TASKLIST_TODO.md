@@ -1,8 +1,8 @@
 # oCMD Platform — Master Task List
 
-**Current Version:** v0.57  
+**Current Version:** v0.58  
 **Last Updated:** 2026-12-13  
-**Status:** Phase 24 Complete — Public Home Page Aggregate-Only Dimensions & Left App Drawer
+**Status:** Phase 25 Complete — Multi-Role RBAC (Dual CLERK + STAFF Capabilities)
 
 > **กฎการบันทึก Tasklist (บังคับสำหรับทุกงานต่อจากนี้):** ทุกครั้งที่มีการวิเคราะห์งานเพิ่มเติม (ขอบเขต ขั้นตอน รายละเอียด และงานย่อย) ให้แตก tasklist ลงในไฟล์นี้เสมอ เมื่อดำเนินการ task ใดเสร็จแล้ว ให้ติ๊กถูก ขีดฆ่า และระบุวันที่ + branch ตามรูปแบบ `- [x] ~~รายละเอียดงาน~~ — ✅ ดำเนินการแล้ว YYYY-MM-DD (branch: <branch>)` พร้อมอัปเดต `CHANGELOG.md` ทุกครั้ง
 
@@ -372,6 +372,15 @@
 
 ---
 
+## ✅ Phase 25 (v0.58): Multi-Role RBAC (1 Person Holding Multiple Roles / Dual CLERK + STAFF) — COMPLETE
+
+- [x] ~~**25.1 Backend Multi-Role Model, DB Migration & Middleware** (`backend/models/models.go`, `roles_test.go`, `backend/db/db.go`, `backend/middleware/auth.go`, `auth_roles_test.go`) — เพิ่ม `extra_roles` (JSONB) บน `User`, `AllRoles()` / `HasRole()`, JWT `roles[]` claim, `RequireRoles` แบบ multi-role, และ migration `migration_clerk_dual_staff_v1` เติม `["STAFF"]` ให้บัญชี `CLERK` ที่ใช้งานอยู่ (เช่น `@bunyaporn.b`)~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~**25.2 Backend Handlers Multi-Role** (`backend/handlers/auth.go`, `policy.go`, `orders.go`, `info_requests.go`, `reports.go`, `tasks.go`, `users.go`) — ส่ง `roles`/`extraRoles` ใน `Login`/`Me` (auto-refresh cookie เมื่อสิทธิ์เปลี่ยน), อนุญาตผู้ถือ `CLERK + STAFF` เข้าถึง `/api/tasks`, `/api/reports/monthly-survey`, ขอข้อมูลเพิ่มเติม, อัปเดตสถานะงานที่ได้รับมอบหมาย และรองรับ `extraRoles` ใน `POST/PUT /api/users`~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~**25.3 Frontend Multi-Role Navigation, Profile, Orders & User Management UI** (`src/lib/constants/roles.ts`, `tests/unit/roles.test.ts`, `src/proxy.ts`, `AppShell.tsx`, `sidebar.tsx`, `profile/page.tsx`, `dashboard/page.tsx`, `orders/[id]/page.tsx`, `users/manage/page.tsx`, `users/manage/[id]/page.tsx`) — แสดงเมนูฝั่ง `STAFF` + `CLERK` ครบ, แสดง badge ครบทุกบทบาท, และเพิ่ม UI กำหนดหลายบทบาทในการจัดการผู้ใช้~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~**25.4 ทดสอบครบชุด (`go test -v ./...`, `pnpm test:unit` 40/40, `tsc`, `lint`, `pnpm build`, Docker rebuild, `verify-multi-role.mjs`, `audit-role-counts.mjs`, `pnpm test:e2e` 5/5)~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+
+---
+
 ## 🎯 Next Actions
 
 ### Backlog (Upcoming Features)
@@ -391,6 +400,6 @@
 
 ---
 
-**Version:** v0.57 (Phase 24 Complete)  
+**Version:** v0.58 (Phase 25 Complete)  
 **Last Updated:** 2026-12-13 (branch: main)  
 **Next Review:** Phase 8 / Backlog (Meeting Minutes & Attachment Individual Profiles + HRMS)

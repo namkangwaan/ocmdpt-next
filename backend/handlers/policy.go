@@ -45,7 +45,8 @@ func enforceClerkGroupLimit(tx *gorm.DB, targetGroupID *string, excludeUserID st
 	}
 
 	query := tx.Model(&models.User{}).
-		Where("group_id = ? AND role = ? AND is_active = ? AND deleted_at IS NULL", *targetGroupID, models.RoleClerk, true)
+		Where("group_id = ? AND is_active = ? AND deleted_at IS NULL AND (role = ? OR extra_roles @> ?::jsonb)",
+			*targetGroupID, true, models.RoleClerk, `["CLERK"]`)
 	if excludeUserID != "" {
 		query = query.Where("id != ?", excludeUserID)
 	}
@@ -72,9 +73,9 @@ func scopeOrdersQuery(q *gorm.DB, userID string, role models.Role, groupID *stri
 		return q.Where("1 = 0")
 	case models.RoleClerk:
 		if groupID != nil && *groupID != "" {
-			return q.Where("(orders.created_by_id = ? OR COALESCE(agencies.group_id::text, orders.group_id::text) = ?)", userID, *groupID)
+			return q.Where("(orders.assigned_to_id = ? OR orders.created_by_id = ? OR COALESCE(agencies.group_id::text, orders.group_id::text) = ?)", userID, userID, *groupID)
 		}
-		return q.Where("orders.created_by_id = ?", userID)
+		return q.Where("(orders.assigned_to_id = ? OR orders.created_by_id = ?)", userID, userID)
 	case models.RoleStaff:
 		if hasClerkPrivilege(role, groupID) {
 			if groupID != nil && *groupID != "" {

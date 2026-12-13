@@ -490,6 +490,9 @@ func orderAccessDenial(c *gin.Context, order *models.Order, userID string, role 
 		}
 		return ""
 	case models.RoleClerk:
+		if order.AssignedToID != nil && *order.AssignedToID == userID {
+			return ""
+		}
 		if order.CreatedByID != nil && *order.CreatedByID == userID {
 			return ""
 		}
@@ -1086,7 +1089,9 @@ func UpdateOrderStatus(c *gin.Context) {
 	}
 
 	toStatus := models.OrderStatus(input.Status)
-	if role == models.RoleStaff {
+	isStaffScoped := !middleware.HasAnyRole(c, models.RoleAdmin, models.RoleDirector, models.RoleHead) &&
+		middleware.HasRole(c, models.RoleStaff)
+	if isStaffScoped {
 		if order.AssignedToID == nil || *order.AssignedToID != userID {
 			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "ต้องได้รับมอบหมายงานจากหัวหน้ากลุ่มก่อนจึงจะดำเนินการได้"})
 			return

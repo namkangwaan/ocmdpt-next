@@ -32,6 +32,7 @@ func signAccessToken(user *models.User) (string, error) {
 	claims := middleware.JWTClaims{
 		UserID:             user.ID,
 		Role:               user.Role,
+		Roles:              user.AllRoles(),
 		GroupID:            user.GroupID,
 		GroupName:          groupName,
 		AgencyID:           user.AgencyID,
@@ -43,6 +44,23 @@ func signAccessToken(user *models.User) (string, error) {
 	}
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).
 		SignedString([]byte(config.C.JWTSecret))
+}
+
+func rolesMatch(a, b []models.Role) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	seen := make(map[models.Role]int, len(a))
+	for _, r := range a {
+		seen[r]++
+	}
+	for _, r := range b {
+		if seen[r] == 0 {
+			return false
+		}
+		seen[r]--
+	}
+	return true
 }
 
 func signRefreshToken(userID string) (string, error) {
@@ -259,6 +277,8 @@ func Login(c *gin.Context) {
 			"username":           user.Username,
 			"fullname":           user.Fullname,
 			"role":               user.Role,
+			"roles":              user.AllRoles(),
+			"extraRoles":         user.ExtraRoles,
 			"groupId":            user.GroupID,
 			"groupName":          groupName,
 			"agencyId":           user.AgencyID,
@@ -305,6 +325,16 @@ func Me(c *gin.Context) {
 		groupName = &user.Group.GroupName
 	}
 
+	// Refresh access_token cookie when DB roles changed since token issuance
+	allRoles := user.AllRoles()
+	if !rolesMatch(allRoles, middleware.GetRoles(c)) {
+		if access, err := signAccessToken(&user); err == nil {
+			secure := config.C.Env == "production"
+			c.SetSameSite(http.SameSiteLaxMode)
+			c.SetCookie("access_token", access, 8*3600, "/", "", secure, true)
+		}
+	}
+
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"user": gin.H{
@@ -312,6 +342,8 @@ func Me(c *gin.Context) {
 			"username":           user.Username,
 			"fullname":           user.Fullname,
 			"role":               user.Role,
+			"roles":              allRoles,
+			"extraRoles":         user.ExtraRoles,
 			"groupId":            user.GroupID,
 			"groupName":          groupName,
 			"agencyId":           user.AgencyID,

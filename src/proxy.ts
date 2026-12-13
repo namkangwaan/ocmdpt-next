@@ -60,12 +60,18 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL(FORCE_CHANGE_PATH, request.url));
   }
 
+  const userRoles: Role[] =
+    payload.roles && payload.roles.length > 0
+      ? payload.roles
+      : payload.role
+        ? [payload.role]
+        : [];
   const isGroup3Staff =
-    payload.role === "STAFF" && payload.groupName === "กลุ่มงานที่ 3";
+    userRoles.includes("STAFF") && payload.groupName === "กลุ่มงานที่ 3";
 
   for (const [route, roles] of ROUTE_ROLE_MAP) {
     const allowed =
-      (payload.role ? roles.has(payload.role) : false) ||
+      userRoles.some((r) => roles.has(r)) ||
       (route === "/orders/new" && isGroup3Staff);
     if (pathname.startsWith(route) && !allowed) {
       return NextResponse.redirect(new URL("/dashboard", request.url));

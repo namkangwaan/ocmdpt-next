@@ -5,6 +5,7 @@ export const jwtPayloadSchema = z.looseObject({
   exp: z.number().finite(),
   userId: z.string().optional(),
   role: roleEnumSchema.optional(),
+  roles: z.array(roleEnumSchema).optional(),
   groupId: z.string().nullish(),
   groupName: z.string().nullish(),
   agencyId: z.string().nullish(),

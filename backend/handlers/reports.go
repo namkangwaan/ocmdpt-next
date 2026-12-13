@@ -51,7 +51,7 @@ type progressOrderRow struct {
 func ProgressReport(c *gin.Context) {
 	_, role, groupID := middleware.GetClaims(c)
 
-	if role == models.RoleStaff || role == models.RoleClerk {
+	if !middleware.HasAnyRole(c, models.RoleAdmin, models.RoleDirector, models.RoleHead) {
 		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "ไม่มีสิทธิ์ดูรายงาน"})
 		return
 	}
@@ -407,7 +407,8 @@ func SummaryReport(c *gin.Context) {
 	var byStaff []staffStat
 	if role == models.RoleHead || role == models.RoleAdmin || role == models.RoleDirector {
 		var staffUsers []models.User
-		staffQ := db.DB.Where("deleted_at IS NULL AND is_active = true AND role IN ?", []models.Role{models.RoleStaff, models.RoleHead, models.RoleClerk})
+		staffQ := db.DB.Where("deleted_at IS NULL AND is_active = true AND (role IN ? OR extra_roles @> ?::jsonb OR extra_roles @> ?::jsonb)",
+			[]models.Role{models.RoleStaff, models.RoleHead, models.RoleClerk}, `["STAFF"]`, `["CLERK"]`)
 		if role == models.RoleHead {
 			if groupID != nil && *groupID != "" {
 				staffQ = staffQ.Where("group_id = ?", *groupID)
@@ -490,7 +491,7 @@ func SummaryReport(c *gin.Context) {
 
 	// My assigned breakdown (especially for STAFF)
 	var myAssigned *myAssignedStat
-	if role == models.RoleStaff || role == models.RoleHead || role == models.RoleClerk {
+	if middleware.HasAnyRole(c, models.RoleStaff, models.RoleHead, models.RoleClerk) {
 		var myRows []statusCount
 		if err := newBaseQuery().
 			Where("orders.assigned_to_id = ?", userID).
@@ -729,7 +730,7 @@ func addSurveyCell(m map[string]surveyCell, key string, persons int64) {
 // @Router       /reports/monthly-survey [get]
 func MonthlySurveyReport(c *gin.Context) {
 	userID, role, groupID := middleware.GetClaims(c)
-	if role != models.RoleAdmin && role != models.RoleDirector && role != models.RoleHead && role != models.RoleStaff {
+	if !middleware.HasAnyRole(c, models.RoleAdmin, models.RoleDirector, models.RoleHead, models.RoleStaff) {
 		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "ไม่มีสิทธิ์ดูรายงาน"})
 		return
 	}
@@ -767,20 +768,19 @@ func MonthlySurveyReport(c *gin.Context) {
 			q = q.Where("orders.document_category = ?", categoryFilter)
 		}
 
-		switch role {
-		case models.RoleStaff:
+		if !middleware.HasAnyRole(c, models.RoleAdmin, models.RoleDirector, models.RoleHead) {
 			return q.Where("orders.assigned_to_id = ?", userID)
-		case models.RoleHead:
+		}
+		if role == models.RoleHead {
 			if groupID == nil {
 				return q.Where("1 = 0")
 			}
 			return q.Where("agencies.group_id = ?", *groupID)
-		default: // ADMIN, DIRECTOR
-			if requestedGroupID != "" {
-				return q.Where("agencies.group_id = ?", requestedGroupID)
-			}
-			return q
 		}
+		if requestedGroupID != "" {
+			return q.Where("agencies.group_id = ?", requestedGroupID)
+		}
+		return q
 	}
 
 	// For ADMIN / DIRECTOR: load group options
@@ -807,7 +807,8 @@ func MonthlySurveyReport(c *gin.Context) {
 
 	if role == models.RoleHead || role == models.RoleAdmin || role == models.RoleDirector {
 		var staffUsers []models.User
-		staffQ := db.DB.Where("deleted_at IS NULL AND is_active = true AND role IN ?", []models.Role{models.RoleStaff, models.RoleHead, models.RoleClerk})
+		staffQ := db.DB.Where("deleted_at IS NULL AND is_active = true AND (role IN ? OR extra_roles @> ?::jsonb OR extra_roles @> ?::jsonb)",
+			[]models.Role{models.RoleStaff, models.RoleHead, models.RoleClerk}, `["STAFF"]`, `["CLERK"]`)
 		if role == models.RoleHead {
 			if groupID != nil {
 				staffQ = staffQ.Where("group_id = ?", *groupID)
@@ -857,7 +858,7 @@ func MonthlySurveyReport(c *gin.Context) {
 	agencyStaffNames := make(map[string][]string)
 	staffAgencyIDs := make(map[string]bool)
 	targetStaffForAgencies := ""
-	if role == models.RoleStaff {
+	if !middleware.HasAnyRole(c, models.RoleAdmin, models.RoleDirector, models.RoleHead) {
 		targetStaffForAgencies = userID
 	} else if validStaffFilter != "" {
 		targetStaffForAgencies = validStaffFilter
