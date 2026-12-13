@@ -24,9 +24,10 @@
 - **รูปแบบเอกสาร / หนังสือราชการ** (ตั้งค่าเพิ่ม/ลบ/แก้ไขได้ที่ `/admin/settings/base-data`): `คำสั่ง` (`ORDER`), `คำขอฯ` (`REQUEST`), `รายงานการประชุม` (`MEETING_MINUTES`), `อื่น ๆ` (`OTHER`) และรายการที่แอดมินเพิ่มใหม่ โดยคำเรียกในหน้า `/orders/new` จะเปลี่ยนตามรูปแบบที่เลือกอัตโนมัติทั้งฝั่ง `AGENCY`, `CLERK` และ `STAFF`
 - **บันทึกร่าง (JSONB Staging)**: ร่างแบบฟอร์มของทั้ง `AGENCY` และเจ้าหน้าที่ `OTEPC` ถูกเก็บในตาราง `order_drafts` แยกจาก `orders` จริงจนกว่าจะกดส่ง/ยืนยันสมบูรณ์
 - **รหัสติดตามคำสั่ง (`orderCode`)**: ใช้รูปแบบ `oCMD-{C|R|E|A}-{YY}-{affiliationCode}-{seq}` (`C` คำสั่ง, `R` คำขอ, `E` รายงานการประชุม, `A` อื่นๆ)
-- **รายการคำสั่ง (`/orders`) & รายละเอียด (`/orders/[id]`)**: รองรับสลับมุมมอง **Card Grid / Data Table** (สำหรับ `AGENCY`, `CLERK`, `STAFF`, `HEAD`), Server-Side Pagination (`page`, `pageSize` / `all=true`), View-Aware Skeleton (`SkeletonOrderCardGrid` / `SkeletonTable`), Lazy Loading, ค่าเริ่มต้นสำหรับ `AGENCY` ซ่อนรายการ `PROPOSED` พร้อมปุ่มสลับ, แสดง `เลขที่ / วันที่ (หนังสือนำส่ง)` เป็น 2 badge ต่อท้ายชื่อหน่วยงาน, ซ่อนวันที่รับเข้าระบบจนกว่าจะยืนยันรับหนังสือ, และเปิดแถบเครื่องมือ PDF Viewer ใน `OrderDocumentViewer`
+- **รายการคำสั่ง (`/orders`) & รายละเอียด (`/orders/[id]`)**: รองรับสลับมุมมอง **Card Grid / Data Table** (สำหรับ `AGENCY`, `CLERK`, `STAFF`, `HEAD`), Server-Side Pagination (`page`, `pageSize` / `all=true`), View-Aware Skeleton (`SkeletonOrderCardGrid` / `SkeletonTable`), Lazy Loading, ค่าเริ่มต้นสำหรับ `AGENCY` ซ่อนรายการ `PROPOSED` พร้อมปุ่มสลับ, แสดง `เลขที่ / วันที่ (หนังสือนำส่ง)` เป็น 2 badge ต่อท้ายชื่อหน่วยงาน, ซ่อนวันที่รับเข้าระบบจนกว่าจะยืนยันรับหนังสือ, เปิดแถบเครื่องมือ PDF Viewer ใน `OrderDocumentViewer`, ประวัติเวอร์ชันไฟล์ (`GET /api/files/history/:orderId`), และการแจ้งเตือนที่ใช้คำเรียกตามรูปแบบเอกสารอัตโนมัติ (`documentTerm`)
 - **แดชบอร์ด (`/dashboard`)**: แสดงยอด `รอลงทะเบียนรับ (DRAFT)` พร้อมจำนวนรายสำหรับ `CLERK`, `STAFF`, `HEAD`, `DIRECTOR`, สรุปยอดรายเจ้าหน้าที่ (`HEAD`), และสรุปงานที่ได้รับมอบหมายของตนเอง (`STAFF`)
 - **รายงานรวมเดือน & แยกพื้นที่รับผิดชอบ (`/reports/monthly-survey`)**: รายงาน 4 มุมมอง (`คำสั่ง · รายเดือน`, `คำสั่ง · แยกพื้นที่รับผิดชอบ`, `คำขอฯ · รายเดือน`, `คำขอฯ · แยกพื้นที่รับผิดชอบ`) สำหรับ `STAFF`, `HEAD`, `DIRECTOR`, `ADMIN` พร้อมส่งออก Excel หลายชีท และ **Public Open Data API** (`GET /api/public/reports/monthly-survey?year=2570&format=json|csv`, Zero PII)
+- **Swagger API Documentation (ADMIN-only, ภาษาไทย)**: `GET /swagger/index.html` และหน้า `/admin/developer/swagger` ต้องล็อกอินด้วยบทบาท `ADMIN` เท่านั้น (`401` เมื่อไม่ล็อกอิน, `403` สำหรับบทบาทอื่น) พร้อมคำอธิบาย Services (เน้นกลุ่ม Report/Analytics 8 endpoints) และคำอธิบายชื่อฟิลด์ภาษาไทยใน OpenAPI Schema
 - **เครื่องมือ Seed ข้อมูลทดสอบ**: `docker exec ocmdpt_api /app/seed-test-orders -mode=seed|clean|reset` สำหรับสร้าง/ล้างข้อมูลคำสั่งทดสอบ >500 รายการ (ใช้ `test.pdf`)
 
 ### สถานะของคำสั่ง
@@ -104,6 +105,7 @@ npx tsc --noEmit    # ตรวจชนิดข้อมูล
 cd backend
 go build ./... && go vet ./...
 go test ./handlers ./middleware ./utils
+go run github.com/swaggo/swag/cmd/swag@v1.16.4 init   # อัปเดต Swagger docs (docs/swagger.json, swagger.yaml, docs.go)
 ```
 
 ## ความปลอดภัย (สรุป)
@@ -115,24 +117,21 @@ go test ./handlers ./middleware ./utils
 
 ## หมายเหตุเกี่ยวกับ repository
 
-- ไฟล์ seed ที่มีอีเมลบุคคลจริง (`backend/db/seed_group2.go`, `seed_groups_134.go`, `seed_heads.go`) **ไม่อยู่ใน git** — หลัง clone ใหม่ backend จะ build ไม่ผ่านจนกว่าจะนำไฟล์เหล่านี้มาใส่ หรือทำ seed แบบไม่มีข้อมูลจริงมาแทน
+- โค้ดมาตรฐานมี `backend/db/seed_sanitized.go` (`//go:build !local_seeds`) สำหรับสร้างข้อมูลเริ่มต้นแบบไม่มีข้อมูลส่วนบุคคล (PII-free) เพื่อให้ clone ใหม่สามารถ build และรันทดสอบได้ทันที ส่วนไฟล์ seed ที่มีอีเมลบุคคลจริง (`backend/db/seed_group2.go`, `seed_groups_134.go`, `seed_heads.go`) ถูกแยกไว้เฉพาะเครื่อง (`//go:build local_seeds`) และ **ไม่อยู่ใน git**
 - ไม่ควร commit: `.env*`, `backups/`, `backend/uploads/`, `*.dump`, `*.xlsx`, `*.csv`
 
 ## สถานะและแผนงาน
 
-สถานะล่าสุดและรายการค้างอยู่ใน [CHANGELOG.md](CHANGELOG.md) (หัวข้อ v0.52, v0.51 และ v0.50 → Known issues), [project_versioning.md](project_versioning.md) และ [TASKLIST_TODO.md](TASKLIST_TODO.md)
+สถานะล่าสุดและรายการค้างอยู่ใน [CHANGELOG.md](CHANGELOG.md) (v0.56), [project_versioning.md](project_versioning.md) และ [TASKLIST_TODO.md](TASKLIST_TODO.md)
 
 แผนถัดไป (Backlog):
 
-- **Phase 18 (Planned)**: ตรวจสอบความถูกต้องของจำนวนคำสั่ง/จำนวนรายตามสิทธิ์เทียบฐานข้อมูลจริง และแก้ปีงบประมาณไทยบน `/dashboard`
-- **Phase 21 (Planned)**: กำหนดนโยบาย Initial Load & Auto-Filter / Default Filter สำหรับ `/orders` ของ `AGENCY`
-- **Phase 22 (Planned)**: เพิ่ม Skeleton Loading, Server-Side Pagination และ Lazy Loading บนหน้า `/orders` สำหรับทุกบทบาท
-- **บัญชีแนบท้ายคำสั่งรายบุคคล + HRMS API + PDPA Compliance**: ให้ `AGENCY` สร้างบัญชีโปรไฟล์รายบุคคลแนบท้ายคำสั่ง, verify/ดึงข้อมูลจาก HRMS ผ่าน `TeacherCode`, เข้ารหัสเลขบัตรฯ และเก็บ PDPA Audit Log สำหรับ `STAFF`/`CLERK` (เริ่มทำเมื่อระบบพัฒนา > 90%)
+- **บัญชีแนบท้ายคำสั่งรายบุคคล + HRMS API + PDPA Compliance**: ให้ `AGENCY` สร้างบัญชีโปรไฟล์รายบุคคลแนบท้ายคำสั่ง, verify/ดึงข้อมูลจาก HRMS ผ่าน `TeacherCode`, เข้ารหัสเลขบัตรฯ และเก็บ PDPA Audit Log สำหรับ `STAFF`/`CLERK` (เริ่มทำเมื่อระบบพัฒนา > 90% และมี HRMS API จริง)
 - **Edu ID OAuth**: เชื่อม Edu ID (`edu.id.th`) เป็น Relying Party และซิงก์ `agencyId` (`affiliationSource = "EDUID"`)
 - **RBAC เมนู**: สรุปสิทธิ์เมนูรายบทบาท รวมบทบาทซ้อน (`CLERK` + `STAFF`)
 - **ส่งรายงานการประชุม (`MEETING_MINUTES`)** สำหรับ `AGENCY` — เพิ่มเป็นรูปแบบเอกสารตั้งต้นแล้ว (รอกำหนดฟิลด์เฉพาะเพิ่มเติมหากจำเป็นในอนาคต)
 - **งานบุคคลเพิ่มเติม**: ศึกษาต่อ/สำเร็จการศึกษา, เปลี่ยนตำแหน่ง/ย้าย
-- ลงทะเบียน route `GET /api/files/history/:orderId` และเขียน handler-level tests ของสิทธิ์ไฟล์/annotation
+- **Handler-level authorization tests**: เพิ่ม unit/integration tests ระดับ handler ร่วมกับ test DB
 
 ## เอกสารอื่น
 

@@ -10,6 +10,6 @@
    - ปัจจุบัน `ocmdpt_api` ยังไม่มี presence heartbeat endpoint
 3. **Server-backed Notification Action Queue (`/api/notifications`):**
    - ระบบต้นแบบแยกนับ `unreadTotal` และ `unreadActionRequired` พร้อม deep-link ไปยังรายการที่ต้องดำเนินการ
-   - ปัจจุบัน `ocmdpt-next` ใช้ `useNotificationStore` ฝั่ง client + socket events
+   - ปัจจุบัน `ocmdpt_api` รองรับ `/api/notifications` (`GET`, `PATCH /:id/read`, `PATCH /read-all`, `DELETE`, `POST /subscribe`) ลงฐานข้อมูลร่วมกับ WebSocket แล้ว เหลือเฉพาะการแยกนับ `unreadActionRequired` เพิ่มเติมหากต้องการในอนาคต
 4. **Agency Auto-Routing Assignment History (`AgencyAssignment` effective-dating):**
    - ระบบต้นแบบมี `AgencyCombobox` + ประวัติการรับผิดชอบหน่วยงานแบบ effective-date และสลับหน้าที่อัตโนมัติเมื่อผู้รับผิดชอบเปลี่ยนกลุ่ม

@@ -1,10 +1,10 @@
 # oCMD Platform API Documentation
-## REST API Reference — v1.0
+## REST API Reference — v0.56 (OpenAPI 1.55)
 
-**Last Updated:** 2026-04-13  
+**Last Updated:** 2026-12-13  
 **Base URL:** `https://api.ocmd.ksp.go.th/api` (Production)  
 **Base URL:** `http://localhost:8090/api` (Development)  
-**Swagger UI:** `/swagger/index.html`
+**Swagger UI:** `/swagger/index.html` *(ADMIN-only — ต้องล็อกอินด้วยบทบาท `ADMIN` ก่อนเท่านั้น)*
 
 ---
 
@@ -25,9 +25,10 @@
 
 ## 🔐 Authentication
 
-All authenticated endpoints require a JWT token in the `Authorization` header:
+All authenticated endpoints use **HTTP-only cookies** (`access_token`, `refresh_token`) issued by `/api/auth/login`.
+State-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) must include the CSRF header:
 ```
-Authorization: Bearer <access_token>
+X-Requested-With: XMLHttpRequest
 ```
 
 ### POST `/auth/login`
@@ -37,7 +38,7 @@ Login to the system and receive JWT tokens via HTTP-only cookies.
 ```json
 {
   "username": "admin",
-  "password": "password123"
+  "password": "password_admin"
 }
 ```
 
@@ -57,8 +58,18 @@ Login to the system and receive JWT tokens via HTTP-only cookies.
 ```
 
 **Cookies Set:**
-- `access_token` (HTTP-only, 15 min expiry)
+- `access_token` (HTTP-only, 8 hours / 28800s expiry)
 - `refresh_token` (HTTP-only, 7 days expiry)
+
+---
+
+### GET `/auth/me`
+Get the current authenticated user's profile and role claims.
+
+---
+
+### POST `/auth/ws-ticket`
+Issue a single-use WebSocket ticket (30s TTL) used to connect to `ws://localhost:8090/ws?ticket=<ticket>`.
 
 ---
 
@@ -94,13 +105,19 @@ Logout and clear authentication cookies.
 List all orders with filtering and pagination.
 
 **Query Parameters:**
-- `search` (string) — Search by order code or subject
-- `status` (OrderStatus) — Filter by status
+- `search` (string) — Search by tracking code, order number, subject, agency, or citizen ID
+- `status` (OrderStatus) — Filter by status (supports comma-separated values)
+- `excludeStatus` (OrderStatus) — Hide specific status (e.g., `PROPOSED` for AGENCY default view)
+- `documentCategory` (string) — Filter by category (`ORDER`, `REQUEST`, `MEETING_MINUTES`, `OTHER`, or custom code)
+- `orderType` (string) — Filter by order type (e.g., `วิทยฐานะ`)
 - `groupId` (uuid) — Filter by group (ADMIN/DIRECTOR only)
 - `agencyId` (uuid) — Filter by agency
-- `slaStatus` (string) — Filter by SLA status (NORMAL, NEAR_DUE, OVERDUE)
+- `slaStatus` (string) — Filter by SLA status (`NORMAL`, `NEAR_DUE`, `OVERDUE`)
 - `startDate` (date) — Filter by start date
 - `endDate` (date) — Filter by end date
+- `page` (int) — Page number (1-based; omit for legacy unpaginated response)
+- `pageSize` / `limit` (int) — Items per page (default `24`, max `100`)
+- `all` (bool) — Pass `true` to return all matching records without pagination (used by Excel export)
 
 **Response:**
 ```json
@@ -109,18 +126,26 @@ List all orders with filtering and pagination.
   "data": [
     {
       "id": "uuid",
-      "orderCode": "ORD-2569-001",
-      "subject": "บรรจุและแต่งตั้ง",
+      "orderCode": "oCMD-C-70-OBEC01-0001",
+      "subject": "ขออนุมัติเลื่อนวิทยฐานะ",
       "status": "RECEIVED",
       "slaStatus": "NORMAL",
       "dueDate": "2026-05-01T00:00:00Z",
-      "createdAt": "2026-04-13T10:00:00Z",
+      "createdAt": "2026-12-13T10:00:00Z",
       "unit": {
         "id": "uuid",
-        "name": "กรมส่งเสริมการปกครองท้องถิ่น"
+        "name": "สพม.กรุงเทพมหานคร เขต 1"
       }
     }
-  ]
+  ],
+  "pagination": {
+    "page": 1,
+    "pageSize": 24,
+    "total": 834,
+    "totalPages": 35,
+    "hasNext": true,
+    "hasPrev": false
+  }
 }
 ```
 
@@ -449,61 +474,88 @@ Get system audit logs.
 
 ## 📊 Reports & Analytics
 
+> ดูรายละเอียด Request/Response Schema ภาษาไทยของบริการรายงานทั้งหมดได้ที่ Swagger UI (`/swagger/index.html`, เฉพาะ `ADMIN`)
+
 ### GET `/reports/summary`
-Get summary statistics.
+Get summary statistics scoped by the caller's role (`scopeOrdersQuery`).
 
 **Query Parameters:**
-- `period` (string) — monthly, quarterly, yearly
-- `year` (int) — Buddhist year (e.g., 2569)
-- `month` (int) — 1-12
-- `quarter` (int) — 1-4
-
-**Response:**
-```json
-{
-  "success": true,
-  "data": {
-    "label": "เดือนเมษายน 2569",
-    "total": 150,
-    "byStatus": {
-      "RECEIVED": 30,
-      "AUDITING": 25,
-      "PROPOSED": 50
-    },
-    "byGroup": [
-      {
-        "groupId": "uuid",
-        "groupName": "กลุ่ม 1",
-        "count": 75
-      }
-    ],
-    "byType": {
-      "บรรจุและแต่งตั้ง": 80,
-      "โอน": 40,
-      "เลื่อนระดับ": 30
-    }
-  }
-}
-```
+- `period` (string) — `monthly`, `quarterly`, `yearly`, or `all`
+- `year` (int) — Buddhist year (fiscal year for `quarterly`/`yearly`, calendar year for `monthly`, e.g., `2570`)
+- `month` (int) — `1`–`12`
+- `quarter` (int) — `1`–`4` (Q1 = ต.ค.–ธ.ค.)
+- `groupId` (uuid) — Filter by group (`ADMIN`/`DIRECTOR` only)
+- `agencyId` (uuid) — Filter by agency
+- `orderType` (string) — Filter by order type
+- `documentCategory` (string) — Filter by document category
 
 ---
 
-### GET `/reports/dashboard`
-Get dashboard statistics.
+### GET `/reports/progress`
+Get order-by-order progress tracking report with status history.
 
 **Query Parameters:**
-- `period` (string) — monthly, quarterly, yearly
-- `year` (int)
-- `month` (int)
+- `search` (string) — Search by order code, subject, or agency
+- `status` (string) — Filter by status
+- `groupId` (uuid) — Filter by group
+- `agencyId` (uuid) — Filter by agency
+- `documentCategory` (string) — Filter by document category
+
+---
+
+### GET `/reports/monthly-survey`
+Get fiscal-year monthly & agency survey report (`STAFF`, `HEAD`, `DIRECTOR`, `ADMIN`).
+
+**Query Parameters:**
+- `year` (int) — Fiscal year in BE (default: current Thai fiscal year, e.g., `2570`)
+- `groupId` (uuid) — Filter by group (`DIRECTOR`/`ADMIN`)
+- `documentCategory` (string) — Filter by document category
+- `orderType` (string) — Filter by order type
+
+---
+
+### GET `/public/reports/monthly-survey`
+Public Open Data / Data Governance API (Zero PII).
+
+**Query Parameters:**
+- `year` (int) — Fiscal year in BE
+- `format` (string) — `json` (default) or `csv`
+
+---
+
+### GET `/public/scorecard`
+Public scorecard summary, monthly trends, and governance metrics (Zero PII).
+
+**Query Parameters:**
+- `range` (string) — `6m` (default), `12m`, or `ytd`
+
+---
+
+### GET `/public/orders`
+Public order drilldown list (Zero PII).
+
+**Query Parameters:**
+- `range` (string) — `6m`, `12m`, or `ytd`
+- `segment` (string) — `all`, `completed`, `in_progress`, or `waiting_approval`
+- `search` (string) — Search term
+- `limit` (int) — Max items (`1`–`100`, default `20`)
+
+---
+
+### GET `/orders/sla`
+Get SLA summary counts (`normal`, `nearDue`, `overdue`) and top 50 urgent open orders (`ADMIN`, `DIRECTOR`, `HEAD`).
 
 **Response:**
 ```json
 {
   "success": true,
   "data": {
-    "total": 150,
-    "byStatus": { ... },
-    "byType": { ... }
+    "summary": {
+      "normal": 120,
+      "nearDue": 8,
+      "overdue": 3
+    },
+    "orders": []
   }
 }
 ```
@@ -511,47 +563,9 @@ Get dashboard statistics.
 ---
 
 ### GET `/analytics/strategic`
-Get strategic analytics (bottlenecks, revisions).
+Get strategic analytics (`bottlenecks`, `topRevisions`).
 
-**Roles:** ADMIN, DIRECTOR
-
-**Response:**
-```json
-{
-  "success": true,
-  "data": {
-    "bottlenecks": [
-      {
-        "group_name": "กลุ่ม 1",
-        "avg_days": 15.5
-      }
-    ],
-    "topRevisions": [
-      {
-        "unit_name": "กรมส่งเสริม...",
-        "revision_count": 5
-      }
-    ]
-  }
-}
-```
-
----
-
-### GET `/analytics/sla`
-Get SLA monitoring data.
-
-**Response:**
-```json
-{
-  "success": true,
-  "data": {
-    "normal": 100,
-    "nearDue": 30,
-    "overdue": 5
-  }
-}
-```
+**Roles:** `ADMIN`, `DIRECTOR`
 
 ---
 
@@ -573,63 +587,34 @@ Get agencies list.
 ### GET `/config/statuses`
 Get available order statuses.
 
-**Response:**
-```json
-{
-  "success": true,
-  "data": [
-    {
-      "key": "RECEIVED",
-      "label": "รับเรื่อง",
-      "color": "slate"
-    },
-    {
-      "key": "AUDITING",
-      "label": "ตรวจสอบ",
-      "color": "blue"
-    }
-  ]
-}
-```
+---
+
+### GET `/config/document-categories`
+Get active document categories (`ORDER`, `REQUEST`, `MEETING_MINUTES`, `OTHER`, and custom admin categories).
+
+### Admin Document Categories (`/admin/document-categories`)
+- `GET /admin/document-categories` — List all categories (including inactive)
+- `POST /admin/document-categories` — Create category (or restore soft-deleted code)
+- `PUT /admin/document-categories/:id` — Update category
+- `DELETE /admin/document-categories/:id` — Soft-delete custom unused category
 
 ---
 
 ## 📁 File Management
 
 ### POST `/files/upload`
-Upload a file.
+Upload a file (`multipart/form-data`, field `file`, max 10MB, MIME validated via content bytes + Magika).
 
-**Roles:** Authenticated users
+### POST `/files/:token/clear`
+Remove a staged uploaded file before order submission.
 
-**Request:** `multipart/form-data`
-- `file` — File to upload (PDF, DOCX, XLSX, max 10MB)
+### GET `/files/download/:token`
+Download a file after verifying order/template/uploader access.
 
-**Response:**
-```json
-{
-  "success": true,
-  "data": {
-    "fileToken": "abc123def456",
-    "fileName": "document.pdf",
-    "fileSize": 1024000,
-    "mimeType": "application/pdf"
-  }
-}
-```
+**Security:** Always sets `Content-Disposition: attachment`.
 
----
-
-### GET `/files/:token`
-Download a file.
-
-**Security:** Sets `Content-Disposition: attachment`
-
----
-
-### DELETE `/files/:token`
-Delete a file.
-
-**Roles:** ADMIN, or file owner
+### GET `/files/history/:orderId`
+Get version history (`FileLog`) for an order (requires order access).
 
 ---
 
@@ -638,32 +623,17 @@ Delete a file.
 ### GET `/notifications`
 Get user notifications.
 
-**Response:**
-```json
-{
-  "success": true,
-  "data": [
-    {
-      "id": "uuid",
-      "type": "ORDER_ASSIGNED",
-      "title": "มอบหมายงานใหม่",
-      "message": "คุณได้รับมอบหมายงาน ORD-2569-001",
-      "read": false,
-      "createdAt": "2026-04-13T10:00:00Z"
-    }
-  ]
-}
-```
+### PATCH `/notifications/:id/read`
+Mark a notification as read.
 
----
+### PATCH `/notifications/read-all`
+Mark all user notifications as read.
 
-### PUT `/notifications/:id/read`
-Mark notification as read.
+### DELETE `/notifications`
+Clear user notifications.
 
----
-
-### DELETE `/notifications/:id`
-Delete notification.
+### POST `/notifications/subscribe`
+Save Web Push subscription for the authenticated user.
 
 ---
 
@@ -701,7 +671,7 @@ Delete a note.
 ```json
 {
   "success": false,
-  "error": "Error message in Thai or English"
+  "message": "คำอธิบายข้อผิดพลาดภาษาไทย"
 }
 ```
 
@@ -725,17 +695,18 @@ Delete a note.
 
 ### Authentication
 - JWT tokens via HTTP-only cookies
-- Access token: 15 minutes expiry
+- Access token: 8 hours expiry (`28800` seconds)
 - Refresh token: 7 days expiry
 - Anti-timing attack protection
 
 ### Authorization
 Role-based access control (RBAC):
-- **ADMIN** — Full system access
+- **ADMIN** — Full system access (including `/swagger/*` and `/admin/developer/*`)
 - **DIRECTOR** — Read-only strategic access
 - **HEAD** — Group management, task assignment
 - **STAFF** — Assigned task processing
 - **CLERK** — Order creation, basic operations
+- **AGENCY** — External agency officer (submit/track own agency orders)
 
 ### CSRF Protection
 All state-changing requests require:
@@ -762,8 +733,9 @@ X-Requested-With: XMLHttpRequest
 ## 📡 WebSocket Events
 
 ### Connection
+Obtain a single-use ticket via `POST /api/auth/ws-ticket`, then connect within 30 seconds:
 ```
-ws://localhost:8090/ws
+ws://localhost:8090/ws?ticket=<single-use-ticket>
 ```
 
 ### Events
@@ -808,16 +780,16 @@ ws://localhost:8090/ws
 
 ## 📚 Additional Resources
 
-### Swagger UI
-Interactive API documentation available at:
-- Development: `http://localhost:8090/swagger/index.html`
+### Swagger UI (ADMIN-only, ภาษาไทย)
+Interactive API documentation (Thai service & schema field descriptions) is restricted to authenticated `ADMIN` users (`401` unauthenticated, `403` non-admin):
+- Development: `http://localhost:8090/swagger/index.html` or `http://localhost:3000/admin/developer/swagger`
 - Production: `https://api.ocmd.ksp.go.th/swagger/index.html`
 
 ### Regenerate Swagger Docs
 ```bash
 cd backend
-swag init
-# Generates docs/swagger.json and docs/swagger.yaml
+go run github.com/swaggo/swag/cmd/swag@v1.16.4 init
+# Generates docs/swagger.json, docs/swagger.yaml, and docs/docs.go
 ```
 
 ### Postman Collection
@@ -846,6 +818,6 @@ Future versions will be prefixed:
 
 ---
 
-**Last Updated:** 2026-04-13  
+**Last Updated:** 2026-12-13  
 **Maintained By:** Development Team  
 **Review Frequency:** Monthly or after major updates

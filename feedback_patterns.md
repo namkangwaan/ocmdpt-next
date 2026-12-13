@@ -33,3 +33,7 @@
   - Access token expiry: 8 Hours (`8 * time.Hour`)
   - Cookie `access_token` max-age: 28800 seconds
   - Refresh token: 7 Days
+- **Thai Fiscal Year Calculation:** ใช้ `getFiscalYear()` (`src/lib/constants/fiscal-year.ts`) ฝั่ง Frontend และ `currentThaiFiscalYearBE()` (`Asia/Bangkok`, `backend/handlers/reports.go`) ฝั่ง Backend (เดือน >= 10 ใช้ `year + 544`, น้อยกว่าใช้ `year + 543`)
+- **PostgreSQL `uuid` vs `text` `COALESCE`:** `agencies.group_id` เป็น `uuid` ส่วน `orders.group_id` เป็น `text` — ต้อง cast เสมอเป็น `COALESCE(agencies.group_id::text, orders.group_id::text)` เพื่อป้องกัน `SQLSTATE 42804`
+- **Swagger Typed Response Structs:** ห้ามใส่ `gin.H` ใน struct ที่อ้างอิงจาก `@Success` ของ Swagger (`swag init` จะ error `cannot find type definition: gin.H`) ให้สร้าง typed struct พร้อมคอมเมนต์ภาษาไทยประจำฟิลด์เสมอ
+- **Sanitized vs Local Seed Build Tags:** เก็บ seed แบบไม่มี PII ไว้ใน `backend/db/seed_sanitized.go` (`//go:build !local_seeds`) และแยกไฟล์ seed อีเมลจริงเฉพาะเครื่องไว้ภายใต้ `//go:build local_seeds` (ห้าม commit ลง git)
