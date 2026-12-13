@@ -128,7 +128,8 @@ export default function OrdersPage() {
   const isAgency = user?.role === "AGENCY";
   const canSwitchViewMode = Boolean(
     user &&
-      (user.role === "CLERK" ||
+      (user.role === "AGENCY" ||
+        user.role === "CLERK" ||
         user.role === "STAFF" ||
         user.role === "HEAD" ||
         hasClerkPrivilege(user)),
@@ -862,7 +863,9 @@ export default function OrdersPage() {
                   <th className="py-3.5 px-4 whitespace-nowrap">รูปแบบเอกสาร / ประเภท</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">เลขที่ / วันที่ (ออกคำสั่ง)</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">สถานะ</th>
-                  <th className="py-3.5 px-4 whitespace-nowrap">ผู้รับผิดชอบ / การดำเนินการ</th>
+                  {!isAgency && (
+                    <th className="py-3.5 px-4 whitespace-nowrap">ผู้รับผิดชอบ / การดำเนินการ</th>
+                  )}
                   <th className="py-3.5 px-4 text-right whitespace-nowrap">ดู</th>
                 </tr>
               </thead>
@@ -930,18 +933,20 @@ export default function OrdersPage() {
                           {STATUS_LABELS[order.status as OrderStatus]}
                         </span>
                       </td>
-                      <td className="py-3.5 px-4 whitespace-nowrap align-top">
-                        {order.status === "DRAFT" ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 font-bold">
-                            <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" aria-hidden="true" />
-                            <span>ต้องยืนยันการลงทะเบียนรับหนังสือ</span>
-                          </span>
-                        ) : (
-                          <span className="font-semibold text-slate-600">
-                            {order.assignedTo?.fullname || "ยังไม่ได้มอบหมาย"}
-                          </span>
-                        )}
-                      </td>
+                      {!isAgency && (
+                        <td className="py-3.5 px-4 whitespace-nowrap align-top">
+                          {order.status === "DRAFT" ? (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 font-bold">
+                              <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" aria-hidden="true" />
+                              <span>ต้องยืนยันการลงทะเบียนรับหนังสือ</span>
+                            </span>
+                          ) : (
+                            <span className="font-semibold text-slate-600">
+                              {order.assignedTo?.fullname || "ยังไม่ได้มอบหมาย"}
+                            </span>
+                          )}
+                        </td>
+                      )}
                       <td className="py-3.5 px-4 text-right whitespace-nowrap align-top">
                         <Link
                           href={`/orders/${order.id}`}

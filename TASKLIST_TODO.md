@@ -372,6 +372,44 @@
 - [x] ~~**20.3 ทดสอบ `go test ./...`, rebuild `ocmdpt_api` Docker container, ตรวจสอบสุขภาพระบบ และปิดงานใน `TASKLIST_TODO.md` + `CHANGELOG.md` (`v0.54`)**~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
 - [x] ~~**20.4 Public Open Data / Data Governance API `GET /api/public/reports/monthly-survey`** (`backend/main.go`, `backend/handlers/reports.go`) — ส่งออกข้อมูลสรุปรวมแบบไม่ระบุตัวบุคคล (Zero PII: คำสั่งรายเดือน/แยกพื้นที่, คำขอฯ รายเดือน/แยกพื้นที่ + Open Data metadata) รองรับทั้ง `format=json` และ `format=csv`~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
 - [x] ~~**20.5 ปรับการ์ดประเภทคำสั่ง 13 ประเภทบน `/dashboard` (`dashboard/page.tsx`) และตรวจรับระบบครบชุด** — นำคำว่า `ประเภทที่ 1–13` ออก, เพิ่มไอคอนประจำแต่ละประเภท (`ORDER_TYPE_ICONS`), ขยายฟอนต์เป็น `text-base`, และตรวจสอบ `pnpm exec tsc --noEmit` (0 errors), `pnpm lint` (0 errors), `go test ./...` ผ่านครบทั้งหมด~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+- [x] ~~**20.6 เปิดใช้ปุ่มสลับมุมมอง `Card Grid` / `Data Table` ในหน้า `/orders` สำหรับบทบาท `AGENCY`** (`src/app/(dashboard)/orders/page.tsx`) พร้อมซ่อนคอลัมน์ภายใน (`ผู้รับผิดชอบ / การดำเนินการ`) สำหรับ `AGENCY`~~ — ✅ ดำเนินการแล้ว 2026-12-13 (branch: main)
+
+---
+
+## 📋 Phase 21 (Planned): AGENCY `/orders` Initial Load & Auto-Filter / Default Filter Policy
+
+**เป้าหมาย:** กำหนดกติกาและค่าเริ่มต้น (Default Filter / Initial Load Config) สำหรับหน้า `/orders` ของบทบาท `AGENCY` ว่ารายการคำสั่งที่ส่งเข้าระบบแล้วจะถูกซ่อนหรือ filter out ออกโดยอัตโนมัติเมื่อถึงสถานะใด หรือเงื่อนไขใด เพื่อไม่ให้รายการสะสมจนใช้งานช้าหรือสับสน
+
+- [ ] **21.1 กำหนด Policy การซ่อน / Filter Out อัตโนมัติสำหรับ `AGENCY` บน `/orders`**
+  - [ ] ระบุสถานะที่ควรซ่อนออกจากการโหลดเริ่มต้น (เช่น สถานะ `PROPOSED` ที่เสนอ อ.ก.ค.ศ. เสร็จสิ้นแล้ว หรือรายการที่ปิดงานเกิน X วัน / ข้ามปีงบประมาณ) เทียบกับสถานะที่ต้องแสดงเสมอ (`DRAFT`, `RECEIVED`, `AUDITING`, `REQUESTING_INFO`, `INFO_RECEIVED`)
+  - [ ] ตัดสินใจว่าจะตั้งเป็นค่า default filter แบบผู้ใช้กดสลับดู "แสดงรายการที่เสร็จสิ้นแล้ว" ได้ หรือให้แอดมินตั้งค่า Default Filter Config ได้จาก `/admin/settings`
+- [ ] **21.2 ออกแบบและพัฒนา Initial Load / Default Filter Config (Frontend & Backend)**
+  - [ ] เพิ่ม default status/period filter บน `/orders` สำหรับ `AGENCY` พร้อมป้ายบอกชัดเจนว่ามีตัวกรองอัตโนมัติทำงานอยู่และปุ่ม "แสดงทั้งหมด"
+  - [ ] เพิ่ม pagination / lazy load หรือ server-side default limit หากจำนวนรายการต่อหน่วยงานเพิ่มขึ้นในอนาคต
+- [ ] **21.3 ทดสอบและอัปเดตเอกสาร (`TASKLIST_TODO.md`, `CHANGELOG.md`)**
+
+---
+
+## 📋 Phase 22 (Planned): `/orders` Skeleton Loading, Server-Side Pagination & Lazy Loading (All Roles)
+
+**เป้าหมาย:** เพิ่มประสิทธิภาพและความลื่นไหลในการโหลดหน้า `/orders` สำหรับทุกบทบาท (`AGENCY`, `CLERK`, `STAFF`, `HEAD`, `DIRECTOR`, `ADMIN`) เมื่อปริมาณข้อมูลคำสั่งเพิ่มสูงขึ้น รองรับทั้งมุมมอง `Card Grid` และ `Data Table`
+
+- [ ] **22.1 Backend Server-Side Pagination (`backend/handlers/orders.go` — `ListOrders`)**
+  - [ ] เพิ่ม query parameters `page` (default `1`), `pageSize` / `limit` (default `24`, max `100`; และโหมด `all=true` หรือ dedicated export สำหรับส่งออก Excel เฉพาะกรณีที่ร้องขอ)
+  - [ ] แยกนับยอดรวม `total` (`COUNT(*)`) จาก query ที่ผ่านเงื่อนไขสิทธิ์และตัวกรองเดียวกันก่อนใส่ `OFFSET` / `LIMIT`
+  - [ ] คืน metadata การแบ่งหน้าใน response (`pagination: { page, pageSize, total, totalPages, hasNext, hasPrev }`) โดยยังคงโครงสร้าง `data: [...]` แบบ backward-compatible กับผู้เรียกเดิม (เช่น `/dashboard` ของ AGENCY หรือ E2E tests)
+- [ ] **22.2 View-Aware Skeleton Loading (`src/components/ui/skeleton.tsx`, `src/app/(dashboard)/orders/page.tsx`)**
+  - [ ] สร้าง `SkeletonOrderCardGrid` ให้ตรงกับเลย์เอาต์การ์ด 1/2/3 คอลัมน์ของ `/orders` (badge, title, 2×2 metadata grid, footer) และใช้คู่กับ `SkeletonTable` ตาม `viewMode` (`grid` ↔ `table`)
+  - [ ] แสดง skeleton state ที่ลื่นไหลทั้งตอน initial load, ตอนเปลี่ยนหน้า (pagination), และตอนปรับตัวกรอง/ค้นหา โดยป้องกัน layout shift (CLS)
+- [ ] **22.3 Page Pagination UI & Lazy Loading (`src/app/(dashboard)/orders/page.tsx`)**
+  - [ ] เพิ่มแถบ **Pagination Bar** สำหรับทุกบทบาท: แสดงช่วงรายการ (`แสดง 1–24 จาก 830 รายการ`), ปุ่ม ย้อนกลับ / เลขหน้า / ถัดไป, และตัวเลือกจำนวนรายการต่อหน้า (`12`, `24`, `48`, `100` รายการ) พร้อมรีเซ็ตกลับหน้า `1` อัตโนมัติเมื่อเปลี่ยนคำค้นหาหรือตัวกรอง
+  - [ ] เพิ่ม **Lazy Loading**:
+    - รองรับการโหลดข้อมูลแบบค่อยเป็นค่อยไป (`IntersectionObserver` / progressive load หรือโหมด "โหลดเพิ่ม" ในมุมมอง Card Grid + `content-visibility: auto` สำหรับรายการจำนวนมาก)
+    - ใช้ `dynamic()` lazy-load คอมโพเนนต์หนักที่ไม่จำเป็นต้องโหลดทันที (เช่น `ConfirmationDialog`, `ThaiDateRangePicker` ในแผงตัวกรองที่พับอยู่) และคง dynamic `import("xlsx")` เฉพาะเมื่อกดส่งออก Excel
+  - [ ] ตรวจสอบปุ่ม **ส่งออก Excel** ให้รองรับการส่งออกข้อมูลตามตัวกรองครบถ้วนแม้เปิดใช้ pagination
+- [ ] **22.4 ทดสอบประสิทธิภาพ & ปิดงานตาม Project Rule**
+  - [ ] ทดสอบกับข้อมูล seed >830 รายการครบทุกบทบาท (`AGENCY`, `CLERK`, `STAFF`, `HEAD`, `DIRECTOR`, `ADMIN`) ทั้งมุมมอง `Card Grid` และ `Data Table`
+  - [ ] รัน `go test ./...`, `pnpm exec tsc --noEmit`, `pnpm lint`, ขีดฆ่า task ใน `TASKLIST_TODO.md` พร้อมวันที่และ branch และอัปเดต `CHANGELOG.md`
 
 ---
 

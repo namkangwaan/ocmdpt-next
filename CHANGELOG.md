@@ -43,6 +43,7 @@
 - **Frontend (`src/app/(dashboard)/reports/monthly-survey/page.tsx`)**:
   - เพิ่ม 4 แท็บรายงาน (`คำสั่ง · รายเดือน`, `คำสั่ง · แยกพื้นที่รับผิดชอบ`, `คำขอฯ · รายเดือน`, `คำขอฯ · แยกพื้นที่รับผิดชอบ`), ช่องค้นหาเขตพื้นที่/ผู้รับผิดชอบ, ตัวกรองกลุ่มงานสำหรับ `DIRECTOR`/`ADMIN`, ปุ่มส่งออก Excel ครบทุกชีท (`คำสั่ง_รายเดือน`, `คำสั่ง_แยกพื้นที่`, `คำขอ_รายเดือน`, `คำขอ_แยกพื้นที่`, `สรุปรายเจ้าหน้าที่`) และแถบลิงก์ Open Data API (JSON/CSV)
   - `src/app/(dashboard)/dashboard/page.tsx`: ปรับการ์ดสรุปประเภทคำสั่ง 13 ประเภทโดยนำข้อความ `ประเภทที่ 1–13` ออก เพิ่มไอคอนเฉพาะแต่ละประเภท (`ORDER_TYPE_ICONS`) และขยายขนาดฟอนต์เป็น `text-base`
+  - `src/app/(dashboard)/orders/page.tsx`: เปิดใช้ปุ่มสลับมุมมอง `Card Grid` / `Data Table` สำหรับบทบาท `AGENCY` (ซ่อนคอลัมน์ผู้รับผิดชอบ/การดำเนินการภายใน) และบันทึกแผน Phase 21 (AGENCY Initial Load & Auto-Filter Policy) และ Phase 22 (`/orders` Skeleton Loading, Server-Side Pagination & Lazy Loading) ใน `TASKLIST_TODO.md`
 
 ---
 

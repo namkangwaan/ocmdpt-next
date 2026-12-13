@@ -12,6 +12,8 @@
 - New in v0.54:
   - Expanded `GET /api/reports/monthly-survey` & `/reports/monthly-survey` with 4 report tabs (Orders Monthly, Orders by Agency, Requests Monthly, Requests by Agency), group/staff filters, agency search, and 5-sheet `.xlsx` export
   - Added `GET /api/public/reports/monthly-survey` (`PublicMonthlySurveyReport`) for Zero-PII Open Data / Data Governance (JSON + CSV)
+  - Enabled `Card Grid` / `Data Table` switcher on `/orders` for `AGENCY` (hiding internal assignee column) and polished 13 order-type cards on `/dashboard` (removed "ประเภทที่ 1–13", added icons, larger text)
+  - Queued next planned phases in `TASKLIST_TODO.md`: Phase 18 (Role-Based DB Count Audit & Fiscal Year Fix), Phase 21 (AGENCY `/orders` Initial Load & Auto-Filter Policy), Phase 22 (`/orders` Skeleton Loading, Server-Side Pagination & Lazy Loading)
 
 ## Open items (carried from v0.50)
 - Seed files with real emails are untracked (clone will not build until replaced by sanitized seeds)
