@@ -11,6 +11,7 @@ import {
   OrderItemsPanel,
 } from "@/components/OrderItemsPanel";
 import { OrderNotesChat } from "@/components/OrderNotesChat";
+import type { FileVersion } from "@/lib/utils/order-timeline";
 import OrderProgress from "@/components/OrderProgress";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import { FileUpload } from "@/components/ui/file-upload";
@@ -149,6 +150,7 @@ export default function OrderDetailPage() {
   const isAgency = user?.role === "AGENCY";
 
   const [order, setOrder] = useState<OrderDetail | null>(null);
+  const [files, setFiles] = useState<FileVersion[]>([]);
   const [notes, setNotes] = useState<OrderNoteItem[]>([]);
   const [infoRequests, setInfoRequests] = useState<InfoRequestRecord[]>([]);
   const [accepting, setAccepting] = useState(false);
@@ -193,29 +195,32 @@ export default function OrderDetailPage() {
     agencyNote: "",
   });
 
-  const fetchNotes = useCallback(async () => {
+  const fetchHistory = useCallback(async <T,>(path: string, label: string, update: (items: T[]) => void) => {
     try {
-      const res = await fetch(`/api/orders/${id}/notes`, { credentials: "include" });
+      const res = await fetch(path, { credentials: "include" });
       const data = await res.json();
-      if (data.success) {
-        setNotes(Array.isArray(data.data) ? (data.data as OrderNoteItem[]) : []);
-      }
-    } catch {
-      // Non-fatal: keep notes empty if unavailable
+      if (!res.ok || !data.success) throw new Error(data.message || "กรุณาลองอีกครั้ง");
+      update(Array.isArray(data.data) ? data.data : []);
+    } catch (err) {
+      update([]);
+      error("โหลด" + label + "ไม่สำเร็จ", err instanceof Error ? err.message : "กรุณาลองอีกครั้ง");
     }
-  }, [id]);
+  }, [error]);
 
-  const fetchInfoRequests = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/orders/${id}/info-requests`, { credentials: "include" });
-      const data = await res.json();
-      if (data.success) {
-        setInfoRequests(Array.isArray(data.data) ? (data.data as InfoRequestRecord[]) : []);
-      }
-    } catch {
-      // Non-fatal: keep empty if unavailable
+  const fetchNotes = useCallback(() => fetchHistory<OrderNoteItem>(`/api/orders/${id}/notes`, "ข้อความ", setNotes), [fetchHistory, id]);
+  const fetchInfoRequests = useCallback(() => fetchHistory<InfoRequestRecord>(`/api/orders/${id}/info-requests`, "คำขอข้อมูล", setInfoRequests), [fetchHistory, id]);
+  useEffect(() => {
+    if (order?.id !== id) return;
+    void fetchHistory<FileVersion>(`/api/files/history/${id}`, "ประวัติไฟล์", setFiles);
+  }, [fetchHistory, id, order?.id, order?.mainFileToken]);
+
+  useEffect(() => {
+    if (loading || !order) return;
+    const target = window.location.hash.slice(1);
+    if (target === "receive-order" || target === "info-requests") {
+      document.getElementById(target)?.scrollIntoView({ block: "start" });
     }
-  }, [id]);
+  }, [loading, order, infoRequests]);
 
   const fetchOrder = useCallback(async () => {
     setLoading(true);
@@ -737,7 +742,7 @@ export default function OrderDetailPage() {
         </div>
       )}
 
-      <OrderProgress status={order.status as OrderStatus | "ASSIGNED"} history={order.statusHistory ?? []} />
+      <OrderProgress status={order.status as OrderStatus | "ASSIGNED"} history={order.statusHistory ?? []} sources={{ requests: infoRequests, notes, agency: isAgency, files }} />
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
         {/* Left Content */}
@@ -1410,16 +1415,19 @@ export default function OrderDetailPage() {
           )}
 
           {/* Info Request Workflow Panel (STAFF -> HEAD -> AGENCY) */}
+          <div id="info-requests" className="scroll-mt-24">
           <InfoRequestPanel
             orderId={order.id}
             orderStatus={order.status as OrderStatus}
-            userRole={(user?.role ?? "STAFF") as Role}
+            userRole={(hasRole(user, "ADMIN") ? "ADMIN" : hasRole(user, "HEAD") ? "HEAD" : user?.role ?? "STAFF") as Role}
             isAssignedStaff={isAssignedStaff}
             requests={infoRequests}
             onUpdated={async () => {
               await Promise.all([fetchOrder(), fetchNotes(), fetchInfoRequests()]);
             }}
           />
+
+          </div>
 
           {/* Notes / Communication with OTEPC Staff */}
           {(order.status === "REQUESTING_INFO" || notes.length > 0) && (
@@ -1432,7 +1440,7 @@ export default function OrderDetailPage() {
           )}
 
           {order.status === "DRAFT" && canReceiveOrder && (
-            <form onSubmit={handleReceiveOrder} className="bg-white rounded-2xl p-6 border border-primary-200 shadow-sm space-y-4">
+            <form id="receive-order" onSubmit={handleReceiveOrder} className="scroll-mt-24 bg-white rounded-2xl p-6 border border-primary-200 shadow-sm space-y-4">
               <div>
                 <h3 className="text-sm font-bold text-primary">ลงทะเบียนรับหนังสือ (ก.ค.ศ. / ภต.)</h3>
                 <p className="text-xs text-slate-500 mt-1">

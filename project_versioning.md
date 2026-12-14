@@ -1,8 +1,13 @@
 # Project Versioning
 
-**Current Version:** v0.59
+**Current Version:** v0.60
 **Last Updated:** 2026-12-14
-**Status:** Phase 26 — Session scope, file recovery and atomic submissions
+**Status:** Phase 27 — Action Center and unified timeline
+
+## State at v0.60
+- GET /api/actions คืนงานทุกปีตามสิทธิ์ เรียง SLA และวันครบกำหนด แสดงหน้าละ 5 รายการ
+- Dashboard เปิดงานตามคิวและแยกร่างจากยอดคำสั่ง ประวัติในหน้าคำสั่งรวมเหตุการณ์ตามสิทธิ์
+- ตรวจรับ Go, unit 43/43, E2E 7/7, Next.js build และ Chrome 390/1280/1366 px
 
 ## State at v0.59
 - ตรวจสิทธิ์กับบัญชีที่ใช้งานอยู่ทุกคำขอและจำกัด HEAD ตามกลุ่มปัจจุบัน

@@ -317,6 +317,39 @@ definitions:
       positionTitle:
         type: string
     type: object
+  handlers.actionPage:
+    properties:
+      counts:
+        additionalProperties:
+          format: int64
+          type: integer
+        type: object
+      data:
+        items:
+          $ref: '#/definitions/handlers.actionRow'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      success:
+        type: boolean
+    type: object
+  handlers.actionRow:
+    properties:
+      action:
+        type: string
+      dueDate:
+        type: string
+      id:
+        type: string
+      orderCode:
+        type: string
+      slaStatus:
+        type: string
+      subject:
+        type: string
+    type: object
   handlers.agencyOrderSurveyRow:
     properties:
       agencyId:
@@ -1620,8 +1653,48 @@ info:
     url: http://www.apache.org/licenses/LICENSE-2.0.html
   termsOfService: http://swagger.io/terms/
   title: oCMD Platform API
-  version: "1.59"
+  version: "1.60"
 paths:
+  /actions:
+    get:
+      parameters:
+      - description: Queue
+        enum:
+        - respond
+        - receive
+        - review
+        - assign
+        - accept
+        - recheck
+        - inspect
+        - monitor
+        in: query
+        name: action
+        type: string
+      - description: Page (1-based)
+        in: query
+        name: page
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handlers.actionPage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: คิวงานที่ต้องดำเนินการทุกปีตามสิทธิ์ปัจจุบัน
+      tags:
+      - Dashboard
   /admin/document-categories:
     get:
       description: ดึงรายการรูปแบบเอกสาร / หนังสือราชการทั้งหมดรวมถึงรายการที่ปิดใช้งาน

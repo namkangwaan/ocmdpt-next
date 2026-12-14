@@ -34,6 +34,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
+import ActionCenter from "@/components/ActionCenter";
 import { useAuthStore } from "@/stores/auth-store";
 import { getFiscalYear } from "@/lib/constants/fiscal-year";
 import { getDocumentCategoryTerm } from "@/lib/constants/document-categories";
@@ -342,6 +343,9 @@ export default function DashboardPage() {
         }
         if (draftsJson.success) {
           setAgencyDrafts(Array.isArray(draftsJson.data) ? draftsJson.data : []);
+        } else {
+          setAgencyDrafts([]);
+          error("โหลดร่างไม่สำเร็จ", draftsJson.message || "กรุณาลองใหม่อีกครั้ง");
         }
       } catch {
         error("เกิดข้อผิดพลาด", "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อดึงรายการคำสั่งได้");
@@ -388,6 +392,9 @@ export default function DashboardPage() {
       if (slaData?.success) setSlaSummary(slaData.data.summary);
       if (draftsJson?.success) {
         setAgencyDrafts(Array.isArray(draftsJson.data) ? draftsJson.data : []);
+      } else if (canAccessOtepcDrafts) {
+        setAgencyDrafts([]);
+        error("โหลดร่างไม่สำเร็จ", draftsJson?.message || "กรุณาลองใหม่อีกครั้ง");
       }
     } catch {
       error("เกิดข้อผิดพลาด", "ไม่สามารถโหลดข้อมูลภาพรวมได้");
@@ -617,6 +624,8 @@ export default function DashboardPage() {
             </>
           }
         />
+
+        <ActionCenter key={user.id} drafts={agencyDrafts} />
 
         {/* Search & Filters Bar */}
         <Card className="rounded-2xl p-5">
@@ -1009,6 +1018,8 @@ export default function DashboardPage() {
           </>
         }
       />
+
+      {user && <ActionCenter key={user.id} drafts={agencyDrafts} />}
 
       {(hasClerkPrivilege(user) || user?.role === "ADMIN" || user?.role === "HEAD") &&
         agencyDrafts.length > 0 && (

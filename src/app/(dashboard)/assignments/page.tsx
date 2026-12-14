@@ -78,7 +78,18 @@ export default function AssignmentsPage() {
         infoReqRes.json(),
       ]);
 
-      if (ordersData.success) setOrders(ordersData.data);
+      if (ordersData.success) {
+        setOrders(ordersData.data);
+        const target = new URLSearchParams(window.location.search).get("orderId");
+        if (target) {
+          if (ordersData.data.some((order: AssignableOrder) => order.id === target)) {
+            setSelectedOrderId(target);
+          } else {
+            error("ไม่พบงานในคิว", "รายการอาจได้รับมอบหมายแล้ว");
+          }
+          window.history.replaceState(null, "", "/assignments");
+        }
+      }
       if (statsData.success) setStaffStats(statsData.data);
       if (mappingData.success) setStaffAgencies(mappingData.data || []);
       if (infoReqData.success) {

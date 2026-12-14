@@ -160,6 +160,23 @@ describe("STAFF 10-point workflow & document viewer/download E2E", () => {
   let rejectedReqId = "";
   let approvedReqId = "";
 
+  async function assertQueued(client, action, expected = true) {
+    const path = "/api/actions?action=" + action + "&page=";
+    let pages = 1;
+    let matches = 0;
+    for (let page = 1; page <= pages; page++) {
+      const res = await client.json(path + page);
+      assert.equal(res.status, 200, JSON.stringify(res.data.message));
+      const { data, counts, pageSize } = res.data;
+      assert.equal(pageSize, 5);
+      assert.ok(data.every((row) => row.action === action && !("mainFileToken" in row)));
+      assert.ok(data.length <= pageSize);
+      pages = Math.ceil((counts[action] ?? 0) / pageSize);
+      matches += data.filter((row) => row.id === createdOrderId).length;
+    }
+    assert.equal(matches, expected ? 1 : 0, action);
+  }
+
   before(async () => {
     const healthRes = await fetch(`${BASE_URL}/health`);
     assert.equal(healthRes.status, 200, "API /health must return 200");
@@ -268,6 +285,7 @@ describe("STAFF 10-point workflow & document viewer/download E2E", () => {
     );
     createdOrderId = createRes.data.data.id;
     assert.equal(createRes.data.data.status, "RECEIVED");
+    await assertQueued(headClient, "assign");
     assert.equal(createRes.data.data.unitId, group1AgencyId);
     assert.equal(createRes.data.data.criteriaCircular, "ว.9/2564");
 
@@ -323,6 +341,9 @@ describe("STAFF 10-point workflow & document viewer/download E2E", () => {
     const assignedOrder = staffTasks.data.data.find((o) => o.id === createdOrderId);
     assert.ok(assignedOrder, "assigned order must appear in STAFF data[]");
     assert.equal(assignedOrder.status, "ASSIGNED");
+    await assertQueued(headClient, "assign", false);
+    await assertQueued(staffClient, "accept");
+    await assertQueued(otherStaffClient, "accept", false);
 
     // Different STAFF still blocked
     const wrongStaffAccept = await otherStaffClient.json(`/api/tasks/${createdOrderId}/accept`, {
@@ -378,6 +399,8 @@ describe("STAFF 10-point workflow & document viewer/download E2E", () => {
     assert.equal(createReq1.status, 201);
     rejectedReqId = createReq1.data.data.id;
     assert.equal(createReq1.data.data.status, "PENDING_HEAD");
+    await assertQueued(headClient, "review");
+    await assertQueued(staffClient, "inspect", false);
 
     // AGENCY cannot see unapproved PENDING_HEAD request yet
     const agencyListBefore = await agencyClient.json(`/api/orders/${createdOrderId}/info-requests`);
@@ -412,6 +435,7 @@ describe("STAFF 10-point workflow & document viewer/download E2E", () => {
     );
     assert.equal(rejectOk.status, 200);
     assert.equal(rejectOk.data.data.status, "REJECTED");
+    await assertQueued(staffClient, "inspect");
 
     const orderAfterReject = await staffClient.json(`/api/orders/${createdOrderId}`);
     assert.equal(orderAfterReject.data.data.status, "AUDITING");
@@ -445,6 +469,7 @@ describe("STAFF 10-point workflow & document viewer/download E2E", () => {
     const agencyOrder = await agencyClient.json(`/api/orders/${createdOrderId}`);
     assert.equal(agencyOrder.status, 200);
     assert.equal(agencyOrder.data.data.status, "REQUESTING_INFO");
+    await assertQueued(agencyClient, "respond");
 
     const agencyReqs = await agencyClient.json(`/api/orders/${createdOrderId}/info-requests`);
     assert.equal(agencyReqs.status, 200);
@@ -471,6 +496,8 @@ describe("STAFF 10-point workflow & document viewer/download E2E", () => {
 
     const orderAfterRespond = await staffClient.json(`/api/orders/${createdOrderId}`);
     assert.equal(orderAfterRespond.data.data.status, "INFO_RECEIVED");
+    await assertQueued(staffClient, "recheck");
+    await assertQueued(agencyClient, "respond", false);
 
     // Both STAFF and HEAD received notifications for this response
     const [staffNotifs, headNotifs] = await Promise.all([
@@ -523,6 +550,13 @@ describe("STAFF 10-point workflow & document viewer/download E2E", () => {
     assert.match(await swagger.text(), /swagger-ui/i);
     const spec = await adminClient.json("/swagger/doc.json");
     assert.ok(spec.data.paths["/order-drafts/{id}/submit"].post);
+    assert.ok(spec.data.paths["/actions"].get);
+    assert.equal((await clerkClient.json("/api/actions?page=0")).status, 400);
+    const clerkQueue = await clerkClient.json("/api/actions");
+    assert.equal(clerkQueue.status, 200);
+    assert.equal(new Set(clerkQueue.data.data.map((row) => row.id)).size, clerkQueue.data.data.length);
+    assert.ok(clerkQueue.data.data.every((row) => ["receive", "accept", "inspect", "recheck"].includes(row.action)));
+    assert.equal((await adminClient.json("/api/actions")).status, 200);
     const prefix = "Batch" + crypto.randomUUID();
     const post = (client, path, body) => client.json(path, { method: "POST", body });
     const orphanList = async (token) => {
@@ -588,6 +622,11 @@ describe("STAFF 10-point workflow & document viewer/download E2E", () => {
       const res = await adminClient.json("/api/users/" + createdAgencyUserId, { method: "PUT", body });
       assert.equal(res.status, 200);
     };
+    await update({ role: "DIRECTOR", extraRoles: [] });
+    assert.equal((await agencyClient.json("/api/auth/me")).status, 200);
+    const overview = await agencyClient.json("/api/actions");
+    assert.equal(overview.status, 200);
+    assert.ok(Object.keys(overview.data.counts).every((action) => action === "monitor"));
     await update({ role: "STAFF", extraRoles: ["HEAD"], groupId: GROUP1_ID });
     assert.equal((await agencyClient.json("/api/orders")).status, 401);
     assert.equal((await agencyClient.json("/api/auth/me")).status, 200);

@@ -20,7 +20,7 @@ import (
 )
 
 // @title           oCMD Platform API
-// @version         1.59
+// @version         1.60
 // @description     API สำหรับระบบกำกับ ติดตาม ตรวจสอบ การบริหารงานบุคคล (สำนักงาน ก.ค.ศ.) — อนุญาตให้เข้าถึงเอกสาร Swagger เฉพาะผู้ดูแลระบบ (ADMIN) ที่ผ่านการยืนยันตัวตนแล้วเท่านั้น
 // @termsOfService  http://swagger.io/terms/
 
@@ -288,6 +288,7 @@ func main() {
 	}
 
 	// Dashboard / Summary Report — ADMIN, DIRECTOR, HEAD, CLERK, STAFF (scoped per role)
+	api.GET("/actions", middleware.Auth(), handlers.ListActions)
 	api.GET("/reports/summary",
 		middleware.Auth(),
 		middleware.RequireRoles(models.RoleAdmin, models.RoleDirector, models.RoleHead, models.RoleClerk, models.RoleStaff),

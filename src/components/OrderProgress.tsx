@@ -1,5 +1,6 @@
 "use client";
 
+import { elapsedLabel, orderTimeline, type TimelineSources } from "@/lib/utils/order-timeline";
 import { Check, ChevronDown } from "lucide-react";
 import { STATUS_LABELS } from "@/lib/constants/statuses";
 import type { OrderStatus } from "@/types/enums";
@@ -69,11 +70,13 @@ interface Props {
   status: OrderStatus | "ASSIGNED";
   /** Newest first. */
   history: ProgressHistoryItem[];
+  sources: TimelineSources;
 }
 
-export default function OrderProgress({ status, history }: Props) {
+export default function OrderProgress({ status, history, sources }: Props) {
   const current = Math.max(STEPS.indexOf(status === "ASSIGNED" ? "RECEIVED" : status), 0);
-  const latest = history[0];
+  const events = orderTimeline(history, sources);
+  const latest = events[0];
   const tone = accent(status);
 
   // Latest time each status was reached, for the date under each completed step.
@@ -94,13 +97,13 @@ export default function OrderProgress({ status, history }: Props) {
         {latest && (
           <div className="text-left sm:text-right">
             <p className="text-xs font-semibold text-slate-500">อัปเดตล่าสุด</p>
-            <time dateTime={latest.createdAt} className="mt-1 block text-lg font-semibold text-slate-900">
-              {formatDate(latest.createdAt)}
-              <span className="ml-2 text-slate-600">{formatTime(latest.createdAt)}</span>
+            <time dateTime={latest.at} className="mt-1 block text-lg font-semibold text-slate-900">
+              {formatDate(latest.at)}
+              <span className="ml-2 text-slate-600">{formatTime(latest.at)}</span>
             </time>
             <p className="mt-0.5 text-sm text-slate-600">
-              โดย {latest.changedByUser?.fullname || "ระบบอัตโนมัติ"}
-              {latest.changedByUser?.role ? ` (${ROLE_LABELS[latest.changedByUser.role] ?? latest.changedByUser.role})` : ""}
+              {latest.actor?.fullname || latest.title || "ระบบอัตโนมัติ"}
+              {latest.actor?.role ? ` (${ROLE_LABELS[latest.actor.role] ?? latest.actor.role})` : ""}
             </p>
           </div>
         )}
@@ -158,28 +161,29 @@ export default function OrderProgress({ status, history }: Props) {
         </p>
       </div>
 
-      {history.length > 0 && (
+      {events.length > 0 && (
         <details className="group border-t border-slate-200">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-6 py-3 text-sm font-semibold text-primary hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-primary min-h-11">
-            <span>ประวัติการดำเนินการทั้งหมด ({history.length} รายการ)</span>
+            <span>ประวัติการดำเนินการทั้งหมด ({events.length} รายการ)</span>
             <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden="true" />
           </summary>
           <ol className="px-6 pt-3 pb-5 space-y-3">
-            {history.map((h, i) => (
-              <li key={`${h.createdAt}-${i}`} className="grid grid-cols-[9.5rem_1fr] gap-x-4 text-sm">
-                <time dateTime={h.createdAt} className="text-slate-600">
-                  {formatDate(h.createdAt)} {formatTime(h.createdAt)}
-                </time>
-                <div className="min-w-0">
-                  <p className="font-semibold text-slate-900">{statusLabel(h.toStatus)}</p>
-                  <p className="text-slate-600">
-                    {h.changedByUser?.fullname || "ระบบอัตโนมัติ"}
-                    {h.changedByUser?.role ? ` (${ROLE_LABELS[h.changedByUser.role] ?? h.changedByUser.role})` : ""}
-                  </p>
-                  {h.note && <p className="mt-1 rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-slate-700">&ldquo;{h.note}&rdquo;</p>}
-                </div>
-              </li>
-            ))}
+            {events.map((event, index) => {
+              const prior = events[index + 1];
+              const gap = prior && elapsedLabel(prior.at, event.at);
+              return (
+                <li key={event.at + index} className="relative ml-1 border-l border-slate-200 pb-3 pl-5 text-sm">
+                  <span aria-hidden className="absolute -left-1.5 top-1 h-3 w-3 rounded-full bg-primary ring-4 ring-white" />
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <span className="font-semibold text-slate-900">{event.title || statusLabel(event.status ?? "")}</span>
+                    <time dateTime={event.at} className="text-xs text-slate-600">{formatDate(event.at)} {formatTime(event.at)}</time>
+                  </div>
+                  {event.actor && <p className="text-slate-600">{event.actor.fullname} {event.actor.role && (ROLE_LABELS[event.actor.role] ?? event.actor.role)}</p>}
+                  {event.detail && <p className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-slate-50 px-3 py-2 text-slate-700">{event.detail}</p>}
+                  {gap && <p className="mt-1 text-xs text-slate-500">ห่างจากเหตุการณ์ก่อนหน้า {gap}</p>}
+                </li>
+              );
+            })}
           </ol>
         </details>
       )}
