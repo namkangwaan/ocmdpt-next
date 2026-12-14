@@ -20,10 +20,13 @@ type assignInput struct {
 
 // GET /api/tasks — staff's own assigned orders plus unassigned group orders (view-only)
 func GetMyTasks(c *gin.Context) {
-	userID, _, groupID := middleware.GetClaims(c)
-
+	userID, role, groupID := middleware.GetClaims(c)
+	base := db.DB
+	if role == models.RoleHead {
+		base = base.Where("orders.unit_id IN (SELECT id FROM agencies WHERE group_id = ? AND deleted_at IS NULL)", groupID)
+	}
 	var orders []models.Order
-	err := db.DB.
+	err := base.
 		Preload("Unit").
 		Preload("Unit.Group").
 		Preload("AssignedTo").
@@ -44,7 +47,7 @@ func GetMyTasks(c *gin.Context) {
 		if err := db.DB.
 			Preload("Unit").
 			Preload("Unit.Group").
-			Where("orders.group_id = ? AND assigned_to_id IS NULL AND status = ? AND deleted_at IS NULL", *groupID, models.StatusReceived).
+			Where("orders.unit_id IN (SELECT id FROM agencies WHERE group_id = ? AND deleted_at IS NULL) AND assigned_to_id IS NULL AND status = ? AND deleted_at IS NULL", *groupID, models.StatusReceived).
 			Order("created_at DESC").
 			Find(&unassigned).Error; err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "ดึงข้อมูลรายการรอมอบหมายไม่สำเร็จ"})
@@ -70,7 +73,7 @@ func GetUnassignedOrders(c *gin.Context) {
 
 	// HEAD: scoped to their group
 	if role == models.RoleHead && groupID != nil {
-		query = query.Where("orders.group_id = ?", *groupID)
+		query = query.Where("orders.unit_id IN (SELECT id FROM agencies WHERE group_id = ? AND deleted_at IS NULL)", *groupID)
 	} else if qGroupID := c.Query("groupId"); qGroupID != "" {
 		query = query.Where("orders.group_id = ?", qGroupID)
 	}
@@ -100,12 +103,12 @@ func AssignTask(c *gin.Context) {
 	}
 
 	var order models.Order
-	if err := db.DB.First(&order, "id = ?", input.OrderID).Error; err != nil {
+	if err := db.DB.Preload("Unit").First(&order, "id = ?", input.OrderID).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"success": false, "message": "ไม่พบคำสั่ง"})
 		return
 	}
 
-	if role == models.RoleHead && groupID != nil && order.GroupID != nil && *order.GroupID != *groupID {
+	if role == models.RoleHead && orderAccessDenial(c, &order, "", role, groupID) != "" {
 		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "ไม่มีสิทธิ์มอบหมายงานข้ามกลุ่ม"})
 		return
 	}
@@ -116,6 +119,10 @@ func AssignTask(c *gin.Context) {
 		return
 	}
 
+	if role == models.RoleHead && (staff.GroupID == nil || groupID == nil || *staff.GroupID != *groupID) {
+		c.AbortWithStatus(403)
+		return
+	}
 	oldStatus := order.Status
 	newStatus := models.StatusAssigned
 
@@ -187,7 +194,7 @@ func AssignTask(c *gin.Context) {
 
 // POST /api/tasks/accept — STAFF accepts the assigned task
 func AcceptTask(c *gin.Context) {
-	userID, _, _ := middleware.GetClaims(c)
+	userID, role, groupID := middleware.GetClaims(c)
 	orderID := c.Param("id")
 
 	var order models.Order
@@ -196,6 +203,9 @@ func AcceptTask(c *gin.Context) {
 		return
 	}
 
+	if role == models.RoleHead && !checkOrderAccess(c, &order, userID, role, groupID) {
+		return
+	}
 	if order.AssignedToID == nil || *order.AssignedToID != userID {
 		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "คุณไม่ได้เป็นผู้รับผิดชอบงานนี้"})
 		return
@@ -274,7 +284,12 @@ func AcceptTask(c *gin.Context) {
 func GetAssignableStaff(c *gin.Context) {
 	_, _, groupID := middleware.GetClaims(c)
 	targetGroupID := c.Query("groupId")
-	if targetGroupID == "" && groupID != nil { targetGroupID = *groupID }
+	if middleware.HasRole(c, models.RoleHead) && !middleware.HasAnyRole(c, models.RoleDirector, models.RoleAdmin) {
+		targetGroupID = ""
+	}
+	if targetGroupID == "" && groupID != nil {
+		targetGroupID = *groupID
+	}
 
 	var users []models.User
 	db.DB.Where("is_active = true AND (role IN ? OR extra_roles @> ?::jsonb OR extra_roles @> ?::jsonb)",
@@ -291,14 +306,16 @@ func GetAssignableStaff(c *gin.Context) {
 		Group("assigned_to_id").Scan(&loads)
 
 	loadMap := map[string]int64{}
-	for _, l := range loads { loadMap[l.UserID] = l.Count }
+	for _, l := range loads {
+		loadMap[l.UserID] = l.Count
+	}
 
 	result := []any{}
 	for _, u := range users {
 		result = append(result, gin.H{
-			"id": u.ID,
-			"fullname": u.Fullname,
-			"role": u.Role,
+			"id":          u.ID,
+			"fullname":    u.Fullname,
+			"role":        u.Role,
 			"activeCount": loadMap[u.ID],
 		})
 	}

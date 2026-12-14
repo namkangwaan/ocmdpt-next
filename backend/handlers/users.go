@@ -18,16 +18,16 @@ import (
 )
 
 type createUserInput struct {
-	Username   string           `json:"username" binding:"required"`
-	Password   string           `json:"password" binding:"required"`
-	Fullname   string           `json:"fullname" binding:"required"`
-	Role       models.Role      `json:"role"     binding:"required"`
-	ExtraRoles *models.RoleList `json:"extraRoles"`
-	GroupID    *string          `json:"groupId"`
-	AgencyID   *string          `json:"agencyId"`
-	Email              string      `json:"email"`
-	Phone              *string     `json:"phone"`
-	MustChangePassword *bool       `json:"mustChangePassword"`
+	Username           string           `json:"username" binding:"required"`
+	Password           string           `json:"password" binding:"required"`
+	Fullname           string           `json:"fullname" binding:"required"`
+	Role               models.Role      `json:"role"     binding:"required"`
+	ExtraRoles         *models.RoleList `json:"extraRoles"`
+	GroupID            *string          `json:"groupId"`
+	AgencyID           *string          `json:"agencyId"`
+	Email              string           `json:"email"`
+	Phone              *string          `json:"phone"`
+	MustChangePassword *bool            `json:"mustChangePassword"`
 }
 
 type updateUserInput struct {
@@ -601,6 +601,9 @@ func GetGroupStaffStats(c *gin.Context) {
 	}
 
 	targetGroupID := c.Query("groupId")
+	if middleware.HasRole(c, models.RoleHead) && !middleware.HasAnyRole(c, models.RoleDirector, models.RoleAdmin) {
+		targetGroupID = ""
+	}
 	if targetGroupID == "" && groupID != nil {
 		targetGroupID = *groupID
 	}

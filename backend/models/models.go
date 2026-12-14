@@ -148,9 +148,13 @@ var StatusTransitions = map[OrderStatus]OrderStatus{
 
 func IsValidTransition(from, to OrderStatus) bool {
 	// Special allow: HEAD can re-assign or CLERK can resubmit
-	if from == StatusReceived && to == StatusAssigned { return true }
-	if from == StatusAssigned && to == StatusAuditing { return true }
-	
+	if from == StatusReceived && to == StatusAssigned {
+		return true
+	}
+	if from == StatusAssigned && to == StatusAuditing {
+		return true
+	}
+
 	next, ok := StatusTransitions[from]
 	return ok && next == to
 }
@@ -171,13 +175,13 @@ var StatusLabels = map[OrderStatus]string{
 
 type Group struct {
 	BaseUUID
-	GroupName      string  `json:"groupName"`
-	Description    string  `json:"description"`
-	AssignmentMode string  `gorm:"size:20;default:'AUTO_STAFF'" json:"assignmentMode"` // AUTO_STAFF | HEAD_ASSIGN
+	GroupName      string `json:"groupName"`
+	Description    string `json:"description"`
+	AssignmentMode string `gorm:"size:20;default:'AUTO_STAFF'" json:"assignmentMode"` // AUTO_STAFF | HEAD_ASSIGN
 	// IsDeleted: null = active, "AGENT" = ลบโดย agent, "<userID>" = ลบโดยผู้ใช้
-	IsDeleted   *string `gorm:"column:is_deleted;index" json:"isDeleted,omitempty"`
-	Users       []User   `gorm:"foreignKey:GroupID" json:"-"`
-	Agencies    []Agency `gorm:"foreignKey:GroupID" json:"-"`
+	IsDeleted *string  `gorm:"column:is_deleted;index" json:"isDeleted,omitempty"`
+	Users     []User   `gorm:"foreignKey:GroupID" json:"-"`
+	Agencies  []Agency `gorm:"foreignKey:GroupID" json:"-"`
 }
 
 type User struct {
@@ -267,15 +271,15 @@ type Agency struct {
 
 type Order struct {
 	BaseUUID
-	BatchID          *string          `gorm:"index;size:64" json:"batchId,omitempty"`
-	OrderCode        string           `gorm:"uniqueIndex" json:"orderCode"`
-	UnitID           string           `gorm:"index" json:"unitId"`
-	Unit             Agency           `json:"unit"`
-	Affiliation      string           `gorm:"index" json:"affiliation"` // สพฐ, สอศ, สกร, สป.ศธ
-	DocumentCategory DocumentCategory `gorm:"size:64;index;default:'ORDER'" json:"documentCategory"`
-	OrderNo          string           `gorm:"size:100;index" json:"orderNo"`
-	OrderDate        *time.Time       `gorm:"index" json:"orderDate"`
-	Subject          string           `json:"subject"`
+	BatchID             *string          `gorm:"index;size:64" json:"batchId,omitempty"`
+	OrderCode           string           `gorm:"uniqueIndex" json:"orderCode"`
+	UnitID              string           `gorm:"index" json:"unitId"`
+	Unit                Agency           `json:"unit"`
+	Affiliation         string           `gorm:"index" json:"affiliation"` // สพฐ, สอศ, สกร, สป.ศธ
+	DocumentCategory    DocumentCategory `gorm:"size:64;index;default:'ORDER'" json:"documentCategory"`
+	OrderNo             string           `gorm:"size:100;index" json:"orderNo"`
+	OrderDate           *time.Time       `gorm:"index" json:"orderDate"`
+	Subject             string           `json:"subject"`
 	OrderType           string           `gorm:"index" json:"orderType"` // Legacy string field
 	OrderTypeID         *string          `gorm:"index" json:"orderTypeId"`
 	OrderTypeRef        *OrderType       `gorm:"foreignKey:OrderTypeID" json:"orderTypeRef,omitempty"`
@@ -285,11 +289,11 @@ type Order struct {
 	Data                string           `gorm:"type:jsonb;default:'{}'" json:"data"`
 	WitthayatanaDetails string           `gorm:"type:jsonb;default:'[]'" json:"witthayatanaDetails"`
 	AssignedToID        *string          `gorm:"index" json:"assignedToId"`
-	AssignedTo       *User            `gorm:"foreignKey:AssignedToID" json:"assignedTo,omitempty"`
-	HeadAssignedByID *string          `gorm:"index" json:"headAssignedById"`
-	CreatedByID      *string          `gorm:"index" json:"createdById"`
-	CreatedBy        *User            `gorm:"foreignKey:CreatedByID" json:"createdBy,omitempty"`
-	GroupID          *string          `gorm:"index" json:"groupId"`
+	AssignedTo          *User            `gorm:"foreignKey:AssignedToID" json:"assignedTo,omitempty"`
+	HeadAssignedByID    *string          `gorm:"index" json:"headAssignedById"`
+	CreatedByID         *string          `gorm:"index" json:"createdById"`
+	CreatedBy           *User            `gorm:"foreignKey:CreatedByID" json:"createdBy,omitempty"`
+	GroupID             *string          `gorm:"index" json:"groupId"`
 
 	// SLA & Planning
 	DueDate   *time.Time `gorm:"index" json:"dueDate"`
@@ -326,6 +330,8 @@ type OrderDraft struct {
 	TotalPersons     int        `gorm:"default:0" json:"totalPersons"`
 	Payload          string     `gorm:"type:jsonb;not null;default:'{}'" json:"payload"`
 	SubmittedAt      *time.Time `gorm:"index" json:"submittedAt,omitempty"`
+	SubmissionHash   string     `json:"-"`
+	SubmissionCodes  string     `json:"-"`
 	SubmittedBatchID *string    `gorm:"size:64" json:"submittedBatchId,omitempty"`
 }
 

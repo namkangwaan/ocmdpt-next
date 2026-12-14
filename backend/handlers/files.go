@@ -4,6 +4,9 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"gorm.io/gorm/clause"
 	"io"
 	"log"
 	"net/http"
@@ -262,7 +265,7 @@ func canDownloadFile(c *gin.Context, token string) bool {
 
 	var uploads int64
 	if err := db.DB.Model(&models.FileUpload{}).
-		Where("token = ? AND uploaded_by = ?", token, userID).Count(&uploads).Error; err == nil && uploads > 0 {
+		Where("token = ? AND uploaded_by = ? AND (status = ? OR ?)", token, userID, "STAGED", role != models.RoleHead).Count(&uploads).Error; err == nil && uploads > 0 {
 		return true
 	}
 
@@ -278,7 +281,9 @@ func canDownloadFile(c *gin.Context, token string) bool {
 	} else if role == models.RoleAdmin || role == models.RoleHead || hasClerkPrivilege(role, groupID) {
 		dq := db.DB.Model(&models.OrderDraft{}).
 			Where("owner_scope = ? AND submitted_at IS NULL AND deleted_at IS NULL AND payload::text LIKE ?", "OTEPC", "%"+token+"%")
-		if role != models.RoleAdmin {
+		if role == models.RoleHead {
+			dq = dq.Where("group_id = ? AND (unit_id IS NULL OR unit_id IN (SELECT id FROM agencies WHERE group_id = ? AND deleted_at IS NULL))", groupID, groupID)
+		} else if role != models.RoleAdmin {
 			if groupID != nil && *groupID != "" {
 				dq = dq.Where("(created_by_id = ? OR group_id = ?)", userID, *groupID)
 			} else {
@@ -405,6 +410,9 @@ func MarkFilesLinked(tx *gorm.DB, orderID string, mainToken *string, attachmentT
 	if len(tokens) == 0 {
 		return nil
 	}
+	if err := lockUploads(tx, tokens); err != nil {
+		return err
+	}
 	return tx.Model(&models.FileUpload{}).
 		Where("token IN ? AND deleted_at IS NULL", tokens).
 		Updates(map[string]any{
@@ -445,7 +453,7 @@ func ClearUploadedFile(c *gin.Context) {
 		return
 	}
 
-	if record.Status == "LINKED" {
+	if record.Status == "LINKED" || record.Status == "PURGING" {
 		c.JSON(http.StatusConflict, gin.H{"success": false, "message": "ไฟล์ถูกผูกกับคำสั่งในระบบแล้ว"})
 		return
 	}
@@ -455,11 +463,11 @@ func ClearUploadedFile(c *gin.Context) {
 	}
 
 	now := time.Now()
-	if err := db.DB.Model(&record).Updates(map[string]any{
-		"status":       "CLEARED",
-		"cleared_at":   &now,
+	if err := db.DB.Model(&record).Where("status IN ?", []string{"STAGED", "CLEARED"}).Updates(map[string]any{
+		"status":        "CLEARED",
+		"cleared_at":    &now,
 		"cleared_by_id": userID,
-		"clear_reason": reason,
+		"clear_reason":  reason,
 	}).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "บันทึกสถานะไฟล์ไม่สำเร็จ"})
 		return
@@ -475,7 +483,7 @@ func ListOrphanFiles(c *gin.Context) {
 	quarterStr := strings.TrimSpace(c.Query("quarter"))
 	search := strings.TrimSpace(c.Query("search"))
 
-	query := db.DB.Model(&models.FileUpload{}).
+	query := db.DB.Model(&models.FileUpload{}).Where(unreferenced).
 		Preload("Uploader").
 		Preload("ClearedBy").
 		Preload("PurgedBy").
@@ -485,7 +493,7 @@ func ListOrphanFiles(c *gin.Context) {
 	case "STAGED", "CLEARED", "PURGED":
 		query = query.Where("status = ?", statusFilter)
 	default:
-		query = query.Where("status IN ?", []string{"STAGED", "CLEARED"})
+		query = query.Where("status IN ?", []string{"STAGED", "CLEARED", "PURGING"})
 	}
 
 	if yearStr != "" {
@@ -519,21 +527,21 @@ func ListOrphanFiles(c *gin.Context) {
 	}
 
 	var stagedCount, clearedCount, purgedCount, totalReclaimableBytes int64
-	if err := db.DB.Model(&models.FileUpload{}).Where("deleted_at IS NULL AND status = ?", "STAGED").Count(&stagedCount).Error; err != nil {
+	if err := db.DB.Model(&models.FileUpload{}).Where(unreferenced).Where("deleted_at IS NULL AND status = ?", "STAGED").Count(&stagedCount).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "นับจำนวนไฟล์ค้างไม่สำเร็จ"})
 		return
 	}
-	if err := db.DB.Model(&models.FileUpload{}).Where("deleted_at IS NULL AND status = ?", "CLEARED").Count(&clearedCount).Error; err != nil {
+	if err := db.DB.Model(&models.FileUpload{}).Where(unreferenced).Where("deleted_at IS NULL AND status = ?", "CLEARED").Count(&clearedCount).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "นับจำนวนไฟล์ที่ถูกล้างไม่สำเร็จ"})
 		return
 	}
-	if err := db.DB.Model(&models.FileUpload{}).Where("deleted_at IS NULL AND status = ?", "PURGED").Count(&purgedCount).Error; err != nil {
+	if err := db.DB.Model(&models.FileUpload{}).Where(unreferenced).Where("deleted_at IS NULL AND status = ?", "PURGED").Count(&purgedCount).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "นับจำนวนไฟล์ที่ลบถาวรไม่สำเร็จ"})
 		return
 	}
-	if err := db.DB.Model(&models.FileUpload{}).
+	if err := db.DB.Model(&models.FileUpload{}).Where(unreferenced).
 		Select("COALESCE(SUM(size_bytes), 0)").
-		Where("deleted_at IS NULL AND status IN ?", []string{"STAGED", "CLEARED"}).
+		Where("deleted_at IS NULL AND status IN ?", []string{"STAGED", "CLEARED", "PURGING"}).
 		Scan(&totalReclaimableBytes).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "คำนวณขนาดไฟล์ค้างไม่สำเร็จ"})
 		return
@@ -561,61 +569,120 @@ func PurgeOrphanFiles(c *gin.Context) {
 		return
 	}
 
-	var files []models.FileUpload
-	if err := db.DB.Where("id IN ? AND deleted_at IS NULL AND status IN ?", input.IDs, []string{"STAGED", "CLEARED"}).Find(&files).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "ดึงข้อมูลไฟล์ไม่สำเร็จ"})
-		return
-	}
-
 	userID, _, _ := middleware.GetClaims(c)
-	now := time.Now()
-	var purgedCount int
-	var reclaimedBytes int64
-
-	for _, f := range files {
-		needle, _ := json.Marshal([]string{f.Token})
-		var refCount int64
-		if err := db.DB.Model(&models.Order{}).
-			Where("deleted_at IS NULL AND (main_file_token = ? OR attachment_tokens @> ?::jsonb)", f.Token, string(needle)).
-			Count(&refCount).Error; err != nil || refCount > 0 {
+	failed := []string{}
+	var bytes int64
+	for _, id := range input.IDs {
+		size, err := purgeUpload(id, userID)
+		if err != nil {
+			log.Printf("purge %s: %v", id, err)
+			failed = append(failed, id)
 			continue
 		}
-
-		targetPath := f.StoragePath
-		if targetPath == "" && fileTokenPattern.MatchString(f.Token) {
-			matches, _ := filepath.Glob(filepath.Join(uploadDir, f.Token+".*"))
-			if len(matches) > 0 {
-				targetPath = matches[0]
-			}
-		}
-		if targetPath != "" {
-			if err := os.Remove(targetPath); err != nil && !os.IsNotExist(err) {
-				log.Printf("PurgeOrphanFiles: remove %s failed: %v", targetPath, err)
-				continue
-			}
-		}
-
-		if err := db.DB.Model(&f).Updates(map[string]any{
-			"status":       "PURGED",
-			"purged_at":    &now,
-			"purged_by_id": userID,
-		}).Error; err != nil {
-			continue
-		}
-		purgedCount++
-		reclaimedBytes += f.SizeBytes
+		bytes += size
 	}
+	count := len(input.IDs) - len(failed)
+	c.JSON(200, gin.H{"success": len(failed) == 0, "failedIds": failed, "purgedCount": count, "reclaimedBytes": bytes, "message": fmt.Sprintf("สำเร็จ %d ไฟล์ ไม่สำเร็จ %d ไฟล์", count, len(failed))})
+}
 
-	details := "purgedCount=" + strconv.Itoa(purgedCount)
-	_ = db.DB.Create(&models.Log{
-		UserID:  &userID,
-		Action:  "ORPHAN_FILES_PURGED",
-		Details: &details,
-	}).Error
+const unreferenced = `NOT EXISTS (SELECT 1 FROM orders o WHERE o.deleted_at IS NULL AND
+ (o.main_file_token=file_uploads.token OR o.attachment_tokens @> jsonb_build_array(file_uploads.token)))
+ AND NOT EXISTS (SELECT 1 FROM order_drafts d WHERE d.deleted_at IS NULL AND d.submitted_at IS NULL AND strpos(d.payload::text,file_uploads.token)>0)
+ AND NOT EXISTS (SELECT 1 FROM order_info_requests r WHERE r.deleted_at IS NULL AND r.response_attachment_tokens @> jsonb_build_array(file_uploads.token))
+ AND NOT EXISTS (SELECT 1 FROM file_logs l WHERE l.deleted_at IS NULL AND l.file_token=file_uploads.token)
+ AND NOT EXISTS (SELECT 1 FROM document_templates t WHERE t.deleted_at IS NULL AND t.file_token=file_uploads.token)`
 
-	c.JSON(http.StatusOK, gin.H{
-		"success":        true,
-		"purgedCount":    purgedCount,
-		"reclaimedBytes": reclaimedBytes,
+// Writers take the same locks as purge. Legacy attachments may predate upload tracking.
+func lockUploads(tx *gorm.DB, tokens []string) error {
+	if len(tokens) == 0 {
+		return nil
+	}
+	var files []models.FileUpload
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("token IN ?", tokens).Order("token").Find(&files).Error; err != nil {
+		return err
+	}
+	for _, f := range files {
+		if f.Status == "PURGING" || f.Status == "PURGED" {
+			return errors.New("attachment unavailable")
+		}
+	}
+	return nil
+}
+
+func withDraftFiles(payload string, save func(*gorm.DB) error) error {
+	var data any
+	if err := json.Unmarshal([]byte(payload), &data); err != nil {
+		return err
+	}
+	var tokens []string
+	var collect func(any)
+	collect = func(v any) {
+		switch value := v.(type) {
+		case string:
+			if fileTokenPattern.MatchString(value) {
+				tokens = append(tokens, value)
+			}
+		case []any:
+			for _, item := range value {
+				collect(item)
+			}
+		case map[string]any:
+			for _, item := range value {
+				collect(item)
+			}
+		}
+	}
+	collect(data)
+	return db.DB.Transaction(func(tx *gorm.DB) error {
+		if err := lockUploads(tx, tokens); err != nil {
+			return err
+		}
+		return save(tx)
 	})
+}
+
+func purgeUpload(id, userID string) (int64, error) {
+	var file models.FileUpload
+	err := db.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&file, "id = ? AND status IN ?", id, []string{"STAGED", "CLEARED", "PURGING"}).Error; err != nil {
+			return err
+		}
+		// A separate statement gets a fresh snapshot after waiting on a concurrent writer.
+		res := tx.Model(&file).Where(unreferenced).Update("status", "PURGING")
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return errors.New("file in use")
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	if !fileTokenPattern.MatchString(file.Token) {
+		return 0, errors.New("invalid token")
+	}
+	paths, err := filepath.Glob(filepath.Join(uploadDir, file.Token+".*"))
+	if err != nil {
+		return 0, err
+	}
+	for _, path := range paths {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return 0, err
+		}
+	}
+	// A failed audit or commit leaves PURGING visible for an idempotent retry.
+	err = db.DB.Transaction(func(tx *gorm.DB) error {
+		res := tx.Model(&file).Where("status = ?", "PURGING").Updates(map[string]any{"status": "PURGED", "purged_at": time.Now(), "purged_by_id": userID})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return errors.New("already finalized")
+		}
+		details := "uploadId=" + file.ID
+		return tx.Create(&models.Log{UserID: &userID, Action: "ORPHAN_FILES_PURGED", Details: &details}).Error
+	})
+	return file.SizeBytes, err
 }

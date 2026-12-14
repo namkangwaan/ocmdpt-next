@@ -35,3 +35,26 @@ func TestRequireRolesMultiRole(t *testing.T) {
 		t.Fatalf("AGENCY on STAFF/CLERK route got %d, want 403", code)
 	}
 }
+
+func TestSessionScopeChanges(t *testing.T) {
+	a, b := "group1", "group2"
+	u := models.User{Role: models.RoleStaff, ExtraRoles: models.RoleList{models.RoleHead}, GroupID: &a}
+	token := JWTClaims{Role: u.Role, Roles: u.AllRoles(), GroupID: &a}
+	if !sessionCurrent(&token, &u) || scopeRole(u.Role, u.AllRoles()) != models.RoleHead {
+		t.Fatal("secondary HEAD must use group scope")
+	}
+	u.GroupID = &b
+	if sessionCurrent(&token, &u) {
+		t.Fatal("accepted old group")
+	}
+	u.GroupID = &a
+	u.Role = models.RoleHead
+	u.ExtraRoles = models.RoleList{models.RoleStaff}
+	if sessionCurrent(&token, &u) {
+		t.Fatal("accepted old primary role")
+	}
+	u.ExtraRoles = models.RoleList{models.RoleAdmin}
+	if scopeRole(u.Role, u.AllRoles()) != models.RoleAdmin {
+		t.Fatal("admin scope")
+	}
+}

@@ -1,5 +1,20 @@
 basePath: /api
 definitions:
+  handlers.AttachedPerson:
+    properties:
+      fullname:
+        type: string
+      idCard:
+        description: Encrypted (for reveal only)
+        type: string
+      idCard_CODE:
+        description: Pseudonymized unique alias
+        type: string
+      level:
+        type: string
+      position:
+        type: string
+    type: object
   handlers.BulkAssignStaffAgenciesRequest:
     properties:
       action:
@@ -291,6 +306,17 @@ definitions:
         example: true
         type: boolean
     type: object
+  handlers.WitthayatanaItem:
+    properties:
+      academicStanding:
+        type: string
+      criteriaCircular:
+        type: string
+      personCount:
+        type: integer
+      positionTitle:
+        type: string
+    type: object
   handlers.agencyOrderSurveyRow:
     properties:
       agencyId:
@@ -363,6 +389,16 @@ definitions:
         example: สพม.กรุงเทพมหานคร เขต 1
         type: string
     type: object
+  handlers.batchSubmission:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/handlers.createOrderInput'
+        minItems: 1
+        type: array
+    required:
+    - items
+    type: object
   handlers.categoryStat:
     properties:
       category:
@@ -381,6 +417,78 @@ definitions:
         description: จำนวนรายบุคคลรวม
         example: 4200
         type: integer
+    type: object
+  handlers.createOrderInput:
+    properties:
+      academicStanding:
+        type: string
+      agencyNote:
+        type: string
+      attachedItems:
+        items:
+          $ref: '#/definitions/handlers.AttachedPerson'
+        type: array
+      attachmentTokens:
+        items:
+          type: string
+        type: array
+      batchId:
+        type: string
+      bookNoMission:
+        example: ภารกิจ/999
+        type: string
+      bookNoMoe:
+        example: ศธ 0206.3/1234
+        type: string
+      bookNoOtepc:
+        example: กคศ 0206.3/5678
+        type: string
+      criteriaCircular:
+        type: string
+      dateMission:
+        type: string
+      dateMoe:
+        type: string
+      dateOtepc:
+        type: string
+      documentCategory:
+        example: ORDER
+        type: string
+      mainFileToken:
+        type: string
+      orderDate:
+        example: "2026-12-04"
+        type: string
+      orderNo:
+        example: 99/2569
+        type: string
+      orderType:
+        example: วิทยฐานะ
+        type: string
+      orderTypeId:
+        type: string
+      orderYear:
+        example: "2569"
+        type: string
+      personCount:
+        type: integer
+      positionTitle:
+        type: string
+      status:
+        description: '"DRAFT" or "RECEIVED"'
+        type: string
+      subject:
+        example: ขออนุมัติเลื่อนวิทยฐานะ ชำนาญการพิเศษ
+        type: string
+      submitAdditionalInfo:
+        type: boolean
+      unitId:
+        example: uuid-agency-id
+        type: string
+      witthayatanaItems:
+        items:
+          $ref: '#/definitions/handlers.WitthayatanaItem'
+        type: array
     type: object
   handlers.documentCategoryRequest:
     properties:
@@ -1063,16 +1171,19 @@ definitions:
         type: array
       byStatus:
         additionalProperties:
+          format: int64
           type: integer
         description: จำนวนคำสั่งแยกตามสถานะ
         type: object
       byStatusPersons:
         additionalProperties:
+          format: int64
           type: integer
         description: จำนวนรายบุคคลแยกตามสถานะ
         type: object
       byType:
         additionalProperties:
+          format: int64
           type: integer
         description: จำนวนคำสั่งแยกตามประเภท (key -> count)
         type: object
@@ -1438,6 +1549,10 @@ definitions:
         type: string
       employeeCode:
         type: string
+      extraRoles:
+        items:
+          $ref: '#/definitions/models.Role'
+        type: array
       failedAttempts:
         type: integer
       firstNameEn:
@@ -1505,7 +1620,7 @@ info:
     url: http://www.apache.org/licenses/LICENSE-2.0.html
   termsOfService: http://swagger.io/terms/
   title: oCMD Platform API
-  version: "1.55"
+  version: "1.59"
 paths:
   /admin/document-categories:
     get:
@@ -1818,6 +1933,37 @@ paths:
       summary: ดึงประวัติเวอร์ชันไฟล์ของคำสั่ง
       tags:
       - ไฟล์และเอกสารแนบ
+  /order-drafts/{id}/submit:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Draft ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Orders
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.batchSubmission'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: ยืนยันคำสั่งทั้งร่างพร้อมกัน ส่งซ้ำด้วยข้อมูลเดิมจะได้เลขเดิม
   /orders:
     get:
       description: ดึงรายการคำสั่งตามสิทธิ์ของผู้ใช้งานแต่ละบทบาท (AGENCY, CLERK,

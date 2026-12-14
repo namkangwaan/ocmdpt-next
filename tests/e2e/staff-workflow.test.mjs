@@ -516,4 +516,95 @@ describe("STAFF 10-point workflow & document viewer/download E2E", () => {
     assert.equal(otherDlRes.status, 200);
     assert.match(otherDlRes.headers.get("content-disposition") || "", /^attachment;/);
   });
+
+  it("v0.59 protects draft files and atomically replays five items", async () => {
+    const swagger = await adminClient.request("/swagger/index.html");
+    assert.equal(swagger.status, 200);
+    assert.match(await swagger.text(), /swagger-ui/i);
+    const spec = await adminClient.json("/swagger/doc.json");
+    assert.ok(spec.data.paths["/order-drafts/{id}/submit"].post);
+    const prefix = "Batch" + crypto.randomUUID();
+    const post = (client, path, body) => client.json(path, { method: "POST", body });
+    const orphanList = async (token) => {
+      const response = await adminClient.json("/api/admin/orphan-files?search=" + token);
+      assert.equal(response.status, 200);
+      return response.data.data.find((row) => row.token === token);
+    };
+    assert.equal(await orphanList(agencyResponseAttachmentToken), undefined);
+    const disposable = await agencyClient.uploadFile("unused.pdf", "application/pdf", buildValidPdfBuffer());
+    const unused = await orphanList(disposable);
+    assert.ok(unused);
+    const purged = await post(adminClient, "/api/admin/orphan-files/purge", { ids: [unused.id] });
+    assert.equal(purged.data.purgedCount, 1);
+    assert.equal(await orphanList(disposable), undefined);
+    const token = await agencyClient.uploadFile("draft.pdf", "application/pdf", buildValidPdfBuffer());
+    const upload = await orphanList(token);
+    assert.ok(upload);
+    const draft = await post(agencyClient, "/api/order-drafts", {
+      payload: JSON.stringify({ clerkOrderSets: [{ mainFileToken: token }] }),
+      setCount: 5,
+    });
+    assert.equal(draft.status, 201);
+    const id = draft.data.data.id;
+    const url = "/api/order-drafts/" + id;
+    const submit = (items) => post(agencyClient, url + "/submit", { items });
+    const list = async () => {
+      const res = await agencyClient.json("/api/orders?search=" + prefix);
+      assert.equal(res.status, 200);
+      return res.data.data.filter((row) => row.batchId === id);
+    };
+    try {
+      assert.equal(await orphanList(token), undefined);
+      const blocked = await post(adminClient, "/api/admin/orphan-files/purge", { ids: [upload.id] });
+      assert.deepEqual(blocked.data.failedIds, [upload.id]);
+      const items = Array.from({ length: 5 }, (_, i) => ({
+        documentCategory: "REQUEST", subject: prefix + i, mainFileToken: token,
+        orderDate: "2026-12-06", bookNoMoe: prefix, dateMoe: "2026-12-05",
+      }));
+      const invalid = structuredClone(items);
+      invalid[3].subject = "";
+      assert.equal((await submit(invalid)).status, 400);
+      assert.equal((await list()).length, 0);
+      const [first, retry] = await Promise.all([submit(items), submit(items)]);
+      assert.equal(first.status, 200, JSON.stringify(first.data));
+      assert.equal(retry.status, 200, JSON.stringify(retry.data));
+      assert.deepEqual(first.data.codes, retry.data.codes);
+      assert.equal(new Set(first.data.codes).size, 5);
+      assert.equal((await list()).length, 5);
+      assert.equal((await submit(invalid)).status, 409);
+      assert.equal((await agencyClient.json(url)).status, 410);
+    } finally {
+      for (const row of await list()) {
+        assert.equal((await adminClient.json("/api/orders/" + row.id, { method: "DELETE" })).status, 200);
+      }
+      if ((await agencyClient.json(url)).status === 200) {
+        await agencyClient.json(url, { method: "DELETE" });
+      }
+    }
+  });
+
+  it("v0.59 refreshes changed primary role and limits secondary HEAD to current group", async () => {
+    const update = async (body) => {
+      const res = await adminClient.json("/api/users/" + createdAgencyUserId, { method: "PUT", body });
+      assert.equal(res.status, 200);
+    };
+    await update({ role: "STAFF", extraRoles: ["HEAD"], groupId: GROUP1_ID });
+    assert.equal((await agencyClient.json("/api/orders")).status, 401);
+    assert.equal((await agencyClient.json("/api/auth/me")).status, 200);
+    const users = await agencyClient.json("/api/users");
+    assert.equal(users.status, 200);
+    assert.ok(users.data.data.length && users.data.data.every((user) => user.groupId === GROUP1_ID));
+    const other = (await adminClient.json("/api/users")).data.data.find((user) => user.groupId && user.groupId !== GROUP1_ID);
+    assert.ok(other);
+    assert.equal((await agencyClient.json("/api/users/" + other.id)).status, 403);
+    await update({ role: "HEAD", extraRoles: ["STAFF"] });
+    assert.equal((await agencyClient.json("/api/users")).status, 401);
+    assert.equal((await agencyClient.json("/api/auth/me")).status, 200);
+    assert.equal((await agencyClient.json("/api/users")).status, 200);
+    await update({ groupId: other.groupId });
+    assert.equal((await agencyClient.json("/api/users")).status, 401);
+    await update({ groupId: "" });
+    assert.equal((await agencyClient.json("/api/auth/me")).status, 200);
+    assert.equal((await agencyClient.json("/api/users")).status, 403);
+  });
 });

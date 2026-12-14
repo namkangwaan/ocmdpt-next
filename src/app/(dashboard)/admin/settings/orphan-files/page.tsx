@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { formatThaiDateTime } from "@/lib/utils/thai-date";
 import { useAuthStore } from "@/stores/auth-store";
 
-type OrphanFileStatus = "STAGED" | "CLEARED" | "PURGED";
+type OrphanFileStatus = "STAGED" | "CLEARED" | "PURGING" | "PURGED";
 
 interface UserBrief {
   id: string;
@@ -63,6 +63,7 @@ const STATUS_BADGE: Record<OrphanFileStatus, { label: string; className: string 
     label: "ถูกล้างออก (CLEARED)",
     className: "bg-rose-50 text-rose-800 border-rose-200",
   },
+  PURGING: { label: "ลบค้างอยู่ ลองอีกครั้ง", className: "text-rose-700" },
   PURGED: {
     label: "ลบไฟล์จริงแล้ว (PURGED)",
     className: "bg-slate-100 text-slate-600 border-slate-200",
@@ -152,7 +153,7 @@ export default function OrphanFilesAdminPage() {
   }, [fetchOrphanFiles]);
 
   const selectableFiles = useMemo(
-    () => files.filter((f) => f.status === "STAGED" || f.status === "CLEARED"),
+    () => files.filter((f) => f.status === "STAGED" || f.status === "CLEARED" || f.status === "PURGING"),
     [files]
   );
 
@@ -199,6 +200,9 @@ export default function OrphanFilesAdminPage() {
         fetchOrphanFiles();
       } else {
         error("ลบไฟล์ไม่สำเร็จ", data.message || "เกิดข้อผิดพลาด");
+        setShowPurgeConfirm(false);
+        setSelectedIds(data.failedIds ?? []);
+        await fetchOrphanFiles();
       }
     } catch {
       error("เกิดข้อผิดพลาด", "ไม่สามารถติดต่อเซิร์ฟเวอร์ได้");
@@ -481,7 +485,7 @@ export default function OrphanFilesAdminPage() {
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
                 {files.map((item) => {
-                  const canSelect = item.status === "STAGED" || item.status === "CLEARED";
+                  const canSelect = item.status === "STAGED" || item.status === "CLEARED" || item.status === "PURGING";
                   const badge = STATUS_BADGE[item.status];
                   return (
                     <tr key={item.id} className="hover:bg-slate-50/70 transition-colors align-top">

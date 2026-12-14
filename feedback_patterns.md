@@ -37,3 +37,8 @@
 - **PostgreSQL `uuid` vs `text` `COALESCE`:** `agencies.group_id` เป็น `uuid` ส่วน `orders.group_id` เป็น `text` — ต้อง cast เสมอเป็น `COALESCE(agencies.group_id::text, orders.group_id::text)` เพื่อป้องกัน `SQLSTATE 42804`
 - **Swagger Typed Response Structs:** ห้ามใส่ `gin.H` ใน struct ที่อ้างอิงจาก `@Success` ของ Swagger (`swag init` จะ error `cannot find type definition: gin.H`) ให้สร้าง typed struct พร้อมคอมเมนต์ภาษาไทยประจำฟิลด์เสมอ
 - **Sanitized vs Local Seed Build Tags:** เก็บ seed แบบไม่มี PII ไว้ใน `backend/db/seed_sanitized.go` (`//go:build !local_seeds`) และแยกไฟล์ seed อีเมลจริงเฉพาะเครื่องไว้ภายใต้ `//go:build local_seeds` (ห้าม commit ลง git)
+
+## v0.59 (2026-12-14)
+- ทดสอบการสลับบทบาทหลักแม้ชุดบทบาทเดิม และทดสอบย้ายกลุ่มขณะยังเข้าสู่ระบบ
+- การส่งหลายรายการต้องทดสอบทั้ง rollback เมื่อรายการกลางผิดและคำขอซ้ำพร้อมกัน
+- ตรวจการอ้างอิงไฟล์หลังได้ row lock ก่อนเปลี่ยนเป็น PURGING เสมอ

@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"gorm.io/gorm"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -45,7 +46,12 @@ func CreateTemplate(c *gin.Context) {
 		CreatedBy:   adminID,
 	}
 
-	if err := db.DB.Create(&template).Error; err != nil {
+	if err := db.DB.Transaction(func(tx *gorm.DB) error {
+		if err := lockUploads(tx, []string{fileToken}); err != nil {
+			return err
+		}
+		return tx.Create(&template).Error
+	}); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"message": "failed to save template"})
 		return
 	}

@@ -718,16 +718,11 @@ func GetOrder(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": order})
 }
 
-func CreateOrder(c *gin.Context) {
+func createOrder(c *gin.Context, database *gorm.DB, input createOrderInput) (*models.Order, func()) {
 	userID, role, groupID := middleware.GetClaims(c)
 	if role == models.RoleStaff && !hasClerkPrivilege(role, groupID) {
 		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "ไม่มีสิทธิ์สร้างคำสั่ง (เฉพาะ CLERK หรือ STAFF กลุ่มงานที่ 3)"})
-		return
-	}
-	var input createOrderInput
-	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "ข้อมูลไม่ถูกต้อง"})
-		return
+		return nil, nil
 	}
 	if role == models.RoleAgency {
 		// Registration numbers are assigned by CLERK on receipt, never by the agency.
@@ -738,26 +733,26 @@ func CreateOrder(c *gin.Context) {
 		agencyID := middleware.GetAgencyID(c)
 		if agencyID == nil || *agencyID == "" {
 			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "ไม่พบข้อมูลหน่วยงานของผู้ใช้งาน"})
-			return
+			return nil, nil
 		}
 		input.UnitID = *agencyID
 	} else {
 		input.UnitID = strings.TrimSpace(input.UnitID)
 		if input.UnitID == "" {
 			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "กรุณาระบุหน่วยงาน"})
-			return
+			return nil, nil
 		}
 	}
 
 	var agency models.Agency
 	if err := db.DB.First(&agency, "id = ?", input.UnitID).Error; err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "ไม่พบหน่วยงาน"})
-		return
+		return nil, nil
 	}
 
-	if (hasClerkPrivilege(role, groupID) || role == models.RoleHead) && groupID != nil && agency.GroupID != nil && *agency.GroupID != *groupID {
+	if (hasClerkPrivilege(role, groupID) || role == models.RoleHead) && (groupID == nil || agency.GroupID == nil || *agency.GroupID != *groupID) {
 		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "ไม่สามารถสร้างคำสั่งสำหรับหน่วยงานนอกกลุ่มของคุณ"})
-		return
+		return nil, nil
 	}
 
 	status := models.StatusDraft
@@ -768,13 +763,13 @@ func CreateOrder(c *gin.Context) {
 	resolved, validationErr := resolveAndValidateOrderInput(&input, status == models.StatusDraft, role == models.RoleAgency)
 	if validationErr != "" {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": validationErr})
-		return
+		return nil, nil
 	}
 
 	jsonData, err := buildOrderData(input, resolved, "")
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "เตรียมข้อมูลไม่สำเร็จ"})
-		return
+		return nil, nil
 	}
 
 	witthayatanaJSON := marshalWitthayatanaDetails(input, resolved)
@@ -795,7 +790,7 @@ func CreateOrder(c *gin.Context) {
 	const maxCodeAttempts = 5
 	var txErr error
 	for attempt := 0; attempt < maxCodeAttempts; attempt++ {
-		txErr = db.DB.Transaction(func(tx *gorm.DB) error {
+		txErr = database.Transaction(func(tx *gorm.DB) error {
 			var count int64
 			if err := tx.Unscoped().Model(&models.Order{}).Where("unit_id = ?", agency.ID).Count(&count).Error; err != nil {
 				return err
@@ -850,37 +845,137 @@ func CreateOrder(c *gin.Context) {
 	}
 	if txErr != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "บันทึกไม่สำเร็จ"})
+		return nil, nil
+	}
+
+	return &order, func() {
+		groupStr := ""
+		if order.GroupID != nil {
+			groupStr = *order.GroupID
+		}
+		if role == models.RoleAgency {
+			notifyAgencySubmittedOrder(userID, agency.ID, agency.UnitName, &order)
+		} else if status == models.StatusReceived {
+			// CLERK paper-intake follows HEAD_ASSIGN first so HEAD gets notified to assign.
+			heads := findGroupUsersByRole(order.GroupID, models.RoleHead)
+			term := documentTerm(order.DocumentCategory)
+			createAndPushNotifications(
+				heads,
+				userID,
+				&order.ID,
+				ws.EventOrderCreated,
+				fmt.Sprintf("%sลงทะเบียนรับใหม่ รอมอบหมาย", term),
+				fmt.Sprintf("%s %s จาก %s ลงทะเบียนรับแล้ว รอหัวหน้ากลุ่มมอบหมายงาน", term, order.OrderCode, agency.UnitName),
+				"warning",
+				"/assignments",
+			)
+		}
+		ws.EmitToGroup(groupStr, ws.EventOrderCreated, gin.H{
+			"orderId":   order.ID,
+			"orderCode": order.OrderCode,
+			"status":    order.Status,
+		})
+
+	}
+}
+
+func CreateOrder(c *gin.Context) {
+	var input createOrderInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "ข้อมูลไม่ถูกต้อง"})
 		return
 	}
 
-	groupStr := ""
-	if order.GroupID != nil {
-		groupStr = *order.GroupID
+	order, notify := createOrder(c, db.DB, input)
+	if order == nil {
+		return
 	}
-	if role == models.RoleAgency {
-		notifyAgencySubmittedOrder(userID, agency.ID, agency.UnitName, &order)
-	} else if status == models.StatusReceived {
-		// CLERK paper-intake follows HEAD_ASSIGN first so HEAD gets notified to assign.
-		heads := findGroupUsersByRole(order.GroupID, models.RoleHead)
-		term := documentTerm(order.DocumentCategory)
-		createAndPushNotifications(
-			heads,
-			userID,
-			&order.ID,
-			ws.EventOrderCreated,
-			fmt.Sprintf("%sลงทะเบียนรับใหม่ รอมอบหมาย", term),
-			fmt.Sprintf("%s %s จาก %s ลงทะเบียนรับแล้ว รอหัวหน้ากลุ่มมอบหมายงาน", term, order.OrderCode, agency.UnitName),
-			"warning",
-			"/assignments",
-		)
-	}
-	ws.EmitToGroup(groupStr, ws.EventOrderCreated, gin.H{
-		"orderId":   order.ID,
-		"orderCode": order.OrderCode,
-		"status":    order.Status,
-	})
-
+	notify()
 	c.JSON(http.StatusCreated, gin.H{"success": true, "data": order})
+}
+
+type batchSubmission struct {
+	Items []createOrderInput `json:"items" binding:"required,min=1"`
+}
+
+// SubmitDraft godoc
+// @Summary ยืนยันคำสั่งทั้งร่างพร้อมกัน ส่งซ้ำด้วยข้อมูลเดิมจะได้เลขเดิม
+// @Security ApiKeyAuth
+// @Accept json
+// @Produce json
+// @Param id path string true "Draft ID"
+// @Param body body batchSubmission true "Orders"
+// @Success 200 {object} map[string]interface{}
+// @Failure 409 {object} ErrorResponse
+// @Router /order-drafts/{id}/submit [post]
+func SubmitDraft(c *gin.Context) {
+	caller, ok := requireDraftAccess(c)
+	if !ok {
+		return
+	}
+	var request batchSubmission
+	if err := c.ShouldBindJSON(&request); err != nil {
+		c.JSON(400, gin.H{"success": false, "message": "ข้อมูลไม่ครบ"})
+		return
+	}
+	raw, err := json.Marshal(request.Items)
+	if err != nil {
+		c.AbortWithStatus(400)
+		return
+	}
+	digest := fmt.Sprintf("%x", sha256.Sum256(raw))
+	var codes []string
+	var callbacks []func()
+	conflict := errors.New("draft conflict")
+	err = db.DB.Transaction(func(tx *gorm.DB) error {
+		var draft models.OrderDraft
+		// Include completed drafts only for scoped, identical retries.
+		if err := scopeDraftQuery(tx.Unscoped(), caller).Clauses(clause.Locking{Strength: "UPDATE"}).First(&draft, "id = ?", c.Param("id")).Error; err != nil {
+			return err
+		}
+		if draft.SubmittedAt != nil {
+			if draft.SubmissionHash != digest || draft.UpdatedByID != caller.userID {
+				return conflict
+			}
+			return json.Unmarshal([]byte(draft.SubmissionCodes), &codes)
+		}
+		if draft.DeletedAt.Valid {
+			return conflict
+		}
+		for _, item := range request.Items {
+			item.BatchID = &draft.ID
+			order, notify := createOrder(c, tx, item)
+			if order == nil {
+				return conflict
+			}
+			codes = append(codes, order.OrderCode)
+			callbacks = append(callbacks, notify)
+		}
+		encoded, err := json.Marshal(codes)
+		if err != nil {
+			return err
+		}
+		if err := tx.Model(&draft).Updates(map[string]any{"submitted_at": time.Now(), "submitted_batch_id": draft.ID, "submission_hash": digest, "submission_codes": string(encoded), "updated_by_id": caller.userID, "deleted_by_id": caller.userID}).Error; err != nil {
+			return err
+		}
+		return tx.Delete(&draft).Error
+	})
+	if err != nil {
+		if c.Writer.Written() {
+			return
+		}
+		if errors.Is(err, conflict) || errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(409, gin.H{"success": false, "message": "ร่างถูกส่งแล้วหรือไม่พร้อมใช้งาน กรุณาตรวจสอบรายการ"})
+			return
+		}
+		log.Printf("submit draft: %v", err)
+		c.JSON(500, gin.H{"success": false, "message": "ส่งไม่สำเร็จ กรุณาลองอีกครั้ง"})
+		return
+	}
+	for _, notify := range callbacks {
+		notify()
+	}
+	c.JSON(200, gin.H{"success": true, "codes": codes})
 }
 
 func UpdateOrder(c *gin.Context) {

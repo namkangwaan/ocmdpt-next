@@ -1,11 +1,11 @@
 package handlers
 
 import (
-	"errors"
-	"log"
 	cryptorand "crypto/rand"
 	"crypto/sha256"
+	"errors"
 	"fmt"
+	"log"
 	"math/big"
 	"net/http"
 	"strings"
@@ -44,23 +44,6 @@ func signAccessToken(user *models.User) (string, error) {
 	}
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).
 		SignedString([]byte(config.C.JWTSecret))
-}
-
-func rolesMatch(a, b []models.Role) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	seen := make(map[models.Role]int, len(a))
-	for _, r := range a {
-		seen[r]++
-	}
-	for _, r := range b {
-		if seen[r] == 0 {
-			return false
-		}
-		seen[r]--
-	}
-	return true
 }
 
 func signRefreshToken(userID string) (string, error) {
@@ -184,8 +167,8 @@ func Login(c *gin.Context) {
 	if user.LockedUntil != nil && time.Now().Before(*user.LockedUntil) {
 		remaining := time.Until(*user.LockedUntil).Round(time.Second)
 		c.JSON(http.StatusForbidden, gin.H{
-			"success": false, 
-			"message": fmt.Sprintf("บัญชีถูกระงับชั่วคราวเนื่องจากระบุรหัสผ่านผิดเกินกำหนด โปรดลองใหม่ในอีก %v", remaining),
+			"success":  false,
+			"message":  fmt.Sprintf("บัญชีถูกระงับชั่วคราวเนื่องจากระบุรหัสผ่านผิดเกินกำหนด โปรดลองใหม่ในอีก %v", remaining),
 			"isLocked": true,
 		})
 		return
@@ -232,7 +215,7 @@ func Login(c *gin.Context) {
 			db.DB.Create(&models.Log{UserID: strPtr(user.ID), Action: "ACCOUNT_LOCKED", Details: strPtr("Wrong password 5 times")})
 		}
 		db.DB.Create(&models.Log{UserID: strPtr(user.ID), Action: "LOGIN_FAILED", Details: strPtr(fmt.Sprintf("Attempt %d/5", newFailCount))})
-		
+
 		c.JSON(http.StatusUnauthorized, gin.H{"success": false, "message": "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง"})
 		return
 	}
@@ -327,11 +310,14 @@ func Me(c *gin.Context) {
 
 	// Refresh access_token cookie when DB roles changed since token issuance
 	allRoles := user.AllRoles()
-	if !rolesMatch(allRoles, middleware.GetRoles(c)) {
+	if c.GetBool("renewSession") {
 		if access, err := signAccessToken(&user); err == nil {
 			secure := config.C.Env == "production"
 			c.SetSameSite(http.SameSiteLaxMode)
 			c.SetCookie("access_token", access, 8*3600, "/", "", secure, true)
+		} else {
+			c.AbortWithStatusJSON(500, gin.H{"success": false, "message": "ต่ออายุสิทธิ์ไม่สำเร็จ"})
+			return
 		}
 	}
 

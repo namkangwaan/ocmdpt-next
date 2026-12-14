@@ -92,7 +92,7 @@ func ListPendingInfoRequests(c *gin.Context) {
 		Where("order_info_requests.status = ? AND order_info_requests.deleted_at IS NULL AND orders.deleted_at IS NULL", models.InfoReqPendingHead)
 
 	if role == models.RoleHead && groupID != nil && *groupID != "" {
-		query = query.Where("orders.group_id = ?", *groupID)
+		query = query.Where("orders.unit_id IN (SELECT id FROM agencies WHERE group_id = ? AND deleted_at IS NULL)", *groupID)
 	}
 
 	var items []models.OrderInfoRequest
@@ -130,7 +130,7 @@ func CreateInfoRequest(c *gin.Context) {
 		return
 	}
 
-	if role == models.RoleHead && groupID != nil && order.GroupID != nil && *order.GroupID != *groupID {
+	if role == models.RoleHead && orderAccessDenial(c, &order, "", role, groupID) != "" {
 		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "ไม่มีสิทธิ์เข้าถึงคำสั่งของกลุ่มอื่น"})
 		return
 	}
@@ -238,7 +238,7 @@ func ReviewInfoRequest(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"success": false, "message": "ไม่พบคำสั่ง"})
 		return
 	}
-	if role == models.RoleHead && groupID != nil && order.GroupID != nil && *order.GroupID != *groupID {
+	if role == models.RoleHead && orderAccessDenial(c, &order, "", role, groupID) != "" {
 		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "ไม่มีสิทธิ์พิจารณาคำสั่งของกลุ่มอื่น"})
 		return
 	}
@@ -465,6 +465,9 @@ func RespondInfoRequest(c *gin.Context) {
 	now := time.Now()
 	fromStatus := order.Status
 	txErr := db.DB.Transaction(func(tx *gorm.DB) error {
+		if err := lockUploads(tx, cleanTokens); err != nil {
+			return err
+		}
 		res := tx.Model(&req).
 			Where("status = ? AND order_id = ?", models.InfoReqApprovedSent, order.ID).
 			Updates(map[string]any{

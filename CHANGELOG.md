@@ -8,11 +8,13 @@
 
 ## 📊 Project Progress Summary
 
-**Current Version:** v0.58  
-**Last Updated:** 2026-12-13  
-**Development Status:** ✅ Phase 25 — Multi-Role RBAC (Dual CLERK + STAFF Capabilities)
+**Current Version:** v0.59
+**Last Updated:** 2026-12-14
+**Development Status:** Phase 26 — Session scope, file recovery and atomic submissions
 
 ### Recent Milestones
+
+- ✅ **v0.59** — ตรวจสิทธิ์ปัจจุบัน ป้องกันไฟล์สูญหาย และส่งคำสั่งทั้งชุดโดยไม่สร้างซ้ำ
 
 - ✅ **v0.58** — รองรับระบบ **Multi-Role RBAC (1 คนถือได้หลายบทบาท)** ทั้งฝั่ง Backend (`extra_roles` JSONB, `JWTClaims.Roles`, `RequireRoles`, `users.go`, `auth.go`, `orders.go`, `reports.go`, `info_requests.go`, `policy.go`) และ Frontend (`proxy.ts`, `AppShell.tsx`, `sidebar.tsx`, `profile/page.tsx`, `dashboard/page.tsx`, `orders/[id]/page.tsx`, `users/manage/*`) พร้อม migration เติมบทบาท `STAFF` ให้บัญชี `CLERK` ปัจจุบัน (เช่น `@bunyaporn.b`) เพื่อให้ลงทะเบียนรับหนังสือและตรวจสอบคำสั่งได้ครบทั้งสองบทบาท
 - ✅ **v0.57** — ปรับปรุงหน้าแรกสาธารณะ (`/`) โดยซ่อนตาราง `Drill-down: รายการคำสั่งเชิงตรวจสอบ` ออกทั้งหมด เหลือเฉพาะตัวเลขสรุปในแต่ละมิติ (ภาพรวม, Compare Mode, สัดส่วนสถานะ, แนวโน้มรายเดือน, รูปแบบเอกสาร, 13 ประเภทคำสั่ง, ประเภทคำขอฯ และดัชนีธรรมาภิบาล) พร้อมเพิ่ม **Left App Drawer** (`PublicAppDrawer.tsx`) แสดงเมนูของ Webapp ทั้งแบบ Desktop ย่อ/ขยายได้ และ Mobile Slide-over
@@ -38,6 +40,13 @@
 ...
 
 ---
+
+## [v0.59] — 2026-12-14
+
+- ตรวจสิทธิ์บัญชีปัจจุบันทุกคำขอ ปฏิเสธสิทธิ์เดิมเมื่อย้ายกลุ่ม เปลี่ยนหน่วยงาน สลับบทบาทหลัก หรือปิดบัญชี และจำกัด HEAD ทั้งหลักและเสริมตามกลุ่ม
+- ป้องกันการลบไฟล์ที่มีการอ้างอิงในร่าง คำสั่ง ประวัติ คำตอบขอข้อมูล และแม่แบบ ล็อกไฟล์ขณะผูกข้อมูล เพิ่ม PURGING พร้อมรายงานผลบางส่วนและลองซ้ำได้
+- เพิ่ม POST /api/order-drafts/:id/submit ส่งหลายรายการพร้อมปิดร่างในธุรกรรมเดียว คืนเลขเดิมเมื่อผู้ส่งเดิมส่งข้อมูลเดิมซ้ำ และปฏิเสธข้อมูลที่เปลี่ยนหลังปิดร่าง
+- หน้า /orders/new ใช้ API ใหม่ ส่วน POST /api/orders ยังรองรับไคลเอนต์เดิมแบบรายการเดียว
 
 ## [v0.58] — 2026-12-13
 

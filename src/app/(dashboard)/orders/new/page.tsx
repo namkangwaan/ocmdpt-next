@@ -162,12 +162,6 @@ function LiveFilePreview({
   );
 }
 
-function generateBatchId(): string {
-  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-    ? crypto.randomUUID()
-    : `batch-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
 function hasDraftContent(
   f: ReturnType<typeof createInitialForm>,
   isAgency: boolean,
@@ -608,8 +602,9 @@ function NewOrderPageContent() {
         await draftSyncInFlightRef.current.catch(() => { });
       }
 
-      const batchId = generateBatchId();
-      const codes: string[] = [];
+      const draftId = activeDraftIdRef.current ?? await saveOrderDraft(false);
+      if (!draftId) return;
+      const items = [];
       for (let i = 0; i < form.clerkOrderSets.length; i++) {
         const item = form.clerkOrderSets[i];
         const hasWitthayatana = Boolean(
@@ -629,7 +624,7 @@ function NewOrderPageContent() {
           : [];
         const payload = {
           ...form,
-          batchId,
+          clerkOrderSets: undefined,
           orderNo: item.orderNo,
           orderDate: item.orderDate,
           subject: item.subject.trim() || form.subject.trim(),
@@ -645,37 +640,23 @@ function NewOrderPageContent() {
           unitId: isAgency ? user?.agencyId || form.unitId : form.unitId,
           status: isAgency ? "DRAFT" : "RECEIVED",
         };
-        const res = await fetch("/api/orders", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
-          body: JSON.stringify(payload),
-        });
-        const data = await res.json();
-        if (!data.success) {
-          error("บันทึกไม่สำเร็จ", `ชุด${docTerm}ที่ ${i + 1}: ${data.message || "เกิดข้อผิดพลาด"}`);
-          return;
-        }
-        codes.push(data.data.orderCode);
+        items.push(payload);
       }
-
-      const completedDraftId = activeDraftIdRef.current;
-      if (completedDraftId) {
-        try {
-          await fetch(`/api/order-drafts/${completedDraftId}/complete`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
-            body: JSON.stringify({ batchId }),
-          });
-        } catch {
-          // Non-blocking: order already committed
-        }
-        activeDraftIdRef.current = null;
-        lastSavedFingerprintRef.current = "";
-        setLastDraftSavedAt(null);
-        if (typeof window !== "undefined") {
-          window.history.replaceState(null, "", "/orders/new");
-        }
+      const res = await fetch(`/api/order-drafts/${draftId}/submit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
+        body: JSON.stringify({ items }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        error("ส่งไม่สำเร็จ", data.message || "กรุณาลองอีกครั้ง");
+        return;
       }
+      const codes: string[] = data.codes;
+      activeDraftIdRef.current = null;
+      lastSavedFingerprintRef.current = "";
+      setLastDraftSavedAt(null);
+      window.history.replaceState(null, "", "/orders/new");
 
       setCreatedCodes(codes);
       if (isAgency) {

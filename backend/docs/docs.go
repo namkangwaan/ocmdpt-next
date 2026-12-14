@@ -498,6 +498,55 @@ const docTemplate = `{
                 }
             }
         },
+        "/order-drafts/{id}/submit": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "ยืนยันคำสั่งทั้งร่างพร้อมกัน ส่งซ้ำด้วยข้อมูลเดิมจะได้เลขเดิม",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Draft ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Orders",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handlers.batchSubmission"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/orders": {
             "get": {
                 "security": [
@@ -1184,6 +1233,28 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "handlers.AttachedPerson": {
+            "type": "object",
+            "properties": {
+                "fullname": {
+                    "type": "string"
+                },
+                "idCard": {
+                    "description": "Encrypted (for reveal only)",
+                    "type": "string"
+                },
+                "idCard_CODE": {
+                    "description": "Pseudonymized unique alias",
+                    "type": "string"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "position": {
+                    "type": "string"
+                }
+            }
+        },
         "handlers.BulkAssignStaffAgenciesRequest": {
             "type": "object",
             "required": [
@@ -1613,6 +1684,23 @@ const docTemplate = `{
                 }
             }
         },
+        "handlers.WitthayatanaItem": {
+            "type": "object",
+            "properties": {
+                "academicStanding": {
+                    "type": "string"
+                },
+                "criteriaCircular": {
+                    "type": "string"
+                },
+                "personCount": {
+                    "type": "integer"
+                },
+                "positionTitle": {
+                    "type": "string"
+                }
+            }
+        },
         "handlers.agencyOrderSurveyRow": {
             "type": "object",
             "properties": {
@@ -1707,6 +1795,21 @@ const docTemplate = `{
                 }
             }
         },
+        "handlers.batchSubmission": {
+            "type": "object",
+            "required": [
+                "items"
+            ],
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/handlers.createOrderInput"
+                    }
+                }
+            }
+        },
         "handlers.categoryStat": {
             "type": "object",
             "properties": {
@@ -1729,6 +1832,109 @@ const docTemplate = `{
                     "description": "จำนวนรายบุคคลรวม",
                     "type": "integer",
                     "example": 4200
+                }
+            }
+        },
+        "handlers.createOrderInput": {
+            "type": "object",
+            "properties": {
+                "academicStanding": {
+                    "type": "string"
+                },
+                "agencyNote": {
+                    "type": "string"
+                },
+                "attachedItems": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handlers.AttachedPerson"
+                    }
+                },
+                "attachmentTokens": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "batchId": {
+                    "type": "string"
+                },
+                "bookNoMission": {
+                    "type": "string",
+                    "example": "ภารกิจ/999"
+                },
+                "bookNoMoe": {
+                    "type": "string",
+                    "example": "ศธ 0206.3/1234"
+                },
+                "bookNoOtepc": {
+                    "type": "string",
+                    "example": "กคศ 0206.3/5678"
+                },
+                "criteriaCircular": {
+                    "type": "string"
+                },
+                "dateMission": {
+                    "type": "string"
+                },
+                "dateMoe": {
+                    "type": "string"
+                },
+                "dateOtepc": {
+                    "type": "string"
+                },
+                "documentCategory": {
+                    "type": "string",
+                    "example": "ORDER"
+                },
+                "mainFileToken": {
+                    "type": "string"
+                },
+                "orderDate": {
+                    "type": "string",
+                    "example": "2026-12-04"
+                },
+                "orderNo": {
+                    "type": "string",
+                    "example": "99/2569"
+                },
+                "orderType": {
+                    "type": "string",
+                    "example": "วิทยฐานะ"
+                },
+                "orderTypeId": {
+                    "type": "string"
+                },
+                "orderYear": {
+                    "type": "string",
+                    "example": "2569"
+                },
+                "personCount": {
+                    "type": "integer"
+                },
+                "positionTitle": {
+                    "type": "string"
+                },
+                "status": {
+                    "description": "\"DRAFT\" or \"RECEIVED\"",
+                    "type": "string"
+                },
+                "subject": {
+                    "type": "string",
+                    "example": "ขออนุมัติเลื่อนวิทยฐานะ ชำนาญการพิเศษ"
+                },
+                "submitAdditionalInfo": {
+                    "type": "boolean"
+                },
+                "unitId": {
+                    "type": "string",
+                    "example": "uuid-agency-id"
+                },
+                "witthayatanaItems": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handlers.WitthayatanaItem"
+                    }
                 }
             }
         },
@@ -2683,21 +2889,24 @@ const docTemplate = `{
                     "description": "จำนวนคำสั่งแยกตามสถานะ",
                     "type": "object",
                     "additionalProperties": {
-                        "type": "integer"
+                        "type": "integer",
+                        "format": "int64"
                     }
                 },
                 "byStatusPersons": {
                     "description": "จำนวนรายบุคคลแยกตามสถานะ",
                     "type": "object",
                     "additionalProperties": {
-                        "type": "integer"
+                        "type": "integer",
+                        "format": "int64"
                     }
                 },
                 "byType": {
                     "description": "จำนวนคำสั่งแยกตามประเภท (key -\u003e count)",
                     "type": "object",
                     "additionalProperties": {
-                        "type": "integer"
+                        "type": "integer",
+                        "format": "int64"
                     }
                 },
                 "byTypeStats": {
@@ -3214,6 +3423,12 @@ const docTemplate = `{
                 "employeeCode": {
                     "type": "string"
                 },
+                "extraRoles": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.Role"
+                    }
+                },
                 "failedAttempts": {
                     "type": "integer"
                 },
@@ -3316,7 +3531,7 @@ const docTemplate = `{
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
-	Version:          "1.55",
+	Version:          "1.59",
 	Host:             "",
 	BasePath:         "/api",
 	Schemes:          []string{},

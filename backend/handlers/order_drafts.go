@@ -87,6 +87,9 @@ func scopeDraftQuery(q *gorm.DB, caller draftCaller) *gorm.DB {
 	if caller.role == models.RoleAdmin {
 		return q
 	}
+	if caller.role == models.RoleHead {
+		return q.Where("group_id = ? AND (unit_id IS NULL OR unit_id IN (SELECT id FROM agencies WHERE group_id = ? AND deleted_at IS NULL))", caller.groupID, caller.groupID)
+	}
 	if caller.groupID != nil && *caller.groupID != "" {
 		return q.Where("(created_by_id = ? OR group_id = ?)", caller.userID, *caller.groupID)
 	}
@@ -242,7 +245,7 @@ func CreateOrderDraft(c *gin.Context) {
 		Payload:          input.Payload,
 	}
 
-	if err := db.DB.Create(&draft).Error; err != nil {
+	if err := withDraftFiles(input.Payload, func(tx *gorm.DB) error { return tx.Create(&draft).Error }); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "บันทึกร่างไม่สำเร็จ"})
 		return
 	}
@@ -319,9 +322,18 @@ func UpdateOrderDraft(c *gin.Context) {
 		"payload":           input.Payload,
 	}
 
-	if err := scopeDraftQuery(db.DB.Model(&models.OrderDraft{}), caller).
-		Where("id = ? AND submitted_at IS NULL AND deleted_at IS NULL", id).
-		Updates(updates).Error; err != nil {
+	if err := withDraftFiles(input.Payload, func(tx *gorm.DB) error {
+		res := scopeDraftQuery(tx.Model(&models.OrderDraft{}), caller).
+			Where("id = ? AND submitted_at IS NULL AND deleted_at IS NULL", id).
+			Updates(updates)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return gorm.ErrRecordNotFound
+		}
+		return nil
+	}); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "อัปเดตร่างไม่สำเร็จ"})
 		return
 	}

@@ -1,7 +1,9 @@
 package middleware
 
 import (
+	"github.com/ocmdpt/backend/db"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -29,6 +31,22 @@ const (
 	CtxAgencyID   = "agencyId"
 	CtxMustChange = "mustChangePassword"
 )
+
+func scopeRole(primary models.Role, roles []models.Role) models.Role {
+	for _, r := range []models.Role{models.RoleAdmin, models.RoleDirector, models.RoleHead} {
+		if slices.Contains(roles, r) {
+			return r
+		}
+	}
+	return primary
+}
+
+func sameID(a, b *string) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
+
+func sessionCurrent(claims *JWTClaims, u *models.User) bool {
+	return claims.Role == u.Role && slices.Equal(claims.Roles, u.AllRoles()) &&
+		sameID(claims.GroupID, u.GroupID) && sameID(claims.AgencyID, u.AgencyID) && claims.MustChangePassword == u.MustChangePassword
+}
 
 // Auth validates the JWT from the access_token cookie or Authorization header.
 func Auth() gin.HandlerFunc {
@@ -70,17 +88,30 @@ func Auth() gin.HandlerFunc {
 			return
 		}
 
-		effectiveRoles := claims.Roles
-		if len(effectiveRoles) == 0 && claims.Role != "" {
-			effectiveRoles = []models.Role{claims.Role}
+		var current models.User
+		if err := db.DB.Select("id", "role", "extra_roles", "agency_id", "group_id", "must_change_password").Where("id = ? AND is_active = true AND deleted_at IS NULL", claims.UserID).First(&current).Error; err != nil {
+			c.AbortWithStatusJSON(401, gin.H{"success": false, "message": "กรุณาเข้าสู่ระบบใหม่"})
+			return
 		}
-
-		c.Set(CtxUserID, claims.UserID)
-		c.Set(CtxRole, claims.Role)
-		c.Set(CtxRoles, effectiveRoles)
-		c.Set(CtxGroupID, claims.GroupID)
-		c.Set(CtxAgencyID, claims.AgencyID)
-		c.Set(CtxMustChange, claims.MustChangePassword)
+		if !sessionCurrent(claims, &current) {
+			if c.FullPath() != "/api/auth/me" {
+				c.AbortWithStatusJSON(401, gin.H{"success": false, "message": "สิทธิ์เปลี่ยนแปลง กรุณาเข้าสู่ระบบใหม่"})
+				return
+			}
+			c.Set("renewSession", true)
+		}
+		roles := current.AllRoles()
+		scope := scopeRole(current.Role, roles)
+		if scope == models.RoleHead && (current.GroupID == nil || *current.GroupID == "") && c.FullPath() != "/api/auth/me" && c.FullPath() != "/api/auth/change-password" {
+			c.AbortWithStatusJSON(403, gin.H{"success": false, "message": "ยังไม่ได้กำหนดกลุ่มงาน"})
+			return
+		}
+		c.Set(CtxUserID, current.ID)
+		c.Set(CtxRole, scope)
+		c.Set(CtxRoles, roles)
+		c.Set(CtxGroupID, current.GroupID)
+		c.Set(CtxAgencyID, current.AgencyID)
+		c.Set(CtxMustChange, current.MustChangePassword)
 		c.Next()
 	}
 }

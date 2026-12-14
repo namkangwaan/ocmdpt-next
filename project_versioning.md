@@ -1,8 +1,13 @@
 # Project Versioning
 
-**Current Version:** v0.58
-**Last Updated:** 2026-12-13
-**Status:** Phase 25 — Multi-Role RBAC (Dual CLERK + STAFF Capabilities)
+**Current Version:** v0.59
+**Last Updated:** 2026-12-14
+**Status:** Phase 26 — Session scope, file recovery and atomic submissions
+
+## State at v0.59
+- ตรวจสิทธิ์กับบัญชีที่ใช้งานอยู่ทุกคำขอและจำกัด HEAD ตามกลุ่มปัจจุบัน
+- บันทึกทั้งชุดและใบตอบรับในธุรกรรมเดียวผ่าน POST /api/order-drafts/:id/submit
+- ไฟล์ที่ลบค้างอยู่ใน PURGING เพื่อให้ ADMIN ลองใหม่และบันทึกประวัติได้
 
 ## State at v0.58
 - Repository: https://github.com/namkangwaan/ocmdpt-next (private), branch `main`

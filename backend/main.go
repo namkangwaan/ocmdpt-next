@@ -20,7 +20,7 @@ import (
 )
 
 // @title           oCMD Platform API
-// @version         1.55
+// @version         1.59
 // @description     API สำหรับระบบกำกับ ติดตาม ตรวจสอบ การบริหารงานบุคคล (สำนักงาน ก.ค.ศ.) — อนุญาตให้เข้าถึงเอกสาร Swagger เฉพาะผู้ดูแลระบบ (ADMIN) ที่ผ่านการยืนยันตัวตนแล้วเท่านั้น
 // @termsOfService  http://swagger.io/terms/
 
@@ -396,6 +396,7 @@ func main() {
 		orderDrafts.POST("", handlers.CreateOrderDraft)
 		orderDrafts.PUT("/:id", handlers.UpdateOrderDraft)
 		orderDrafts.DELETE("/:id", handlers.DeleteOrderDraft)
+		orderDrafts.POST("/:id/submit", handlers.SubmitDraft)
 		orderDrafts.POST("/:id/complete", handlers.CompleteOrderDraft)
 	}
 
