@@ -338,6 +338,7 @@ type OrderDraft struct {
 // FileUpload records who uploaded a file token and tracks its lifecycle
 // (STAGED -> LINKED / CLEARED / PURGED) for quarterly orphan file audits.
 type FileUpload struct {
+	ContentHash string `gorm:"size:64;index" json:"-"`
 	BaseUUID
 	Token        string     `gorm:"size:64;uniqueIndex;not null" json:"token"`
 	UploadedBy   string     `gorm:"index;not null" json:"uploadedBy"`

@@ -58,7 +58,7 @@ const newOrderBaseSchema = z.looseObject({
   personCount: z.union([z.string(), z.number()]),
   mainFileToken: z.string(),
   witthayatanaItems: z.array(witthayatanaRowSchema),
-  clerkOrderSets: z.array(clerkOrderSetSchema),
+  clerkOrderSets: z.array(clerkOrderSetSchema).min(1, "กรุณาเพิ่มเอกสารอย่างน้อย 1 ชุด"),
 });
 
 export type NewOrderClerkSetInput = z.infer<typeof clerkOrderSetSchema>;
@@ -125,7 +125,7 @@ function validateOrderSets(
         message: "กรุณากรอกเลขที่คำสั่ง",
       });
     }
-    if (!item.orderDate) {
+    if (!z.iso.date().safeParse(item.orderDate).success) {
       ctx.addIssue({
         code: "custom",
         path: ["set", idx, "orderDate"],
@@ -158,7 +158,7 @@ function validateOrderSets(
         message: "กรุณาเลือกรายการเรื่อง",
       });
     }
-    if (!item.mainFileToken) {
+    if (!item.mainFileToken.trim()) {
       ctx.addIssue({
         code: "custom",
         path: ["set", idx, "mainFileToken"],

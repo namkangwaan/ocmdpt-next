@@ -618,7 +618,7 @@ export function ClerkOrderItemsPanel({
 
               {/* Row 4: ไฟล์คำสั่งหลัก + เอกสารแนบประกอบอื่น ๆ */}
               <div className="pt-2 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="space-y-1.5">
+                <div id={`clerk-set-${idx}-file`} tabIndex={-1} className="space-y-1.5 focus:outline-primary">
                   <FileUpload
                     label={`ไฟล์${documentTerm}หลัก (PDF) *`}
                     accept=".pdf,application/pdf"

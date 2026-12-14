@@ -295,6 +295,17 @@ definitions:
         example: สพม.กรุงเทพมหานคร เขต 1
         type: string
     type: object
+  handlers.SubmissionResult:
+    properties:
+      codes:
+        items:
+          type: string
+        type: array
+      submittedAt:
+        type: string
+      success:
+        type: boolean
+    type: object
   handlers.SummaryReportResponse:
     properties:
       data:
@@ -590,6 +601,15 @@ definitions:
         example: 1361
         type: integer
     type: object
+  handlers.itemCheck:
+    properties:
+      fileRepeated:
+        type: boolean
+      fileUnavailable:
+        type: boolean
+      numberRepeated:
+        type: boolean
+    type: object
   handlers.loginInput:
     properties:
       password:
@@ -794,6 +814,42 @@ definitions:
       schemaVersion:
         description: เวอร์ชันโครงสร้างข้อมูล
         example: 1.0.0
+        type: string
+    type: object
+  handlers.precheckInput:
+    properties:
+      documentCategory:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/handlers.precheckItem'
+        minItems: 1
+        type: array
+      unitId:
+        type: string
+    required:
+    - documentCategory
+    - items
+    - unitId
+    type: object
+  handlers.precheckItem:
+    properties:
+      mainFileToken:
+        type: string
+      orderDate:
+        type: string
+      orderNo:
+        type: string
+    type: object
+  handlers.precheckResponse:
+    properties:
+      checks:
+        items:
+          $ref: '#/definitions/handlers.itemCheck'
+        type: array
+      success:
+        type: boolean
+      unitName:
         type: string
     type: object
   handlers.progressOrderRow:
@@ -1653,7 +1709,7 @@ info:
     url: http://www.apache.org/licenses/LICENSE-2.0.html
   termsOfService: http://swagger.io/terms/
   title: oCMD Platform API
-  version: "1.60"
+  version: "1.61"
 paths:
   /actions:
     get:
@@ -2028,8 +2084,7 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/handlers.SubmissionResult'
         "409":
           description: Conflict
           schema:
@@ -2037,6 +2092,42 @@ paths:
       security:
       - ApiKeyAuth: []
       summary: ยืนยันคำสั่งทั้งร่างพร้อมกัน ส่งซ้ำด้วยข้อมูลเดิมจะได้เลขเดิม
+  /order-drafts/precheck:
+    post:
+      consumes:
+      - application/json
+      description: คืนผลตามลำดับชุด รายการซ้ำเป็นคำเตือน ไม่เปิดเผยเอกสารเดิม
+      parameters:
+      - description: Document sets
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.precheckInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handlers.precheckResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handlers.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: ตรวจเลขที่ วันที่ และไฟล์หลักซ้ำเฉพาะในหน่วยงานที่เลือกตามสิทธิ์
+      tags:
+      - Orders
   /orders:
     get:
       description: ดึงรายการคำสั่งตามสิทธิ์ของผู้ใช้งานแต่ละบทบาท (AGENCY, CLERK,

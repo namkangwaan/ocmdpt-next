@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -160,7 +161,8 @@ func UploadFile(c *gin.Context) {
 		}
 	}()
 
-	if _, err := io.Copy(out, file); err != nil {
+	digest := sha256.New()
+	if _, err := io.Copy(io.MultiWriter(out, digest), file); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "บันทึกไฟล์ไม่สำเร็จ"})
 		return
 	}
@@ -198,6 +200,7 @@ func UploadFile(c *gin.Context) {
 
 	uploaderID, _, _ := middleware.GetClaims(c)
 	uploadRecord := models.FileUpload{
+		ContentHash:  hex.EncodeToString(digest.Sum(nil)),
 		Token:        token,
 		UploadedBy:   uploaderID,
 		OriginalName: header.Filename,

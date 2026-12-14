@@ -1,8 +1,14 @@
 # Project Versioning
 
-**Current Version:** v0.60
+**Current Version:** v0.61
 **Last Updated:** 2026-12-14
-**Status:** Phase 27 — Action Center and unified timeline
+**Status:** Phase 28 — Submission checks and PDF receipts
+
+## State at v0.61
+- /orders/new ตรวจข้อมูลบังคับและความซ้ำก่อนยืนยัน แสดงคำเตือนที่ยืนยันต่อได้และลิงก์ไปยังช่องที่ต้องแก้ไข
+- POST /api/order-drafts/precheck ตรวจตามสิทธิ์และหน่วยงาน คืนเฉพาะผลตรวจตามลำดับชุดพร้อมชื่อหน่วยงาน
+- POST /api/order-drafts/:id/submit เพิ่ม submittedAt และคืนเวลาเดิมเมื่อส่งซ้ำ สร้างใบยืนยัน PDF ที่เบราว์เซอร์
+- ตรวจรับ Go, unit 44/44, E2E 8/8, Next build และ PDF 2 หน้าใน Chrome ที่ 390 และ 1366 px
 
 ## State at v0.60
 - GET /api/actions คืนงานทุกปีตามสิทธิ์ เรียง SLA และวันครบกำหนด แสดงหน้าละ 5 รายการ

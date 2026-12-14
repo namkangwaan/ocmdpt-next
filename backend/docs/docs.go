@@ -558,6 +558,63 @@ const docTemplate = `{
                 }
             }
         },
+        "/order-drafts/precheck": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "คืนผลตามลำดับชุด รายการซ้ำเป็นคำเตือน ไม่เปิดเผยเอกสารเดิม",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Orders"
+                ],
+                "summary": "ตรวจเลขที่ วันที่ และไฟล์หลักซ้ำเฉพาะในหน่วยงานที่เลือกตามสิทธิ์",
+                "parameters": [
+                    {
+                        "description": "Document sets",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handlers.precheckInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.precheckResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/handlers.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/order-drafts/{id}/submit": {
             "post": {
                 "security": [
@@ -594,8 +651,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/handlers.SubmissionResult"
                         }
                     },
                     "409": {
@@ -1726,6 +1782,23 @@ const docTemplate = `{
                 }
             }
         },
+        "handlers.SubmissionResult": {
+            "type": "object",
+            "properties": {
+                "codes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "submittedAt": {
+                    "type": "string"
+                },
+                "success": {
+                    "type": "boolean"
+                }
+            }
+        },
         "handlers.SummaryReportResponse": {
             "type": "object",
             "properties": {
@@ -2136,6 +2209,20 @@ const docTemplate = `{
                 }
             }
         },
+        "handlers.itemCheck": {
+            "type": "object",
+            "properties": {
+                "fileRepeated": {
+                    "type": "boolean"
+                },
+                "fileUnavailable": {
+                    "type": "boolean"
+                },
+                "numberRepeated": {
+                    "type": "boolean"
+                }
+            }
+        },
         "handlers.loginInput": {
             "type": "object",
             "required": [
@@ -2425,6 +2512,60 @@ const docTemplate = `{
                     "description": "เวอร์ชันโครงสร้างข้อมูล",
                     "type": "string",
                     "example": "1.0.0"
+                }
+            }
+        },
+        "handlers.precheckInput": {
+            "type": "object",
+            "required": [
+                "documentCategory",
+                "items",
+                "unitId"
+            ],
+            "properties": {
+                "documentCategory": {
+                    "type": "string"
+                },
+                "items": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/handlers.precheckItem"
+                    }
+                },
+                "unitId": {
+                    "type": "string"
+                }
+            }
+        },
+        "handlers.precheckItem": {
+            "type": "object",
+            "properties": {
+                "mainFileToken": {
+                    "type": "string"
+                },
+                "orderDate": {
+                    "type": "string"
+                },
+                "orderNo": {
+                    "type": "string"
+                }
+            }
+        },
+        "handlers.precheckResponse": {
+            "type": "object",
+            "properties": {
+                "checks": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/handlers.itemCheck"
+                    }
+                },
+                "success": {
+                    "type": "boolean"
+                },
+                "unitName": {
+                    "type": "string"
                 }
             }
         },
@@ -3641,7 +3782,7 @@ const docTemplate = `{
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
-	Version:          "1.60",
+	Version:          "1.61",
 	Host:             "",
 	BasePath:         "/api",
 	Schemes:          []string{},

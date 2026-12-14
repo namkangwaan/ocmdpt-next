@@ -544,6 +544,31 @@ describe("STAFF 10-point workflow & document viewer/download E2E", () => {
     assert.match(otherDlRes.headers.get("content-disposition") || "", /^attachment;/);
   });
 
+  it("v0.61 precheck detects repeated numbers, dates and re-uploaded identical content within scope", async () => {
+    const order = (await clerkClient.json("/api/orders/" + createdOrderId)).data.data;
+    const token = await agencyClient.uploadFile("renamed.pdf", "application/pdf", buildValidPdfBuffer());
+    const item = { orderNo: order.orderNo, orderDate: "2026-12-06", mainFileToken: token };
+    const check = (items, unitId = group1AgencyId) => agencyClient.json("/api/order-drafts/precheck", {
+      method: "POST", body: { items, unitId, documentCategory: "ORDER" },
+    });
+    const original = await check([item]);
+    assert.equal(original.status, 200, JSON.stringify(original.data));
+    assert.ok(original.data.unitName);
+    assert.deepEqual(original.data.checks, [{ numberRepeated: true, fileRepeated: true, fileUnavailable: false }]);
+    const changed = await check([{ ...item, orderDate: "2026-11-30" }]);
+    assert.equal(changed.data.checks[0].numberRepeated, false);
+    const fresh = { ...item, orderNo: crypto.randomUUID() };
+    const batch = await check([fresh, { ...fresh, orderNo: "  " + fresh.orderNo.toUpperCase() }]);
+    assert.ok(batch.data.checks.every((row) => row.numberRepeated && row.fileRepeated));
+    const missing = await check([{ ...fresh, mainFileToken: "missing" }]);
+    assert.equal(missing.data.checks[0].fileUnavailable, true);
+    assert.equal((await check([item], crypto.randomUUID())).status, 403);
+    assert.equal((await check([{ ...item, orderDate: "2026-02-30" }])).status, 400);
+    const cleared = await agencyClient.json("/api/files/" + token + "/clear", { method: "POST", body: { reason: "E2E" } });
+    assert.equal(cleared.status, 200);
+    assert.equal((await check([item])).data.checks[0].fileUnavailable, true);
+  });
+
   it("v0.59 protects draft files and atomically replays five items", async () => {
     const swagger = await adminClient.request("/swagger/index.html");
     assert.equal(swagger.status, 200);
@@ -551,6 +576,7 @@ describe("STAFF 10-point workflow & document viewer/download E2E", () => {
     const spec = await adminClient.json("/swagger/doc.json");
     assert.ok(spec.data.paths["/order-drafts/{id}/submit"].post);
     assert.ok(spec.data.paths["/actions"].get);
+    assert.ok(spec.data.paths["/order-drafts/precheck"].post);
     assert.equal((await clerkClient.json("/api/actions?page=0")).status, 400);
     const clerkQueue = await clerkClient.json("/api/actions");
     assert.equal(clerkQueue.status, 200);
@@ -603,6 +629,8 @@ describe("STAFF 10-point workflow & document viewer/download E2E", () => {
       assert.equal(first.status, 200, JSON.stringify(first.data));
       assert.equal(retry.status, 200, JSON.stringify(retry.data));
       assert.deepEqual(first.data.codes, retry.data.codes);
+      assert.ok(Number.isFinite(Date.parse(first.data.submittedAt)));
+      assert.equal(first.data.submittedAt, retry.data.submittedAt);
       assert.equal(new Set(first.data.codes).size, 5);
       assert.equal((await list()).length, 5);
       assert.equal((await submit(invalid)).status, 409);

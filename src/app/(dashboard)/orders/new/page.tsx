@@ -9,6 +9,8 @@ import {
   createEmptyClerkOrderItemSet,
 } from "@/components/OrderItemsPanel";
 import type { OrderSubjectOption } from "@/components/SearchableSubjectSelect";
+import OrderPrecheck, { type ItemCheck } from "@/components/OrderPrecheck";
+import type { Receipt } from "@/lib/utils/submission-receipt";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import { fileBlobErrorMessage, useFileBlob } from "@/hooks/use-file-blob";
 import { FileUpload } from "@/components/ui/file-upload";
@@ -224,6 +226,30 @@ function NewOrderPageContent() {
   const agencyListRef = useRef<HTMLDivElement>(null);
 
   const [form, setForm] = useState(createInitialForm);
+  const [review, setReview] = useState<{
+    snapshot: typeof form;
+    issues: Record<string, string>;
+    checks?: ItemCheck[];
+    unitName?: string;
+  }>();
+  const currentReview = review?.snapshot === form ? review : undefined;
+  const ready = currentReview?.checks && !Object.keys(currentReview.issues).length;
+  const duplicate = currentReview?.checks?.some((item) => item.fileRepeated || item.numberRepeated);
+  const [receipt, setReceipt] = useState<Receipt>();
+  const [downloading, setDownloading] = useState(false);
+
+  const downloadReceipt = async () => {
+    if (!receipt) return;
+    setDownloading(true);
+    try {
+      const { downloadSubmissionReceipt } = await import("@/lib/utils/submission-receipt");
+      await downloadSubmissionReceipt(receipt);
+    } catch {
+      error("สร้างใบยืนยันไม่สำเร็จ", "กรุณาลองดาวน์โหลดอีกครั้ง");
+    } finally {
+      setDownloading(false);
+    }
+  };
   const [errors, setErrors] = useState<Record<string, string>>({});
   const docTerm = getDocumentCategoryTerm(form.documentCategory, documentCategories);
 
@@ -344,17 +370,40 @@ function NewOrderPageContent() {
     return matched.length > 0 ? matched : subjectOptions;
   }, [subjectOptions, showWitthayatanaFields, form.documentCategory, form.orderType]);
 
-  const validateForm = () => {
-    const result = validateNewOrder(form, {
-      isAgency,
-      userAgencyId: user?.agencyId,
-    });
+  const checkSubmission = async () => {
+    const result = validateNewOrder(form, { isAgency, userAgencyId: user?.agencyId });
+    const issues: Record<string, string> = result.success ? {} : result.fieldErrors;
+    let checks: ItemCheck[] | undefined;
+    let unitName: string | undefined;
     if (result.success) {
-      setErrors({});
-      return true;
+      try {
+        const res = await fetch("/api/order-drafts/precheck", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
+          body: JSON.stringify({
+            unitId: result.data.unitId,
+            documentCategory: form.documentCategory,
+            items: form.clerkOrderSets.map(({ orderNo, orderDate, mainFileToken }) => ({ orderNo, orderDate, mainFileToken })),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success || !Array.isArray(data.checks) || data.checks.length !== form.clerkOrderSets.length) {
+          error("ตรวจสอบไม่สำเร็จ", data.message || "กรุณาตรวจสอบใหม่อีกครั้ง");
+          return;
+        }
+        unitName = data.unitName;
+        checks = data.checks as ItemCheck[];
+        checks.forEach((item, index) => {
+          if (item.fileUnavailable) issues[`set_${index}_mainFileToken`] = "ไฟล์หลักไม่พร้อมใช้งาน กรุณาอัปโหลดใหม่";
+        });
+      } catch {
+        error("ตรวจสอบไม่สำเร็จ", "กรุณาตรวจสอบเครือข่ายแล้วลองอีกครั้ง");
+        return;
+      }
     }
-    setErrors(result.fieldErrors);
-    return false;
+    setErrors(issues);
+    setReview({ snapshot: form, issues, checks, unitName });
+    requestAnimationFrame(() => document.getElementById("precheck")?.focus());
   };
 
   const saveOrderDraft = useCallback(
@@ -570,10 +619,6 @@ function NewOrderPageContent() {
 
   const handleSubmit = async (e: React.FormEvent, isDraft: boolean = false) => {
     if (e) e.preventDefault();
-    if (!isDraft && !validateForm()) {
-      error("ข้อมูลไม่ครบถ้วน", "กรุณาตรวจสอบข้อมูลในช่องที่มีเครื่องหมายแจ้งเตือน");
-      return;
-    }
     if (isDraft && !hasDraftContent(form, isAgency)) {
       error("ยังไม่มีข้อมูลสำหรับบันทึกร่าง", "กรุณากรอกข้อมูลอย่างน้อย 1 ช่องก่อนบันทึกร่าง");
       return;
@@ -598,6 +643,10 @@ function NewOrderPageContent() {
         return;
       }
 
+      if (!ready || !currentReview) {
+        await checkSubmission();
+        return;
+      }
       if (draftSyncInFlightRef.current) {
         await draftSyncInFlightRef.current.catch(() => { });
       }
@@ -658,6 +707,16 @@ function NewOrderPageContent() {
       setLastDraftSavedAt(null);
       window.history.replaceState(null, "", "/orders/new");
 
+      setReceipt({
+        batchId: draftId,
+        submittedAt: data.submittedAt,
+        unitName: currentReview.unitName ?? "",
+        isAgency,
+        reference: isAgency ? form.bookNoMoe : form.bookNoMission,
+        items: form.clerkOrderSets.map((item, i) => ({
+          code: codes[i], number: item.orderNo, date: item.orderDate, subject: item.subject,
+        })),
+      });
       setCreatedCodes(codes);
       if (isAgency) {
         success(
@@ -753,11 +812,9 @@ function NewOrderPageContent() {
           <div className="w-24 h-24 bg-emerald-50 rounded-2xl flex items-center justify-center mx-auto mb-8 shadow-inner border border-emerald-100">
             <CheckCircle className="w-12 h-12 text-emerald-600" />
           </div>
-          <h2 className="text-3xl font-bold text-primary mb-3 tracking-tight">ลงทะเบียน{docTerm}สำเร็จ</h2>
+          <h2 className="text-3xl font-bold text-primary mb-3 tracking-tight">{isAgency ? "ส่ง" : "ลงทะเบียน"}{docTerm}สำเร็จ</h2>
           <p className="text-slate-500 text-sm font-medium">
-            {createdCodes.length > 1
-              ? `บันทึกข้อมูลจำนวน ${createdCodes.length} ${docTerm}เข้าสู่กระบวนการตรวจสอบเรียบร้อยแล้ว`
-              : "บันทึกข้อมูลและส่งเรื่องเข้าสู่กระบวนการตรวจสอบเรียบร้อยแล้ว"}
+            บันทึกแล้ว {createdCodes.length} รายการ · {isAgency ? "รอเจ้าหน้าที่ลงทะเบียนรับ" : "รอหัวหน้ากลุ่มมอบหมายงาน"}
           </p>
         </div>
         <div className="bg-white border border-slate-200 rounded-2xl p-10 mb-8 shadow-sm">
@@ -779,8 +836,12 @@ function NewOrderPageContent() {
           <div className="h-px w-12 bg-slate-200 mx-auto mb-4" />
           <p className="text-xs text-slate-500 font-medium">ใช้รหัสนี้สำหรับการติดตามสถานะผ่านระบบ</p>
         </div>
+        <button type="button" disabled={downloading} onClick={downloadReceipt}
+          className="mb-4 w-full rounded-xl bg-primary px-5 py-4 text-sm font-bold text-white disabled:opacity-60">
+          {downloading ? "กำลังสร้างใบยืนยัน…" : "ดาวน์โหลดใบยืนยัน (PDF)"}
+        </button>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <button type="button" onClick={() => { setCreatedCodes([]); handleReset(); }} className="px-8 py-4 bg-primary text-white rounded-xl font-bold text-xs tracking-wider hover:bg-primary-700 transition-colors shadow-sm">บันทึกรายการใหม่</button>
+          <button type="button" onClick={() => { setReceipt(undefined); setReview(undefined); setCreatedCodes([]); handleReset(); }} className="px-8 py-4 bg-primary text-white rounded-xl font-bold text-xs tracking-wider hover:bg-primary-700 transition-colors shadow-sm">บันทึกรายการใหม่</button>
           <button type="button" onClick={() => router.push("/orders")} className="px-8 py-4 bg-white text-slate-700 border border-slate-300 rounded-xl font-bold text-xs tracking-wider hover:bg-slate-50 hover:text-primary hover:border-primary-200 transition-colors">กลับหน้ารายการ</button>
         </div>
       </div>
@@ -901,7 +962,7 @@ function NewOrderPageContent() {
 
             <div className="space-y-8">
               {isAgency ? (
-                <div className="space-y-2">
+                <div id="account-agency" tabIndex={-1} className="space-y-2">
                   <span className="text-xs font-bold text-slate-500 tracking-wider block">
                     หน่วยงานต้นสังกัด (กำหนดตามบัญชีผู้ใช้)
                   </span>
@@ -933,7 +994,7 @@ function NewOrderPageContent() {
                     <span className="text-xs font-bold text-slate-500 tracking-wider flex items-center gap-1.5">
                       เลือกสังกัด <span className="text-rose-500" aria-hidden="true">*</span>
                     </span>
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div id="affiliation-options" className="grid grid-cols-2 md:grid-cols-4 gap-4">
                       {AFFILIATIONS.map((aff) => {
                         const isSelected = form.affiliation === aff.id;
                         return (
@@ -1219,7 +1280,7 @@ function NewOrderPageContent() {
                     <legend className="text-xs font-bold text-slate-600 tracking-wider px-1">
                       ประเภทคำขอ <span className="text-rose-500" aria-hidden="true">*</span>
                     </legend>
-                    <div className="flex flex-wrap gap-3">
+                    <div id="request-types" className="flex flex-wrap gap-3">
                       {PILOT_REQUEST_TYPES.map((reqType) => {
                         const selected = form.orderType === reqType;
                         return (
@@ -1484,66 +1545,24 @@ function NewOrderPageContent() {
             </div>
           )}
 
-          {/* Action Buttons */}
-          {isAgency ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <button
-                type="button"
-                onClick={(e) => handleSubmit(e, true)}
-                disabled={saveDraftLoading || loading}
-                className="py-4 bg-white border border-slate-300 rounded-2xl font-bold text-sm tracking-wider text-slate-700 hover:bg-slate-50 hover:text-primary hover:border-primary-200 shadow-sm transition-colors flex items-center justify-center gap-3 active:scale-[0.98] disabled:opacity-50"
-              >
-                {saveDraftLoading ? (
-                  <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Save className="w-5 h-5" aria-hidden="true" />
-                )}
-                บันทึกร่าง
-              </button>
-              <button
-                type="button"
-                onClick={(e) => handleSubmit(e, false)}
-                disabled={loading || saveDraftLoading}
-                className="py-4 bg-primary text-white rounded-2xl font-bold text-sm tracking-wider hover:bg-primary-700 shadow-sm transition-colors flex items-center justify-center gap-3 active:scale-[0.98] disabled:opacity-50"
-              >
-                {loading ? (
-                  <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Send className="w-5 h-5 text-white" aria-hidden="true" />
-                )}
-                ส่ง{docTerm}เข้าระบบ
-              </button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <button
-                type="button"
-                onClick={(e) => handleSubmit(e, true)}
-                disabled={saveDraftLoading || loading}
-                className="py-4 bg-white border border-slate-300 rounded-2xl font-bold text-xs tracking-wider text-slate-700 hover:bg-slate-50 hover:text-primary hover:border-primary-200 shadow-sm transition-colors flex items-center justify-center gap-3 active:scale-[0.98] disabled:opacity-50"
-              >
-                {saveDraftLoading ? (
-                  <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Save className="w-5 h-5" aria-hidden="true" />
-                )}
-                บันทึกร่าง (Draft)
-              </button>
-              <button
-                type="button"
-                onClick={(e) => handleSubmit(e, false)}
-                disabled={loading || saveDraftLoading}
-                className="py-4 bg-primary text-white rounded-2xl font-bold text-xs tracking-wider hover:bg-primary-700 shadow-sm transition-colors flex items-center justify-center gap-3 active:scale-[0.98] disabled:opacity-50"
-              >
-                {loading ? (
-                  <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <CheckCircle className="w-5 h-5 text-white" aria-hidden="true" />
-                )}
-                ยืนยันบันทึกข้อมูล
-              </button>
-            </div>
+          {currentReview && (
+            <OrderPrecheck sets={form.clerkOrderSets} errors={currentReview.issues}
+              requirePosition={showWitthayatanaFields} checks={currentReview.checks} unitName={currentReview.unitName} />
           )}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <button type="button" onClick={(e) => handleSubmit(e, true)}
+              disabled={saveDraftLoading || loading || loadingDraft}
+              className="flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white p-4 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+              {saveDraftLoading ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}บันทึกร่าง
+            </button>
+            <button type="button" onClick={(e) => handleSubmit(e, false)}
+              disabled={loading || saveDraftLoading || loadingDraft}
+              className="flex items-center justify-center gap-2 rounded-xl bg-primary p-4 text-sm font-bold text-white hover:bg-primary-700 disabled:opacity-50">
+              {loading ? <Loader2 size={18} className="animate-spin" /> : ready ? <Send size={18} /> : <ShieldCheck size={18} />}
+              {ready ? duplicate ? "ยืนยันส่งแม้พบรายการที่อาจซ้ำ" : "ยืนยันส่ง " + form.clerkOrderSets.length + " รายการ"
+                : currentReview ? "ตรวจสอบอีกครั้ง" : "ตรวจสอบก่อนส่ง"}
+            </button>
+          </div>
         </div>
 
         {/* Live Document Preview Sidebar (5/12) */}

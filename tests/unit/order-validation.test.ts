@@ -352,3 +352,13 @@ test("parseWitthayatanaItems resolves details JSON, falls back to parsedData, an
 
   assert.deepEqual(parseWitthayatanaItems("null", {}), []);
 });
+
+test("precheck rejects an empty batch and targets the invalid date and file in the second set", () => {
+  const context = { isAgency: true, userAgencyId: "unit-1" };
+  assert.equal(validateNewOrder(makeBaseNewOrderForm({ clerkOrderSets: [] }), context).success, false);
+  const form = makeBaseNewOrderForm();
+  form.clerkOrderSets.push({ ...form.clerkOrderSets[0], orderDate: "2026-02-30", mainFileToken: "  " });
+  const result = validateNewOrder(form, context);
+  assert.equal(result.success, false);
+  if (!result.success) assert.deepEqual(Object.keys(result.fieldErrors), ["set_1_orderDate", "set_1_mainFileToken"]);
+});

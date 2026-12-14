@@ -905,7 +905,7 @@ type batchSubmission struct {
 // @Produce json
 // @Param id path string true "Draft ID"
 // @Param body body batchSubmission true "Orders"
-// @Success 200 {object} map[string]interface{}
+// @Success 200 {object} SubmissionResult
 // @Failure 409 {object} ErrorResponse
 // @Router /order-drafts/{id}/submit [post]
 func SubmitDraft(c *gin.Context) {
@@ -925,6 +925,7 @@ func SubmitDraft(c *gin.Context) {
 	}
 	digest := fmt.Sprintf("%x", sha256.Sum256(raw))
 	var codes []string
+	var submittedAt time.Time
 	var callbacks []func()
 	conflict := errors.New("draft conflict")
 	err = db.DB.Transaction(func(tx *gorm.DB) error {
@@ -937,6 +938,7 @@ func SubmitDraft(c *gin.Context) {
 			if draft.SubmissionHash != digest || draft.UpdatedByID != caller.userID {
 				return conflict
 			}
+			submittedAt = *draft.SubmittedAt
 			return json.Unmarshal([]byte(draft.SubmissionCodes), &codes)
 		}
 		if draft.DeletedAt.Valid {
@@ -955,7 +957,8 @@ func SubmitDraft(c *gin.Context) {
 		if err != nil {
 			return err
 		}
-		if err := tx.Model(&draft).Updates(map[string]any{"submitted_at": time.Now(), "submitted_batch_id": draft.ID, "submission_hash": digest, "submission_codes": string(encoded), "updated_by_id": caller.userID, "deleted_by_id": caller.userID}).Error; err != nil {
+		submittedAt = time.Now().UTC().Truncate(time.Microsecond)
+		if err := tx.Model(&draft).Updates(map[string]any{"submitted_at": submittedAt, "submitted_batch_id": draft.ID, "submission_hash": digest, "submission_codes": string(encoded), "updated_by_id": caller.userID, "deleted_by_id": caller.userID}).Error; err != nil {
 			return err
 		}
 		return tx.Delete(&draft).Error
@@ -975,7 +978,7 @@ func SubmitDraft(c *gin.Context) {
 	for _, notify := range callbacks {
 		notify()
 	}
-	c.JSON(200, gin.H{"success": true, "codes": codes})
+	c.JSON(200, SubmissionResult{Success: true, Codes: codes, SubmittedAt: submittedAt.UTC()})
 }
 
 func UpdateOrder(c *gin.Context) {
