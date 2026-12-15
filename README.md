@@ -50,17 +50,18 @@ docker-compose.yml  api + db (volumes: pgdata, uploads)
 
 ## เริ่มต้นใช้งาน (Development)
 
-ต้องมี Docker Desktop, Node.js และ pnpm
+ต้องมี Docker Desktop, Node.js v24 LTS (ตามไฟล์ `.nvmrc`) และ pnpm
 
-1. สร้างไฟล์ `.env` จาก `.env.example` แล้วกำหนดค่าที่จำเป็น (ดูด้านล่าง)
-2. เริ่ม backend และฐานข้อมูล
+1. เลือกเวอร์ชัน Node.js ให้ตรงกับ `.nvmrc` (หากใช้ `nvm-windows` ให้รัน `nvm use 24`)
+2. สร้างไฟล์ `.env` จาก `.env.example` แล้วกำหนดค่าที่จำเป็น (ดูด้านล่าง)
+3. เริ่ม backend และฐานข้อมูล
 
    ```bash
    docker compose up -d --build
    docker compose ps          # ocmdpt_api และ ocmdpt_db ต้อง healthy
    ```
 
-3. เริ่ม frontend
+4. เริ่ม frontend
 
    ```bash
    pnpm install

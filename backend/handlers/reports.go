@@ -157,7 +157,8 @@ type staffStatusStat struct {
 type staffStat struct {
 	StaffID      string                     `json:"staffId" example:"01a24049-..."`    // รหัสเจ้าหน้าที่ (UUID)
 	Fullname     string                     `json:"fullname" example:"เจ้าหน้าที่ 1"`  // ชื่อ-นามสกุลเจ้าหน้าที่
-	Total        int64                      `json:"total" example:"25"`                // จำนวนคำสั่งที่ได้รับมอบหมายทั้งหมด
+	Role         string                     `json:"role,omitempty" example:"STAFF"`    // บทบาท (STAFF, CLERK, HEAD)
+	Total        int64                      `json:"total" example:"25"`                // จำนวนคำสั่งที่ได้รับมอบหมาย/ดำเนินการทั้งหมด
 	TotalPersons int64                      `json:"totalPersons" example:"110"`        // จำนวนรายบุคคลรวมที่รับผิดชอบ
 	ByStatus     map[string]staffStatusStat `json:"byStatus"`                          // ยอดแยกตามรหัสสถานะ
 }
@@ -340,6 +341,9 @@ func SummaryReport(c *gin.Context) {
 
 	byGroup := make([]groupStat, 0, len(groupCounts))
 	for _, g := range groupCounts {
+		if role == models.RoleHead && (groupID == nil || g.GroupID != *groupID) {
+			continue
+		}
 		name := "ไม่ระบุกลุ่ม"
 		if n, ok := groupMap[g.GroupID]; ok {
 			name = n
@@ -429,10 +433,48 @@ func SummaryReport(c *gin.Context) {
 			entry := &staffStat{
 				StaffID:  u.ID,
 				Fullname: u.Fullname,
+				Role:     string(u.Role),
 				ByStatus: map[string]staffStatusStat{},
 			}
 			staffIndex[u.ID] = entry
 			seenStaff[u.ID] = true
+		}
+
+		// Count CLERK activity (created or registered RECEIVED) for CLERK users in scope
+		type clerkOrderRow struct {
+			ActorID     string `gorm:"column:actor_id"`
+			Status      string `gorm:"column:status"`
+			Count       int64  `gorm:"column:count"`
+			PersonCount int64  `gorm:"column:person_count"`
+		}
+		clerkIDs := make([]string, 0)
+		for _, u := range staffUsers {
+			if u.Role == models.RoleClerk {
+				clerkIDs = append(clerkIDs, u.ID)
+			}
+		}
+		if len(clerkIDs) > 0 {
+			var clerkRows []clerkOrderRow
+			if err := newBaseQuery().
+				Joins("JOIN status_histories sh ON sh.order_id = orders.id AND sh.deleted_at IS NULL AND sh.to_status = ?", models.StatusReceived).
+				Where("sh.changed_by IN ?", clerkIDs).
+				Select("sh.changed_by AS actor_id, orders.status AS status, COUNT(DISTINCT orders.id) AS count, COALESCE(SUM(orders.person_count), 0) AS person_count").
+				Group("sh.changed_by, orders.status").
+				Scan(&clerkRows).Error; err == nil {
+				for _, r := range clerkRows {
+					entry, ok := staffIndex[r.ActorID]
+					if !ok {
+						continue
+					}
+					entry.Total += r.Count
+					entry.TotalPersons += r.PersonCount
+					prev := entry.ByStatus[r.Status]
+					entry.ByStatus[r.Status] = staffStatusStat{
+						Count:       prev.Count + r.Count,
+						PersonCount: prev.PersonCount + r.PersonCount,
+					}
+				}
+			}
 		}
 
 		type staffOrderRow struct {

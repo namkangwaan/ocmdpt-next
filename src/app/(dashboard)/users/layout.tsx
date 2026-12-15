@@ -34,7 +34,7 @@ const SUB_NAV: SubNavItem[] = [
     label: "จัดการกลุ่มผู้ใช้งาน",
     description: "สร้างและจัดการกลุ่มภายในองค์กร",
     icon: Building2,
-    roles: ["ADMIN", "HEAD"],
+    roles: ["ADMIN"],
   },
   {
     href: "/admin/agencies",

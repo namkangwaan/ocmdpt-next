@@ -37,6 +37,11 @@ import { PWAInstallButton } from "@/components/PWAInstallButton";
 import { useGlobalNotifications } from "@/hooks/use-socket";
 import { disconnectSocket } from "@/lib/socket/client";
 import { useNotificationStore } from "@/stores/notification-store";
+import {
+  type MenuPermissionId,
+  usePermissionStore,
+} from "@/stores/permission-store";
+import { toast } from "@/hooks/use-toast";
 
 const ROLE_LABELS: Record<string, string> = {
   ADMIN: "ผู้ดูแลระบบ",
@@ -48,6 +53,7 @@ const ROLE_LABELS: Record<string, string> = {
 };
 
 interface NavItem {
+  menuId: MenuPermissionId;
   href: string;
   label: string;
   icon: LucideIcon;
@@ -64,36 +70,42 @@ const NAV_SECTIONS: NavSection[] = [
     title: "เมนูหลัก",
     items: [
       {
+        menuId: "dashboard",
         href: "/dashboard",
         label: "แดชบอร์ด",
         icon: LayoutDashboard,
         roles: ["ADMIN", "DIRECTOR", "HEAD", "CLERK", "STAFF", "AGENCY"],
       },
       {
+        menuId: "new_order",
         href: "/orders/new",
         label: "บันทึกรายการคำสั่ง / รายงานการประชุม",
         icon: Plus,
         roles: ["CLERK", "ADMIN", "HEAD", "AGENCY"],
       },
       {
+        menuId: "assignments",
         href: "/assignments",
         label: "มอบหมายงาน",
         icon: ClipboardCheck,
         roles: ["ADMIN", "HEAD"],
       },
       {
+        menuId: "tasks",
         href: "/tasks",
         label: "ตรวจสอบคำสั่ง",
         icon: FileText,
         roles: ["STAFF", "ADMIN"],
       },
       {
+        menuId: "orders",
         href: "/orders",
         label: "รายการคำสั่งทั้งหมด",
         icon: ListTodo,
         roles: ["ADMIN", "DIRECTOR", "HEAD", "CLERK", "STAFF", "AGENCY"],
       },
       {
+        menuId: "progress",
         href: "/reports/progress",
         label: "ติดตามสถานะ",
         icon: BarChart3,
@@ -105,36 +117,42 @@ const NAV_SECTIONS: NavSection[] = [
     title: "รายงานและการจัดการ",
     items: [
       {
+        menuId: "summary",
         href: "/reports/summary",
         label: "รายงานสรุปภาพรวม",
         icon: BarChart3,
         roles: ["ADMIN", "DIRECTOR", "HEAD"],
       },
       {
+        menuId: "monthly_survey",
         href: "/reports/monthly-survey",
         label: "รายงานรวมเดือน",
         icon: FileSpreadsheet,
         roles: ["ADMIN", "DIRECTOR", "HEAD", "STAFF"],
       },
       {
+        menuId: "users",
         href: "/users",
         label: "จัดการผู้ใช้",
         icon: Users,
         roles: ["ADMIN", "HEAD"],
       },
       {
+        menuId: "system",
         href: "/admin/settings",
         label: "ตั้งค่าระบบ",
         icon: Settings,
         roles: ["ADMIN"],
       },
       {
+        menuId: "feedback",
         href: "/feedback",
         label: "ข้อเสนอแนะ",
         icon: MessageSquare,
         roles: ["ADMIN", "DIRECTOR", "HEAD", "CLERK", "STAFF", "AGENCY"],
       },
       {
+        menuId: "profile",
         href: "/profile",
         label: "โปรไฟล์ของฉัน",
         icon: User,
@@ -177,6 +195,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useAuthStore();
+  const menuPermissions = usePermissionStore((s) => s.menuPermissions);
+  const permissionsLoaded = usePermissionStore((s) => s.loaded);
   useGlobalNotifications();
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [isUserOpen, setIsUserOpen] = useState(false);
@@ -220,12 +240,47 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const visibleSections = NAV_SECTIONS.map((section) => ({
     ...section,
-    items: section.items.filter(
-      (item) =>
-        hasAnyRole(user, item.roles) ||
-        (item.href === "/orders/new" && hasClerkPrivilege(user)),
-    ),
+    items: section.items.filter((item) => {
+      const allowedRoles = menuPermissions[item.menuId] ?? item.roles;
+      return (
+        hasAnyRole(user, allowedRoles) ||
+        (item.href === "/orders/new" && hasClerkPrivilege(user))
+      );
+    }),
   })).filter((section) => section.items.length > 0);
+
+  useEffect(() => {
+    if (!permissionsLoaded || !user || pathname === "/dashboard") return;
+    if (
+      (pathname.startsWith("/admin/groups") || pathname.startsWith("/users/groups")) &&
+      !hasAnyRole(user, ["ADMIN"])
+    ) {
+      toast.warning("ไม่มีสิทธิ์เข้าถึงหน้านี้", "เฉพาะผู้ดูแลระบบเท่านั้นที่สามารถจัดการกลุ่มผู้ใช้งานได้");
+      router.replace("/dashboard");
+      return;
+    }
+    const flatItems = NAV_SECTIONS.flatMap((s) => s.items);
+    const matched = flatItems.find(
+      (item) => pathname === item.href || pathname.startsWith(item.href + "/"),
+    );
+    const matchedMenuId: MenuPermissionId | null = matched
+      ? matched.menuId
+      : pathname.startsWith("/admin")
+        ? "system"
+        : null;
+    if (!matchedMenuId) return;
+    const allowedRoles =
+      menuPermissions[matchedMenuId] ??
+      matched?.roles ??
+      (["ADMIN"] as Role[]);
+    const allowed =
+      hasAnyRole(user, allowedRoles) ||
+      (matchedMenuId === "new_order" && hasClerkPrivilege(user));
+    if (!allowed) {
+      toast.warning("ไม่มีสิทธิ์เข้าถึงหน้านี้", "สิทธิ์การใช้งานของคุณถูกปรับปรุง ระบบพากลับหน้าหลัก");
+      router.replace("/dashboard");
+    }
+  }, [permissionsLoaded, user, pathname, menuPermissions, router]);
 
   const allHrefs = visibleSections.flatMap((s) => s.items.map((i) => i.href));
 

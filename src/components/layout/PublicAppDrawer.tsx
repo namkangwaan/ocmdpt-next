@@ -3,23 +3,14 @@
 import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { cn } from "@/lib/utils";
 import {
-  Activity,
   ArrowUpRight,
-  BarChart3,
   BookOpen,
-  ClipboardCheck,
-  FileSpreadsheet,
-  FileText,
   Globe,
   LayoutDashboard,
-  ListTodo,
   LogIn,
   PanelLeftClose,
   PanelLeftOpen,
-  Plus,
-  Settings,
   Terminal,
-  Users,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -55,28 +46,11 @@ const DRAWER_SECTIONS: DrawerSection[] = [
         icon: LayoutDashboard,
         badge: "เข้าสู่ระบบ",
       },
-      {
-        href: "/orders/new",
-        label: "บันทึกรายการคำสั่ง / คำขอ",
-        icon: Plus,
-      },
-      { href: "/orders", label: "รายการคำสั่งทั้งหมด", icon: ListTodo },
-      { href: "/assignments", label: "มอบหมายงาน", icon: ClipboardCheck },
-      { href: "/tasks", label: "ตรวจสอบคำสั่ง", icon: FileText },
-      { href: "/reports/progress", label: "ติดตามสถานะ", icon: Activity },
     ],
   },
   {
     title: "รายงานและการจัดการ",
     items: [
-      { href: "/reports/summary", label: "รายงานสรุปภาพรวม", icon: BarChart3 },
-      {
-        href: "/reports/monthly-survey",
-        label: "รายงานรวมเดือน",
-        icon: FileSpreadsheet,
-      },
-      { href: "/users", label: "จัดการผู้ใช้", icon: Users },
-      { href: "/admin/settings", label: "ตั้งค่าระบบ", icon: Settings },
       {
         href: "/admin/developer/swagger",
         label: "เอกสาร API (Swagger)",

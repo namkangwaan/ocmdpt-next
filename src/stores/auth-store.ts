@@ -24,6 +24,7 @@ interface AuthState {
   user: AuthUser | null;
   setUser: (user: AuthUser | null) => void;
   updateUser: (patch: Partial<AuthUser>) => void;
+  refreshMe: () => Promise<boolean>;
   logout: () => Promise<void>;
 }
 
@@ -32,6 +33,28 @@ export const useAuthStore = create<AuthState>((set) => ({
   setUser: (user) => set({ user }),
   updateUser: (patch) =>
     set((state) => ({ user: state.user ? { ...state.user, ...patch } : null })),
+  refreshMe: async () => {
+    try {
+      const res = await fetch("/api/auth/me", { credentials: "include" });
+      if (res.status === 401) {
+        disconnectSocket();
+        set({ user: null });
+        if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
+          window.location.href = "/login";
+        }
+        return false;
+      }
+      if (!res.ok) return false;
+      const body = (await res.json()) as { success?: boolean; user?: AuthUser };
+      if (body.success && body.user) {
+        set({ user: body.user });
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  },
   logout: async () => {
     try {
       // 1. Call backend to clear HTTP-only cookies

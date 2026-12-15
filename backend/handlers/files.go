@@ -134,6 +134,16 @@ func UploadFile(c *gin.Context) {
 		if seeker, ok := file.(io.Seeker); ok {
 			_, _ = seeker.Seek(0, io.SeekStart)
 		}
+	case ".docx", ".xlsx":
+		if detectedMIME != "application/zip" {
+			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "เนื้อหาไฟล์ไม่ตรงกับนามสกุล Word/Excel (.docx/.xlsx)"})
+			return
+		}
+	case ".doc", ".xls":
+		if detectedMIME != "application/octet-stream" {
+			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "เนื้อหาไฟล์ไม่ตรงกับนามสกุล Word/Excel (.doc/.xls)"})
+			return
+		}
 	}
 
 	token, err := generateFileToken()
@@ -173,7 +183,8 @@ func UploadFile(c *gin.Context) {
 
 	// ── AI Security Layer (Google Magika) ──────────────────────────
 	// Scan the uploaded file to verify its REAL content type
-	if ext == ".pdf" {
+	switch ext {
+	case ".pdf":
 		if err := utils.IsValidPDF(tmpPath); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{
 				"success":        false,
@@ -182,9 +193,17 @@ func UploadFile(c *gin.Context) {
 			})
 			return
 		}
-	} else if ext == ".doc" || ext == ".docx" || ext == ".xls" || ext == ".xlsx" {
+	case ".doc", ".docx", ".xls", ".xlsx":
 		// General check for Office documents to ensure they are not unknown/executable
-		label, _ := utils.IdentifyFileType(tmpPath)
+		label, err := utils.IdentifyFileType(tmpPath)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"success":        false,
+				"message":        "ไม่สามารถตรวจสอบความปลอดภัยของไฟล์เอกสารได้",
+				"security_alert": true,
+			})
+			return
+		}
 		if label == "unknown" || label == "executable" {
 			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "ไฟล์ไม่ปลอดภัยหรือเป็นไฟล์ประหาร (executable)"})
 			return
@@ -344,6 +363,44 @@ func canDownloadFile(c *gin.Context, token string) bool {
 	return false
 }
 
+// resolveUploadStoragePath resolves a DB storage_path only if it points to an existing
+// regular non-temp file strictly contained inside baseDir (after resolving symlinks).
+func resolveUploadStoragePath(baseDir, storagePath string) (string, bool) {
+	trimmed := strings.TrimSpace(storagePath)
+	if trimmed == "" {
+		return "", false
+	}
+	baseAbs, err := filepath.Abs(baseDir)
+	if err != nil {
+		return "", false
+	}
+	realBase, err := filepath.EvalSymlinks(baseAbs)
+	if err != nil {
+		return "", false
+	}
+	cleaned := filepath.Clean(filepath.FromSlash(trimmed))
+	candidate := cleaned
+	if !filepath.IsAbs(cleaned) {
+		candidate = filepath.Join(filepath.Dir(baseAbs), cleaned)
+	}
+	realTarget, err := filepath.EvalSymlinks(candidate)
+	if err != nil {
+		return "", false
+	}
+	if strings.HasPrefix(filepath.Base(realTarget), uploadTempPrefix) {
+		return "", false
+	}
+	info, err := os.Stat(realTarget)
+	if err != nil || !info.Mode().IsRegular() {
+		return "", false
+	}
+	rel, err := filepath.Rel(realBase, realTarget)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return "", false
+	}
+	return realTarget, true
+}
+
 // GET /api/files/download/:token
 // FileStreamAPI: Supports both direct download and inline streaming for PDF Viewers
 func DownloadFile(c *gin.Context) {
@@ -361,13 +418,23 @@ func DownloadFile(c *gin.Context) {
 		return
 	}
 
-	// Find file by token prefix (any extension)
+	// Find file by token prefix (any extension), falling back to DB storage_path (e.g., seeded orders)
+	var filePath string
 	files, _ := filepath.Glob(filepath.Join(uploadDir, token+".*"))
-	if len(files) == 0 {
+	if len(files) > 0 {
+		filePath = files[0]
+	} else {
+		var upload models.FileUpload
+		if err := db.DB.Where("token = ? AND deleted_at IS NULL AND status NOT IN ?", token, []string{"PURGED", "PURGING"}).First(&upload).Error; err == nil {
+			if resolved, ok := resolveUploadStoragePath(uploadDir, upload.StoragePath); ok {
+				filePath = resolved
+			}
+		}
+	}
+	if filePath == "" {
 		c.JSON(http.StatusNotFound, gin.H{"success": false, "message": "ไม่พบข้อมูลไฟล์ในระบบ"})
 		return
 	}
-	filePath := files[0]
 	ext := strings.ToLower(filepath.Ext(filePath))
 
 	contentType := "application/octet-stream"

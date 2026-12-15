@@ -4,6 +4,7 @@ export const SOCKET_EVENTS = {
   STATUS_CHANGED: "order:statusChanged",
   TASK_ASSIGNED: "task:assigned",
   USER_UPDATED: "user:updated",
+  PERMISSIONS_UPDATED: "permissions:updated",
   NOTIFICATION_NEW: "notification:new",
 
   // Client → Server

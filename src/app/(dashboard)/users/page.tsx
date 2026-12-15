@@ -36,7 +36,7 @@ const HUB_CARDS: HubCard[] = [
     description: "สร้าง แก้ไข และจัดการกลุ่มงานภายในองค์กร",
     icon: Building2,
     color: "bg-violet-50 text-violet-600 border-violet-100",
-    roles: ["ADMIN", "HEAD"],
+    roles: ["ADMIN"],
   },
   {
     href: "/users/assign",

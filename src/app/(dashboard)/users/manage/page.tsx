@@ -36,12 +36,17 @@ interface User {
   roleLabel: string;
   groupId: string | null;
   groupName: string | null;
+  agencyId?: string | null;
+  agencyName: string | null;
   email: string;
   phone: string | null;
   isActive: boolean;
   mustChangePassword?: boolean;
   group?: { id: string; groupName: string } | null;
+  agency?: { id: string; shortName: string; unitName: string } | null;
 }
+
+type UserScopeFilter = "all" | "internal" | "agency";
 
 interface Group {
   id: string;
@@ -127,6 +132,8 @@ export default function UsersManagePage() {
   const router = useRouter();
   const { success, error } = useToast();
   const { user: currentUser } = useAuthStore();
+  const isAdmin = currentUser?.role === "ADMIN";
+  const isHeadUser = currentUser?.role === "HEAD";
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
@@ -140,6 +147,7 @@ export default function UsersManagePage() {
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<Role | "">("");
   const [groupFilter, setGroupFilter] = useState<string | "">("");
+  const [scopeFilter, setScopeFilter] = useState<UserScopeFilter>("all");
   const showModalTrap = useFocusTrap(showModal, () => setShowModal(false));
   const confirmDeleteTrap = useFocusTrap(!!confirmDelete, () =>
     setConfirmDelete(null),
@@ -155,14 +163,22 @@ export default function UsersManagePage() {
         activeByGroup.set(u.groupId, (activeByGroup.get(u.groupId) ?? 0) + 1);
       }
     }
-    return groups.slice(0, 4).map((group, index) => ({
+    const baseGroups = groups.slice(0, 4).map((group, index) => ({
       id: group.id,
       groupName: group.groupName,
       activeCount: activeByGroup.get(group.id) ?? 0,
       color: GROUP_COLORS[index].bg,
       icon: GROUP_ICONS[index],
+      colorIndex: index,
     }));
-  }, [groups, users]);
+    if (isHeadUser && currentUser?.groupId) {
+      return baseGroups.filter((g) => g.id === currentUser.groupId);
+    }
+    if (isHeadUser) {
+      return [];
+    }
+    return baseGroups;
+  }, [groups, users, isHeadUser, currentUser?.groupId]);
 
   const fetchGroups = useCallback(() => {
     fetch("/api/config/groups", {
@@ -219,6 +235,7 @@ export default function UsersManagePage() {
             ...u,
             roleLabel: ROLE_LABELS[u.role as Role] || u.role,
             groupName: u.group?.groupName || null,
+            agencyName: u.agency?.shortName || u.agency?.unitName || null,
           }));
           setUsers(usersWithLabels);
         } else {
@@ -487,14 +504,111 @@ export default function UsersManagePage() {
         </div>
       </div>
 
-      {/* Group Stats Score Cards */}
+      {/* Group Stats Score Cards (ADMIN sees all 4 filterable group cards; HEAD sees 2 clickable scope cards: own group vs assigned AGENCY) */}
       {groupStats.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {groupStats.map((stat, index) => {
+        <div
+          className={cn(
+            "grid gap-4",
+            isHeadUser ? "grid-cols-1 md:grid-cols-2" : "grid-cols-1 md:grid-cols-2 lg:grid-cols-4",
+          )}
+        >
+          {groupStats.map((stat, idx) => {
             const IconComponent = stat.icon;
-            const colors = GROUP_COLORS[index];
-            const isActive = groupFilter === stat.id;
+            const colorIdx = "colorIndex" in stat ? (stat as GroupStats & { colorIndex: number }).colorIndex : idx;
+            const colors = GROUP_COLORS[colorIdx] ?? GROUP_COLORS[0];
 
+            if (isHeadUser) {
+              const internalActive = scopeFilter === "internal";
+              const agencyActive = scopeFilter === "agency";
+              const internalCount = users.filter((u) => u.role !== "AGENCY" && u.isActive).length;
+              const agencyCount = users.filter((u) => u.role === "AGENCY" && u.isActive).length;
+
+              return (
+                <div key={stat.id} className="contents">
+                  <button
+                    type="button"
+                    aria-pressed={internalActive}
+                    onClick={() => setScopeFilter(internalActive ? "all" : "internal")}
+                    className={cn(
+                      `text-left bg-white rounded-xl border ${colors.border} p-5 shadow-sm hover:shadow-md transition-all cursor-pointer`,
+                      internalActive
+                        ? `${colors.active} text-white shadow-lg ${colors.shadow} ring-2 ring-offset-2 ${colors.hoverActive}`
+                        : `${colors.hoverInactive}`,
+                    )}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p
+                          className={`text-xs font-semibold uppercase tracking-wider ${internalActive ? "text-white" : colors.text}`}
+                        >
+                          {stat.groupName} · ผู้ใช้งานในกลุ่มงาน
+                        </p>
+                        <p
+                          className={`text-3xl font-bold mt-2 tabular-nums ${internalActive ? "text-white" : "text-slate-900"}`}
+                        >
+                          {internalCount}
+                        </p>
+                        <p
+                          className={`text-xs font-medium mt-1 ${internalActive ? "text-white/90" : "text-slate-500"}`}
+                        >
+                          {internalActive ? "กำลังแสดงเฉพาะผู้ใช้งานในกลุ่ม (คลิกอีกครั้งเพื่อแสดงทั้งหมด)" : "คลิกเพื่อกรองผู้ใช้งานในกลุ่ม (ก.ค.ศ.)"}
+                        </p>
+                      </div>
+                      <div
+                        className={`w-12 h-12 ${internalActive ? "bg-white/20" : colors.bg} rounded-lg flex items-center justify-center`}
+                      >
+                        <IconComponent
+                          className={`w-6 h-6 ${internalActive ? "text-white" : colors.icon}`}
+                          aria-hidden="true"
+                        />
+                      </div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-pressed={agencyActive}
+                    onClick={() => setScopeFilter(agencyActive ? "all" : "agency")}
+                    className={cn(
+                      "text-left bg-white rounded-xl border border-teal-200 p-5 shadow-sm hover:shadow-md transition-all cursor-pointer",
+                      agencyActive
+                        ? "bg-teal-600 text-white shadow-lg shadow-teal-500/20 ring-2 ring-teal-500 ring-offset-2 hover:bg-teal-700"
+                        : "hover:bg-teal-50/70",
+                    )}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p
+                          className={`text-xs font-semibold uppercase tracking-wider ${agencyActive ? "text-white" : "text-teal-700"}`}
+                        >
+                          หน่วยงานในพื้นที่ที่รับผิดชอบ (AGENCY)
+                        </p>
+                        <p
+                          className={`text-3xl font-bold mt-2 tabular-nums ${agencyActive ? "text-white" : "text-slate-900"}`}
+                        >
+                          {agencyCount}
+                        </p>
+                        <p
+                          className={`text-xs font-medium mt-1 ${agencyActive ? "text-white/90" : "text-slate-500"}`}
+                        >
+                          {agencyActive ? "กำลังแสดงเฉพาะผู้ใช้งาน AGENCY (คลิกอีกครั้งเพื่อแสดงทั้งหมด)" : "คลิกเพื่อกรองผู้ใช้งานหน่วยงานในพื้นที่"}
+                        </p>
+                      </div>
+                      <div
+                        className={`w-12 h-12 ${agencyActive ? "bg-white/20" : "bg-teal-50"} rounded-lg flex items-center justify-center`}
+                      >
+                        <Users
+                          className={`w-6 h-6 ${agencyActive ? "text-white" : "text-teal-600"}`}
+                          aria-hidden="true"
+                        />
+                      </div>
+                    </div>
+                  </button>
+                </div>
+              );
+            }
+
+            const isActive = groupFilter === stat.id;
             return (
               <button
                 key={stat.id}
@@ -554,7 +668,7 @@ export default function UsersManagePage() {
               className="shadcn-input w-full"
             />
           </div>
-          {currentUser?.role === "ADMIN" && (
+          {isAdmin && (
             <>
               <div className="flex-[2]">
                 <select
@@ -587,16 +701,75 @@ export default function UsersManagePage() {
             </>
           )}
           <button
-            onClick={() => { setSearch(""); setRoleFilter(""); setGroupFilter(""); }}
+            onClick={() => {
+              setSearch("");
+              setRoleFilter("");
+              setGroupFilter("");
+              setScopeFilter("all");
+            }}
             className="px-4 py-2 text-slate-500 hover:text-slate-700 transition-colors"
             title="ล้างการค้นหา"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
+        {isAdmin && (
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {(
+              [
+                {
+                  key: "all" as const,
+                  label: "ทั้งหมด",
+                  count: users.length,
+                },
+                {
+                  key: "internal" as const,
+                  label: "ผู้ใช้งานในกลุ่มงาน (ก.ค.ศ.)",
+                  count: users.filter((u) => u.role !== "AGENCY").length,
+                },
+                {
+                  key: "agency" as const,
+                  label: "ผู้ใช้งานหน่วยงานในพื้นที่ที่รับผิดชอบ (AGENCY)",
+                  count: users.filter((u) => u.role === "AGENCY").length,
+                },
+              ] as const
+            ).map((btn) => {
+              const active = scopeFilter === btn.key;
+              return (
+                <button
+                  key={btn.key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setScopeFilter(btn.key)}
+                  className={cn(
+                    "inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors",
+                    active
+                      ? "bg-primary text-white border-primary shadow-sm hover:bg-primary-700"
+                      : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100",
+                  )}
+                >
+                  <span>{btn.label}</span>
+                  <span
+                    className={cn(
+                      "px-1.5 py-0.5 rounded-md text-xs font-bold tabular-nums",
+                      active ? "bg-white/20 text-white" : "bg-white text-slate-600 border border-slate-200",
+                    )}
+                  >
+                    {btn.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
         {currentUser?.role === "HEAD" && (
           <p className="text-xs text-slate-500">
-            หัวหน้ากลุ่มสามารถค้นหาผู้ใช้งานในกลุ่มของตัวเองเท่านั้น
+            หัวหน้ากลุ่มสามารถจัดการผู้ใช้งานในกลุ่มงานของตนเอง และผู้ใช้งานหน่วยงาน (AGENCY) ในพื้นที่ที่กลุ่มรับผิดชอบ
+          </p>
+        )}
+        {currentUser?.role === "STAFF" && (
+          <p className="text-xs text-slate-500">
+            เจ้าหน้าที่กลุ่มเห็นเฉพาะผู้ใช้งานหน่วยงาน (AGENCY) ในพื้นที่ที่ได้รับมอบหมาย
           </p>
         )}
       </div>
@@ -611,7 +784,7 @@ export default function UsersManagePage() {
             <table className="w-full text-left">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-100">
-                  {["ชื่อ-นามสกุล", "ชื่อผู้ใช้", "บทบาท", "กลุ่มงาน", "อีเมล", "สถานะ", ""].map((h) => (
+                  {["ชื่อ-นามสกุล", "ชื่อผู้ใช้", "บทบาท", "กลุ่มงาน / หน่วยงาน", "อีเมล", "สถานะ", ""].map((h) => (
                     <th key={h} className="px-8 py-4 text-xs font-semibold uppercase text-slate-400">
                       {h}
                     </th>
@@ -619,7 +792,13 @@ export default function UsersManagePage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50 font-medium">
-                {users.map((u) => (
+                {users
+                  .filter((u) => {
+                    if (scopeFilter === "internal") return u.role !== "AGENCY";
+                    if (scopeFilter === "agency") return u.role === "AGENCY";
+                    return true;
+                  })
+                  .map((u) => (
                   <tr
                     key={u.id}
                     onClick={() => router.push(`/users/manage/${u.id}`)}
@@ -651,7 +830,15 @@ export default function UsersManagePage() {
                           ))}
                       </div>
                     </td>
-                    <td className="px-8 py-5 text-slate-600 text-xs font-semibold">{u.groupName || "—"}</td>
+                    <td className="px-8 py-5 text-slate-600 text-xs font-semibold">
+                      {u.role === "AGENCY" ? (
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-teal-50 text-teal-700 border border-teal-100">
+                          {u.agencyName || "หน่วยงานภายนอก"}
+                        </span>
+                      ) : (
+                        u.groupName || "—"
+                      )}
+                    </td>
                     <td className="px-8 py-5 text-slate-500 text-xs">{u.email || "—"}</td>
                     <td className="px-8 py-5">
                       <div className="flex items-center gap-2">
@@ -742,20 +929,23 @@ export default function UsersManagePage() {
                           role: newRole,
                           extraRoles: form.extraRoles.filter((r) => r !== newRole),
                           groupId:
-                            newRole === "ADMIN" || newRole === "DIRECTOR"
+                            newRole === "ADMIN" || newRole === "DIRECTOR" || newRole === "AGENCY"
                               ? ""
                               : form.groupId,
                         });
                       }}
                       className="shadcn-input appearance-none"
                     >
-                      {Object.entries(ROLE_LABELS).map(([key, label]) => (
-                        <option key={key} value={key}>
-                          {label}
-                        </option>
-                      ))}
+                      {Object.entries(ROLE_LABELS)
+                        .filter(([key]) => !(currentUser?.role === "HEAD" && key === "AGENCY"))
+                        .map(([key, label]) => (
+                          <option key={key} value={key}>
+                            {label}
+                          </option>
+                        ))}
                     </select>
                   </div>
+                  {form.role !== "AGENCY" && (
                   <div className="space-y-1">
                     <label className="field-label">
                       กลุ่มงาน (Department)
@@ -790,12 +980,13 @@ export default function UsersManagePage() {
                         หัวหน้ากลุ่มสามารถจัดการผู้ใช้งานในกลุ่มของตัวเองเท่านั้น
                       </p>
                     )}
-                    {currentUser?.role === "ADMIN" && (form.role === "ADMIN" || form.role === "DIRECTOR") && (
+                    {isAdmin && (form.role === "ADMIN" || form.role === "DIRECTOR") && (
                       <p className="text-xs text-primary-600 mt-1 font-medium italic">
                         * ปลดล็อคพิเศษสำหรับแอดมิน: สามารถกำหนดกลุ่มให้ผู้บริหารได้หากจำเป็น
                       </p>
                     )}
                   </div>
+                  )}
                 </div>
                 <div className="space-y-2">
                   <label className="field-label">บทบาทเพิ่มเติม (ถือได้หลายบทบาท)</label>
@@ -806,7 +997,7 @@ export default function UsersManagePage() {
                         const active = form.extraRoles.includes(key);
                         const disabledByHead =
                           currentUser?.role === "HEAD" &&
-                          (key === "ADMIN" || key === "DIRECTOR");
+                          (key === "ADMIN" || key === "DIRECTOR" || key === "AGENCY");
                         return (
                           <button
                             key={key}

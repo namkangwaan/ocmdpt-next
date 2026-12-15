@@ -371,9 +371,9 @@ export default function UserDetailPage() {
           </div>
         </div>
 
-        {/* 5 Tabs */}
+        {/* Tabs (ซ่อนแท็บกลุ่มงาน/สายบังคับบัญชาสำหรับผู้ใช้หน่วยงานภายนอก AGENCY) */}
         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
-          {TABS.map((tab) => {
+          {TABS.filter((tab) => !(userDetail.role === "AGENCY" && tab.key === "hierarchy")).map((tab) => {
             const active = activeTab === tab.key;
             return (
               <button
@@ -789,8 +789,8 @@ export default function UserDetailPage() {
         </div>
       )}
 
-      {/* Tab 4: จัดการสายบังคับบัญชา */}
-      {activeTab === "hierarchy" && (
+      {/* Tab 4: จัดการสายบังคับบัญชา (เฉพาะเจ้าหน้าที่ ก.ค.ศ.) */}
+      {activeTab === "hierarchy" && userDetail.role !== "AGENCY" && (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-5">
           <div className="flex items-center gap-2.5">
             <Users className="w-5 h-5 text-primary" aria-hidden="true" />

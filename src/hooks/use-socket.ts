@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useAuthStore } from "@/stores/auth-store";
+import { usePermissionStore } from "@/stores/permission-store";
 import { connectSocket, onEvent, offEvent } from "@/lib/socket/client";
 import { SOCKET_EVENTS } from "@/lib/socket/events";
 import { useNotificationStore } from "@/stores/notification-store";
@@ -39,6 +40,7 @@ export function useGlobalNotifications() {
     if (!userId) return;
 
     void useNotificationStore.getState().fetchNotifications(userId);
+    void usePermissionStore.getState().fetchMenuPermissions();
     connectSocket(fetchSocketToken, groupId ?? undefined);
 
     const handleNotificationNew = (raw: unknown) => {
@@ -64,9 +66,38 @@ export function useGlobalNotifications() {
       }
     };
 
+    const handlePermissionsUpdated = () => {
+      void usePermissionStore.getState().fetchMenuPermissions();
+      toast.info("อัปเดตสิทธิ์เมนู", "ผู้ดูแลระบบได้ปรับปรุงสิทธิ์เมนูแล้ว ระบบโหลดเมนูใหม่ให้อัตโนมัติ");
+    };
+
+    const handleUserUpdated = () => {
+      void Promise.all([
+        useAuthStore.getState().refreshMe(),
+        usePermissionStore.getState().fetchMenuPermissions(),
+      ]).then(([ok]) => {
+        if (ok) {
+          toast.info("อัปเดตสิทธิ์บัญชี", "ข้อมูลบทบาทหรือกลุ่มงานของคุณถูกอัปเดตแล้ว");
+        }
+      });
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void usePermissionStore.getState().fetchMenuPermissions();
+        void useAuthStore.getState().refreshMe();
+      }
+    };
+
     onEvent(SOCKET_EVENTS.NOTIFICATION_NEW, handleNotificationNew);
+    onEvent(SOCKET_EVENTS.PERMISSIONS_UPDATED, handlePermissionsUpdated);
+    onEvent(SOCKET_EVENTS.USER_UPDATED, handleUserUpdated);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
       offEvent(SOCKET_EVENTS.NOTIFICATION_NEW, handleNotificationNew);
+      offEvent(SOCKET_EVENTS.PERMISSIONS_UPDATED, handlePermissionsUpdated);
+      offEvent(SOCKET_EVENTS.USER_UPDATED, handleUserUpdated);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [userId, groupId]);
 }

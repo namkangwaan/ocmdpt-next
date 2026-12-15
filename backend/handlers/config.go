@@ -7,6 +7,7 @@ import (
 	"github.com/ocmdpt/backend/db"
 	"github.com/ocmdpt/backend/middleware"
 	"github.com/ocmdpt/backend/models"
+	"github.com/ocmdpt/backend/ws"
 )
 
 // GET /api/config/agencies
@@ -204,7 +205,8 @@ func BulkAssignAgencies(c *gin.Context) {
 
 	changedCount := 0
 
-	if req.Action == "assign" {
+	switch req.Action {
+	case "assign":
 		// Assign agencies to group
 		for _, agencyID := range req.AgencyIDs {
 			result := tx.Model(&models.Agency{}).Where("id = ? AND (group_id IS NULL OR group_id != ?)", agencyID, req.GroupID).Update("group_id", req.GroupID)
@@ -215,7 +217,7 @@ func BulkAssignAgencies(c *gin.Context) {
 			}
 			changedCount += int(result.RowsAffected)
 		}
-	} else if req.Action == "unassign" {
+	case "unassign":
 		// Remove agencies from group
 		for _, agencyID := range req.AgencyIDs {
 			result := tx.Model(&models.Agency{}).Where("id = ? AND group_id = ?", agencyID, req.GroupID).Update("group_id", nil)
@@ -226,7 +228,8 @@ func BulkAssignAgencies(c *gin.Context) {
 			}
 			changedCount += int(result.RowsAffected)
 		}
-	} else {
+	default:
+		tx.Rollback()
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "การดำเนินการไม่ถูกต้อง (assign/unassign)"})
 		return
 	}
@@ -277,7 +280,8 @@ func BulkAssignUsers(c *gin.Context) {
 
 	changedCount := 0
 
-	if req.Action == "assign" {
+	switch req.Action {
+	case "assign":
 		// Enforce CLERK limit (max 1 active CLERK per group, except Group 3)
 		if !isGroup3ID(tx, &req.GroupID) {
 			var incomingClerks int64
@@ -316,7 +320,7 @@ func BulkAssignUsers(c *gin.Context) {
 			}
 			changedCount += int(result.RowsAffected)
 		}
-	} else if req.Action == "unassign" {
+	case "unassign":
 		// Remove users from group
 		for _, userID := range req.UserIDs {
 			result := tx.Model(&models.User{}).Where("id = ? AND group_id = ?", userID, req.GroupID).Update("group_id", nil)
@@ -327,7 +331,8 @@ func BulkAssignUsers(c *gin.Context) {
 			}
 			changedCount += int(result.RowsAffected)
 		}
-	} else {
+	default:
+		tx.Rollback()
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "การดำเนินการไม่ถูกต้อง (assign/unassign)"})
 		return
 	}
@@ -335,6 +340,10 @@ func BulkAssignUsers(c *gin.Context) {
 	if err := tx.Commit().Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "ไม่สามารถบันทึกข้อมูลได้"})
 		return
+	}
+
+	for _, uid := range req.UserIDs {
+		ws.EmitToUser(uid, ws.EventUserUpdated, gin.H{"userId": uid})
 	}
 
 	c.JSON(http.StatusOK, gin.H{

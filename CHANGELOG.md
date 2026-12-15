@@ -9,10 +9,17 @@
 ## 📊 Project Progress Summary
 
 **Current Version:** v0.61
-**Last Updated:** 2026-12-14
+**Last Updated:** 2026-12-15
 **Development Status:** Phase 28 — Submission checks and PDF receipts
 
 ### Recent Milestones
+
+- ✅ **v0.61 (2026-12-15 Maintenance)** —
+  - กำหนดมาตรฐาน **Node.js v24 LTS (`24`)** ผ่าน `.nvmrc`, `package.json` (`engines.node: ">=24 <25"`), `Dockerfile` (`node:24-alpine`), และ `README.md` พร้อม migrate เครื่องพัฒนาเป็น `v24.24.0`
+  - แยกผู้ใช้งานบทบาท `AGENCY` ออกจากกลุ่มงานภายใน ก.ค.ศ. (`users.group_id = NULL`, ซ่อนช่อง/แท็บกลุ่มงานใน `/users/manage` และบังคับใน `users.go` + `seed_agency_users.go`) และ Soft Delete บัญชีทดสอบ (`เจ้าหน้าที่ทดสอบ ###`, `เจ้าหน้าที่ตรวจสอบ ###`) โดยบันทึก `deleted_by_id` เป็น `ADMIN` พร้อม Audit Log (`USER_DELETED`)
+  - ปรับปรุง Go handlers (`config.go`, `files.go`, `users.go`, `public_scorecard.go`) ใช้ tagged `switch` และเพิ่ม MIME check สำหรับไฟล์ Office ใน `UploadFile`
+  - ยกระดับความปลอดภัยตาม OWASP API Security Top 10 (2023): ป้องกัน SSRF ใน `SendWebhook` (`webhook.go`), เพิ่ม TTL cleanup + `AuthRateLimit()` ใน `ratelimit.go`, กำหนด `SetTrustedProxies` ใน `main.go` และเปิดสิทธิ์ `HEAD`/`STAFF` จัดการผู้ใช้ `AGENCY` ในความรับผิดชอบพร้อมปุ่ม Filter ใน `/users/manage`
+  - เพิ่ม **Production Deployment & Pre-Go-Live Checklist (`NODE_ENV=production`)** ใน `TASKLIST_TODO.md` เพื่อแยกค่าที่ผ่อนปรนช่วง Development ออกจากรายการบังคับก่อน Go-Live จริง พร้อมแผนแยกโครงสร้าง 3 กลุ่ม (`Source Code: backend/frontend`, `Database Services`, และ `Reverse Proxy / WAF / Redis / RabbitMQ`) สำหรับขึ้น Server
 
 - ✅ **v0.61** — ตรวจสอบเอกสารรายชุด เตือนรายการซ้ำ และดาวน์โหลดใบยืนยัน PDF
 
@@ -52,6 +59,8 @@
 - เก็บ SHA-256 ระหว่างอัปโหลดไฟล์ใหม่ ไฟล์ก่อนรุ่นนี้ยังเทียบได้ด้วย token เดิม ไม่มีการอ่านไฟล์เก่าทั้งคลังเพื่อสร้าง hash ย้อนหลัง
 - สร้าง PDF แบบภาพ A4 ภาษาไทยในเบราว์เซอร์ด้วย pdf-lib หน้าละ 7 รายการ หน้ายืนยันแสดงปุ่มดาวน์โหลดหลังส่งสำเร็จ เลขและเวลาบันทึกมาจากเซิร์ฟเวอร์
 - ตรวจรับ Go, unit 44/44, E2E 8/8, Swagger, Docker, TypeScript และ Next build ทดสอบ Chrome ด้วยข้อมูลจำลอง 8 รายการและตรวจภาพที่ render จาก PDF ทั้งสองหน้า
+- ซ่อนเมนูที่ต้องยืนยันตัวตนออกจาก App Drawer หน้าแรก (`/`) ใน `PublicAppDrawer.tsx` ให้แสดงเฉพาะ `แดชบอร์ดภายใน` ในหมวด `เมนูหลักของระบบ` และ `เอกสาร API (Swagger)` ในหมวด `รายงานและการจัดการ`
+- แก้ไข `GET /api/files/download/:token` (`backend/handlers/files.go`) ให้ fallback ไปยัง `file_uploads.storage_path` (ตรวจ containment + symlink ภายใน `uploads/` และไม่เสิร์ฟไฟล์ `PURGED`/`PURGING`/temp) เพื่อให้ PDFViewer แสดงไฟล์ของรายการที่ seed ด้วย `uploads/seed-test.pdf` ได้ พร้อม unit test `TestResolveUploadStoragePath`, rebuild Docker และตรวจรับกับ API จริง + E2E 8/8
 
 ## [v0.60] — 2026-12-14
 

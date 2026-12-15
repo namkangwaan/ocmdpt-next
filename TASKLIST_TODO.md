@@ -401,8 +401,26 @@
 - [x] ~~ตรวจเลขที่และวันที่ในหน่วยงานเดียวกันและไฟล์หลักซ้ำตามสิทธิ์ ทั้งในชุดและรายการก่อนหน้า~~ — ✅ ดำเนินการแล้ว 2026-12-14 (branch: main)
 - [x] ~~ยืนยันก่อนส่ง ออก PDF ภาษาไทยพร้อมเลขติดตามและเวลาบันทึก รองรับหลายหน้า~~ — ✅ ดำเนินการแล้ว 2026-12-14 (branch: main)
 - [x] ~~ตรวจรับ Go, Swagger, Docker, unit, E2E, TypeScript, lint, Next build และ PDF~~ — ✅ ดำเนินการแล้ว 2026-12-14 (branch: main)
+- [x] ~~ซ่อนเมนูที่ต้องยืนยันตัวตนออกจาก App Drawer หน้าแรก (`/`) ใน `src/components/layout/PublicAppDrawer.tsx` คงเหลือเฉพาะ `แดชบอร์ดภายใน` ในหมวด `เมนูหลักของระบบ` และ `เอกสาร API (Swagger)` ในหมวด `รายงานและการจัดการ`~~ — ✅ ดำเนินการแล้ว 2026-12-14 (branch: main)
+- [x] ~~แก้ไข `DownloadFile` (`backend/handlers/files.go`) ให้ fallback อ่านจาก `file_uploads.storage_path` อย่างปลอดภัย (ตรวจ containment + symlink ภายใน `uploads/` และไม่เสิร์ฟไฟล์ `PURGED`/`PURGING`/temp) พร้อม unit test `TestResolveUploadStoragePath` และ rebuild Docker เพื่อให้ PDFViewer แสดงไฟล์ของรายการ seeded ได้~~ — ✅ ดำเนินการแล้ว 2026-12-14 (branch: main)
+- [x] ~~กำหนด `.nvmrc` (`24`), ปรับ `package.json` (`engines.node: ">=24 <25"`), ปรับ `Dockerfile` เป็น `node:24-alpine`, อัปเดต `README.md`, และ migrate สภาพแวดล้อมเครื่องเป็น Node.js `v24.24.0` พร้อมตรวจรับ `tsc`, `test:unit`, `lint`, `build`~~ — ✅ ดำเนินการแล้ว 2026-12-15 (branch: main)
+- [x] ~~แยกผู้ใช้งานบทบาท `AGENCY` ออกจากกลุ่มงาน ก.ค.ศ. (`users.group_id = NULL`, ซ่อนช่อง/แท็บกลุ่มงานใน `/users/manage`), Soft Delete บัญชีทดสอบ/ตัวอย่าง (`เจ้าหน้าที่ทดสอบ ###`, `เจ้าหน้าที่ตรวจสอบ ###`) โดยระบุ `deleted_by_id` เป็น `ADMIN` + Audit Log และปรับ tagged `switch` ใน Go handlers~~ — ✅ ดำเนินการแล้ว 2026-12-15 (branch: main)
+- [x] ~~ยกระดับความปลอดภัยตามประกาศ ThaiCERT / OWASP API Security Top 10 (2023): ป้องกัน SSRF ใน `SendWebhook` (`webhook.go` + `webhook_test.go`), เพิ่ม TTL cleanup + `AuthRateLimit()` ใน `ratelimit.go`, ตั้ง `SetTrustedProxies` ใน `main.go` และเปิดสิทธิ์ `HEAD`/`STAFF` จัดการ `AGENCY` ในพื้นที่ที่รับผิดชอบพร้อมปุ่ม Filter ใน `/users/manage`~~ — ✅ ดำเนินการแล้ว 2026-12-15 (branch: main)
 
 ## 🎯 Next Actions
+
+### Production Deployment & Pre-Go-Live Checklist (`NODE_ENV=production`)
+
+> **หมายเหตุ:** รายการด้านล่างถูกผ่อนปรนไว้ชั่วคราวใน `NODE_ENV=development` เพื่อความสะดวกในการพัฒนาและทดสอบ **ต้องตรวจสอบและบังคับใช้ให้ครบก่อน Deploy ขึ้น Production จริงทุกครั้ง**
+
+- [ ] **Environment & Secrets (`NODE_ENV=production`)** — ตั้ง `NODE_ENV=production` ใน `.env` เพื่อเปิด `gin.ReleaseMode`, `Secure` cookie (`access_token`, `refresh_token`), strict JWT/Encryption secret validation, Rate Limit ระดับ production (`5 req/s`, Auth `0.2 req/s`), และบังคับ `https://` ใน `SendWebhook`
+- [ ] **Reverse Proxy / WAF & `SetTrustedProxies`** — กำหนด `r.SetTrustedProxies(...)` ใน `backend/main.go` ให้ตรงกับ IP ของ Reverse Proxy / WAF จริง (เพื่อไม่ให้ spoof `X-Forwarded-For`), ตั้ง `APP_URL` / `NEXT_PUBLIC_APP_URL` เป็นโดเมน HTTPS จริง, และบล็อกการเข้าถึง `/swagger/*` จากอินเทอร์เน็ตภายนอกที่ชั้น Proxy/WAF
+- [ ] **Credentials & `must_change_password` Policy** — ยกเลิกรหัสผ่านทดสอบที่ใช้เหมือนกันช่วงพัฒนา โดยตั้งรหัสผ่านเฉพาะรายบัญชีหรือเปิด `must_change_password = true` สำหรับบัญชีที่ยังใช้รหัสผ่านเริ่มต้น (`ADMIN`, `HEAD`, `CLERK`, `STAFF`, `AGENCY`)
+- [ ] **Node.js Runtime & Docker Image** — ตรวจสอบให้ server ใช้ Node.js v24 LTS ตาม `.nvmrc` (`>=24 <25`) และ rebuild Docker image (`docker compose build --no-cache api`)
+- [ ] **แยกโครงสร้าง Folder & Services สำหรับ Deploy ขึ้น Server (`ocmd-next/`)** — จัดแยกเป็น 3 โฟลเดอร์ย่อย/กลุ่มบริการหลัก:
+  1. **Source Code (`backend/` + `frontend/`)**: แยกเก็บ Go API และ Next.js Frontend ให้ชัดเจน
+  2. **Database Services**: แยกบริการฐานข้อมูล (PostgreSQL, volumes, backup, migration) สำหรับเตรียมความพร้อมขึ้น server
+  3. **Edge, Cache & Queue Services**: แยกบริการ Reverse Proxy / Proxy / WAF, Redis (cache / rate-limit / session store) และ RabbitMQ (async job / webhook / notification queue) เป็นอีกกลุ่ม service แยกต่างหาก
 
 ### Backlog (Upcoming Features)
 

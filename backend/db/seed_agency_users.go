@@ -224,6 +224,13 @@ func agencyUsernamePrefix(ag models.Agency) string {
 // seedAgencyPilotUsers creates one randomized AGENCY user for each สพป. (185),
 // สพม. (62), and central agencies (สพฐ., สกร., สอศ., สป.ศธ.).
 func seedAgencyPilotUsers(tx *gorm.DB) error {
+	// AGENCY users belong to external agencies (ศธจ./สกร./สพป./สพม./ส่วนราชการ), not OTEPC internal groups.
+	if err := tx.Model(&models.User{}).
+		Where("role = ? AND group_id IS NOT NULL AND deleted_at IS NULL", models.RoleAgency).
+		Update("group_id", nil).Error; err != nil {
+		return err
+	}
+
 	var targetAgencies []models.Agency
 	if err := tx.Where(
 		"deleted_at IS NULL AND (short_name LIKE ? OR short_name LIKE ? OR short_name IN ?)",
@@ -284,7 +291,7 @@ func seedAgencyPilotUsers(tx *gorm.DB) error {
 			Password:           hashed,
 			Fullname:           fullname,
 			Role:               models.RoleAgency,
-			GroupID:            ag.GroupID,
+			GroupID:            nil, // External agency users are not part of OTEPC internal groups
 			AgencyID:           &agID,
 			AffiliationSource:  "MANUAL",
 			IsActive:           true,

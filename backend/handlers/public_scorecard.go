@@ -77,10 +77,11 @@ func resolvePublicRange(rangeKey string) (monthsBack int, periodLabel string) {
 	monthsBack = 6
 	periodLabel = "6 เดือนล่าสุด"
 
-	if rangeKey == "12m" {
+	switch rangeKey {
+	case "12m":
 		monthsBack = 12
 		periodLabel = "12 เดือนล่าสุด"
-	} else if rangeKey == "ytd" {
+	case "ytd":
 		now := time.Now()
 		monthsBack = int(now.Month())
 		if monthsBack <= 0 {

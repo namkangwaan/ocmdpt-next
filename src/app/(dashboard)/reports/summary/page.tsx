@@ -3,6 +3,7 @@
 import { getFiscalQuarter, getFiscalYear } from "@/lib/constants/fiscal-year";
 import { STATUS_LABELS } from "@/lib/constants/statuses";
 import { useToast } from "@/hooks/use-toast";
+import { useAuthStore } from "@/stores/auth-store";
 import { cn } from "@/lib/utils";
 import type { OrderStatus } from "@/types/enums";
 import {
@@ -10,9 +11,19 @@ import {
     BarChart3,
     CheckCircle2,
     Download,
-    FileText
+    FileText,
+    Users
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+
+interface StaffSummaryItem {
+  staffId: string;
+  fullname: string;
+  role?: string;
+  total: number;
+  totalPersons: number;
+  byStatus: Record<string, { count: number; personCount: number }>;
+}
 
 interface SummaryStats {
   label: string;
@@ -20,6 +31,7 @@ interface SummaryStats {
   byStatus: Record<string, number>;
   byGroup: { groupId: string; groupName: string; count: number }[];
   byType: Record<string, number>;
+  byStaff?: StaffSummaryItem[];
 }
 
 const FISCAL_QUARTERS = [
@@ -31,6 +43,8 @@ const FISCAL_QUARTERS = [
 
 export default function SummaryReportPage() {
   const { error } = useToast();
+  const { user } = useAuthStore();
+  const isHead = user?.role === "HEAD";
   const [data, setData] = useState<SummaryStats | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -89,13 +103,6 @@ export default function SummaryReportPage() {
         data.total > 0 ? ((count / data.total) * 100).toFixed(2) + "%" : "0%",
     }));
 
-    const groupData = data.byGroup.map((g) => ({
-      กลุ่มงาน: g.groupName,
-      จำนวนคำสั่ง: g.count,
-      ร้อยละ:
-        data.total > 0 ? ((g.count / data.total) * 100).toFixed(2) + "%" : "0%",
-    }));
-
     const wb = XLSX.utils.book_new();
     wb.Props = {
       Title: "รายงานสรุป ก.ค.ศ.",
@@ -104,10 +111,29 @@ export default function SummaryReportPage() {
     };
 
     const wsStatus = XLSX.utils.json_to_sheet(statusData);
-    const wsGroup = XLSX.utils.json_to_sheet(groupData);
-
     XLSX.utils.book_append_sheet(wb, wsStatus, "สรุปตามสถานะ");
-    XLSX.utils.book_append_sheet(wb, wsGroup, "สรุปตามกลุ่มงาน");
+
+    if (!isHead) {
+      const groupData = data.byGroup.map((g) => ({
+        กลุ่มงาน: g.groupName,
+        จำนวนคำสั่ง: g.count,
+        ร้อยละ:
+          data.total > 0 ? ((g.count / data.total) * 100).toFixed(2) + "%" : "0%",
+      }));
+      const wsGroup = XLSX.utils.json_to_sheet(groupData);
+      XLSX.utils.book_append_sheet(wb, wsGroup, "สรุปตามกลุ่มงาน");
+    }
+
+    if (data.byStaff && data.byStaff.length > 0) {
+      const staffData = data.byStaff.map((s) => ({
+        "ชื่อ-นามสกุล": s.fullname,
+        บทบาท: s.role === "CLERK" ? "ธุรการ (CLERK)" : s.role === "HEAD" ? "หัวหน้ากลุ่ม (HEAD)" : "เจ้าหน้าที่ (STAFF)",
+        จำนวนงาน: s.total,
+        จำนวนรายบุคคล: s.totalPersons,
+      }));
+      const wsStaff = XLSX.utils.json_to_sheet(staffData);
+      XLSX.utils.book_append_sheet(wb, wsStaff, "สรุปรายเจ้าหน้าที่");
+    }
 
     XLSX.writeFile(wb, `รายงานสรุป_${data.label || "export"}.xlsx`);
   };
@@ -334,34 +360,90 @@ export default function SummaryReportPage() {
               </div>
             </div>
 
-            <div className="bg-white rounded-xl p-8 border border-slate-200 shadow-sm">
-              <h3 className="text-lg font-semibold font-display mb-8 text-primary">
-                สรุปตามกลุ่มงาน
-              </h3>
-              <div className="space-y-6">
-                {data.byGroup.map((g) => {
-                  const pct = data.total > 0 ? (g.count / data.total) * 100 : 0;
-                  return (
-                    <div key={g.groupId} className="space-y-2">
-                      <div className="flex justify-between items-end">
-                        <span className="text-xs font-medium text-slate-600">
-                          {g.groupName}
-                        </span>
-                        <span className="text-xs font-semibold text-slate-900">
-                          {g.count} งาน
-                        </span>
-                      </div>
-                      <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-primary rounded-full transition-[width] duration-1000"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
+            {isHead ? (
+              <div className="bg-white rounded-xl p-8 border border-slate-200 shadow-sm">
+                <div className="flex items-center justify-between gap-3 mb-6">
+                  <div>
+                    <h3 className="text-lg font-semibold font-display text-primary flex items-center gap-2">
+                      <Users className="w-5 h-5" aria-hidden="true" />
+                      ภาพรวมงานของ CLERK / STAFF ในกลุ่มของคุณ
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-1">
+                      {user?.groupName || data.byGroup[0]?.groupName || "กลุ่มงานของคุณ"} (แสดงเฉพาะบุคลากรในกลุ่มของคุณเท่านั้น)
+                    </p>
+                  </div>
+                </div>
+                {data.byStaff && data.byStaff.length > 0 ? (
+                  <div className="space-y-4">
+                    {data.byStaff.map((staff) => {
+                      const pct = data.total > 0 ? (staff.total / data.total) * 100 : 0;
+                      const roleLabel =
+                        staff.role === "CLERK"
+                          ? "ธุรการ (CLERK)"
+                          : staff.role === "HEAD"
+                            ? "หัวหน้ากลุ่ม"
+                            : "เจ้าหน้าที่ (STAFF)";
+                      return (
+                        <div key={staff.staffId} className="space-y-2">
+                          <div className="flex justify-between items-end gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="text-xs font-semibold text-slate-700 truncate">
+                                {staff.fullname}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-xs font-medium shrink-0">
+                                {roleLabel}
+                              </span>
+                            </div>
+                            <span className="text-xs font-semibold text-slate-900 shrink-0 tabular-nums">
+                              {staff.total} งาน ({staff.totalPersons.toLocaleString("th-TH")} ราย)
+                            </span>
+                          </div>
+                          <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-primary rounded-full transition-[width] duration-1000"
+                              style={{ width: `${Math.min(100, pct)}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-sm text-slate-400 py-8 text-center">
+                    ยังไม่มีข้อมูลงานของ CLERK / STAFF ในช่วงเวลานี้
+                  </p>
+                )}
               </div>
-            </div>
+            ) : (
+              <div className="bg-white rounded-xl p-8 border border-slate-200 shadow-sm">
+                <h3 className="text-lg font-semibold font-display mb-8 text-primary">
+                  สรุปตามกลุ่มงาน
+                </h3>
+                <div className="space-y-6">
+                  {data.byGroup.map((g) => {
+                    const pct = data.total > 0 ? (g.count / data.total) * 100 : 0;
+                    return (
+                      <div key={g.groupId} className="space-y-2">
+                        <div className="flex justify-between items-end">
+                          <span className="text-xs font-medium text-slate-600">
+                            {g.groupName}
+                          </span>
+                          <span className="text-xs font-semibold text-slate-900">
+                            {g.count} งาน
+                          </span>
+                        </div>
+                        <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-primary rounded-full transition-[width] duration-1000"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

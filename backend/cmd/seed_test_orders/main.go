@@ -80,30 +80,33 @@ func ensureSeedPDF(srcPath string) (int64, error) {
 	if info, err := os.Stat(seedPDFRelPath); err == nil && info.Size() > 0 {
 		return info.Size(), nil
 	}
-	src, err := os.Open(srcPath)
-	if err != nil {
-		return 0, fmt.Errorf("open source pdf %s: %w", srcPath, err)
+	if src, err := os.Open(srcPath); err == nil {
+		defer src.Close()
+		tmpPath := seedPDFRelPath + ".tmp"
+		dst, err := os.Create(tmpPath)
+		if err != nil {
+			return 0, fmt.Errorf("create temp pdf %s: %w", tmpPath, err)
+		}
+		written, err := io.Copy(dst, src)
+		if closeErr := dst.Close(); closeErr != nil && err == nil {
+			err = closeErr
+		}
+		if err != nil {
+			_ = os.Remove(tmpPath)
+			return 0, fmt.Errorf("copy pdf: %w", err)
+		}
+		if err := os.Rename(tmpPath, seedPDFRelPath); err != nil {
+			_ = os.Remove(tmpPath)
+			return 0, fmt.Errorf("rename pdf: %w", err)
+		}
+		return written, nil
 	}
-	defer src.Close()
 
-	tmpPath := seedPDFRelPath + ".tmp"
-	dst, err := os.Create(tmpPath)
-	if err != nil {
-		return 0, fmt.Errorf("create temp pdf %s: %w", tmpPath, err)
+	minimalPDF := []byte("%PDF-1.4\n1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n2 0 obj<< /Type /Pages /Kids [3 0 R] /Count 1 >>endobj\n3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>endobj\nxref\n0 4\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \ntrailer<< /Size 4 /Root 1 0 R >>\nstartxref\n190\n%%EOF\n")
+	if err := os.WriteFile(seedPDFRelPath, minimalPDF, 0o644); err != nil {
+		return 0, fmt.Errorf("write fallback pdf: %w", err)
 	}
-	written, err := io.Copy(dst, src)
-	if closeErr := dst.Close(); closeErr != nil && err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		_ = os.Remove(tmpPath)
-		return 0, fmt.Errorf("copy pdf: %w", err)
-	}
-	if err := os.Rename(tmpPath, seedPDFRelPath); err != nil {
-		_ = os.Remove(tmpPath)
-		return 0, fmt.Errorf("rename pdf: %w", err)
-	}
-	return written, nil
+	return int64(len(minimalPDF)), nil
 }
 
 func cleanSeededOrders() (int64, error) {
@@ -145,6 +148,9 @@ func main() {
 	mode := flag.String("mode", "seed", "Operation mode: seed, clean, or reset")
 	pdfPath := flag.String("pdf", "/app/test.pdf", "Path to test.pdf")
 	minOrders := flag.Int("min-orders", defaultMinTotal, "Minimum total seeded orders")
+	groupName := flag.String("group", "", "Optional group_name filter (e.g. กลุ่มงานที่ 2)")
+	statusMode := flag.String("status", "DRAFT", "Target status: DRAFT, RECEIVED, or MIXED")
+	exactCount := flag.Bool("exact", false, "Stop exactly at min-orders (1 item per batch)")
 	flag.Parse()
 
 	config.Load()
@@ -185,7 +191,12 @@ func main() {
 	}
 
 	var agencies []models.Agency
-	if err := db.DB.Where("deleted_at IS NULL").Order("affiliation_code ASC, unit_name ASC").Find(&agencies).Error; err != nil {
+	agencyQ := db.DB.Where("agencies.deleted_at IS NULL")
+	if strings.TrimSpace(*groupName) != "" {
+		agencyQ = agencyQ.Joins("JOIN groups ON groups.id = agencies.group_id AND groups.deleted_at IS NULL").
+			Where("groups.group_name = ?", strings.TrimSpace(*groupName))
+	}
+	if err := agencyQ.Order("agencies.affiliation_code ASC, agencies.unit_name ASC").Find(&agencies).Error; err != nil {
 		log.Fatalf("load agencies failed: %v", err)
 	}
 	if len(agencies) == 0 {
@@ -236,7 +247,7 @@ func main() {
 	for createdCount < *minOrders {
 		pass++
 		for _, agency := range agencies {
-			if pass > 1 && createdCount >= *minOrders {
+			if (*exactCount || pass > 1) && createdCount >= *minOrders {
 				break
 			}
 
@@ -261,6 +272,9 @@ func main() {
 			}
 
 			itemsInBatch := 1 + randIntn(3)
+			if *exactCount {
+				itemsInBatch = 1
+			}
 			batchID := uuid.NewString()
 			bookNoMoe := fmt.Sprintf("ศธ %04d/%04d", 400+randIntn(500), 1000+randIntn(8999))
 			dateMoeTime := now.AddDate(0, 0, -randIntn(14))
@@ -313,6 +327,27 @@ func main() {
 					subject = fmt.Sprintf("%s (%s)", otherSubjects[randIntn(len(otherSubjects))], agency.ShortName)
 				}
 
+				targetStatus := models.StatusDraft
+				switch strings.ToUpper(strings.TrimSpace(*statusMode)) {
+				case "RECEIVED":
+					targetStatus = models.StatusReceived
+				case "MIXED":
+					if createdCount%2 == 1 {
+						targetStatus = models.StatusReceived
+					}
+				}
+
+				bookNoOtepc := ""
+				dateOtepc := ""
+				bookNoMission := ""
+				dateMission := ""
+				if targetStatus == models.StatusReceived {
+					bookNoOtepc = fmt.Sprintf("กคศ %04d/%s", 100+randIntn(8999), beYearFull)
+					bookNoMission = fmt.Sprintf("ภต.%d/%s", 100+randIntn(899), beYearFull)
+					dateMission = now.Format("2006-01-02")
+					dateOtepc = now.Format("2006-01-02")
+				}
+
 				dataMap := map[string]any{
 					"seedTag":               seedTagValue,
 					"batchId":               batchID,
@@ -325,10 +360,10 @@ func main() {
 					"personCount":           personCount,
 					"documentCategory":      string(cat),
 					"documentCategoryLabel": docLabel,
-					"bookNoOtepc":           "",
-					"dateOtepc":             "",
-					"bookNoMission":         "",
-					"dateMission":           "",
+					"bookNoOtepc":           bookNoOtepc,
+					"dateOtepc":             dateOtepc,
+					"bookNoMission":         bookNoMission,
+					"dateMission":           dateMission,
 					"auditNotes":            "",
 					"attachedItems":         []any{},
 				}
@@ -382,7 +417,7 @@ func main() {
 						OrderTypeID:         orderTypeID,
 						CriteriaCircular:    criteriaCircular,
 						PersonCount:         personCount,
-						Status:              models.StatusDraft,
+						Status:              targetStatus,
 						Data:                string(dataBytes),
 						WitthayatanaDetails: witthayatanaJSON,
 						MainFileToken:       &fileTokenCopy,
@@ -405,11 +440,25 @@ func main() {
 					if err := tx.Create(&fileRow).Error; err != nil {
 						return err
 					}
-					return tx.Create(&models.StatusHistory{
+					if err := tx.Create(&models.StatusHistory{
 						OrderID:   order.ID,
 						ToStatus:  models.StatusDraft,
 						ChangedBy: creatorID,
-					}).Error
+					}).Error; err != nil {
+						return err
+					}
+					if targetStatus == models.StatusReceived {
+						fromDraft := models.StatusDraft
+						note := fmt.Sprintf("ลงทะเบียนรับหนังสือ ก.ค.ศ. %s / ภต. %s", bookNoOtepc, bookNoMission)
+						return tx.Create(&models.StatusHistory{
+							OrderID:    order.ID,
+							FromStatus: &fromDraft,
+							ToStatus:   models.StatusReceived,
+							ChangedBy:  creatorID,
+							Note:       &note,
+						}).Error
+					}
+					return nil
 				}); err != nil {
 					log.Fatalf("create seeded order for agency %s failed: %v", agency.ShortName, err)
 				}

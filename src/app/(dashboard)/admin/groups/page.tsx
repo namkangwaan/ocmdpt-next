@@ -3,7 +3,9 @@
 import { useToast } from "@/hooks/use-toast";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { validateGroupForm } from "@/lib/validation/admin";
+import { useAuthStore } from "@/stores/auth-store";
 import { AlertTriangle, Bot, Building2, Edit2, Plus, Trash2, Users, X } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 interface Group {
@@ -20,7 +22,10 @@ const EMPTY_FORM = {
 };
 
 export default function GroupsPage() {
+  const router = useRouter();
+  const { user: currentUser } = useAuthStore();
   const { success, error } = useToast();
+  const isAdmin = currentUser?.role === "ADMIN";
   const [groups, setGroups] = useState<Group[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
@@ -36,7 +41,14 @@ export default function GroupsPage() {
   const confirmDeleteTrap = useFocusTrap(!!confirmDelete, () => setConfirmDelete(null));
   const cleanupTrap = useFocusTrap(showCleanupConfirm, () => setShowCleanupConfirm(false));
 
+  useEffect(() => {
+    if (currentUser && !isAdmin) {
+      router.replace("/dashboard");
+    }
+  }, [currentUser, isAdmin, router]);
+
   const fetchGroups = useCallback(() => {
+    if (!isAdmin) return;
     setLoading(true);
     fetch("/api/config/groups", {
       headers: { "X-Requested-With": "XMLHttpRequest" },
@@ -50,7 +62,7 @@ export default function GroupsPage() {
         error("เกิดข้อผิดพลาดในการเชื่อมต่อ", "ไม่สามารถโหลดข้อมูลกลุ่มผู้ใช้งานได้");
       })
       .finally(() => setLoading(false));
-  }, [error]);
+  }, [error, isAdmin]);
 
   useEffect(() => {
     fetchGroups();
@@ -146,6 +158,10 @@ export default function GroupsPage() {
       setConfirmDelete(null);
     }
   };
+
+  if (!isAdmin) {
+    return null;
+  }
 
   return (
     <div className="animate-in space-y-8">

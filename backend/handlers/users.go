@@ -15,6 +15,7 @@ import (
 	"github.com/ocmdpt/backend/db"
 	"github.com/ocmdpt/backend/middleware"
 	"github.com/ocmdpt/backend/models"
+	"github.com/ocmdpt/backend/ws"
 )
 
 type createUserInput struct {
@@ -89,16 +90,85 @@ func roleListContains(roles []models.Role, target models.Role) bool {
 	return false
 }
 
+// canManageUserScope verifies whether caller (HEAD/STAFF) has access to target user:
+// - HEAD: internal members of HEAD's group (non-AGENCY) OR external AGENCY users whose agency belongs to HEAD's group
+// - STAFF: external AGENCY users whose agency is assigned to STAFF in staff_agencies
+func canManageUserScope(callerID string, role models.Role, groupID *string, target *models.User) bool {
+	switch role {
+	case models.RoleAdmin, models.RoleDirector:
+		return true
+	case models.RoleHead:
+		if groupID == nil || *groupID == "" {
+			return false
+		}
+		if target.Role != models.RoleAgency {
+			return target.GroupID != nil && *target.GroupID == *groupID
+		}
+		if target.AgencyID == nil || *target.AgencyID == "" {
+			return false
+		}
+		var count int64
+		if err := db.DB.Model(&models.Agency{}).
+			Where("id = ? AND group_id = ? AND deleted_at IS NULL", *target.AgencyID, *groupID).
+			Count(&count).Error; err != nil {
+			return false
+		}
+		return count > 0
+	case models.RoleStaff:
+		if target.Role != models.RoleAgency || target.AgencyID == nil || *target.AgencyID == "" {
+			return false
+		}
+		var count int64
+		if err := db.DB.Model(&models.StaffAgency{}).
+			Where("user_id = ? AND agency_id = ? AND deleted_at IS NULL", callerID, *target.AgencyID).
+			Count(&count).Error; err != nil {
+			return false
+		}
+		return count > 0
+	default:
+		return false
+	}
+}
+
 // GET /api/users
 func ListUsers(c *gin.Context) {
-	_, role, groupID := middleware.GetClaims(c)
+	callerID, role, groupID := middleware.GetClaims(c)
+	scope := strings.ToLower(strings.TrimSpace(c.Query("scope")))
 
 	query := db.DB.Model(&models.User{}).Preload("Group").Preload("Agency").
 		Where("deleted_at IS NULL")
 
-	// HEAD sees only their group; ADMIN sees all
-	if role == models.RoleHead && groupID != nil {
-		query = query.Where("group_id = ?", *groupID)
+	switch role {
+	case models.RoleHead:
+		if groupID == nil || *groupID == "" {
+			c.JSON(http.StatusOK, gin.H{"success": true, "data": []models.User{}})
+			return
+		}
+		const agencyInGroupExpr = "role = ? AND agency_id IN (SELECT id FROM agencies WHERE group_id = ? AND deleted_at IS NULL)"
+		switch scope {
+		case "internal":
+			query = query.Where("group_id = ? AND role != ?", *groupID, models.RoleAgency)
+		case "agency":
+			query = query.Where(agencyInGroupExpr, models.RoleAgency, *groupID)
+		default:
+			query = query.Where(
+				"(group_id = ? AND role != ?) OR ("+agencyInGroupExpr+")",
+				*groupID, models.RoleAgency, models.RoleAgency, *groupID,
+			)
+		}
+	case models.RoleStaff:
+		// STAFF sees only external AGENCY users for agencies assigned to them
+		query = query.Where(
+			"role = ? AND agency_id IN (SELECT agency_id FROM staff_agencies WHERE user_id = ? AND deleted_at IS NULL)",
+			models.RoleAgency, callerID,
+		)
+	default:
+		switch scope {
+		case "internal":
+			query = query.Where("role != ?", models.RoleAgency)
+		case "agency":
+			query = query.Where("role = ?", models.RoleAgency)
+		}
 	}
 
 	if r := c.Query("role"); r != "" {
@@ -122,7 +192,7 @@ func ListUsers(c *gin.Context) {
 
 // GET /api/users/:id
 func GetUser(c *gin.Context) {
-	_, role, groupID := middleware.GetClaims(c)
+	callerID, role, groupID := middleware.GetClaims(c)
 	id := c.Param("id")
 
 	var user models.User
@@ -132,11 +202,9 @@ func GetUser(c *gin.Context) {
 		return
 	}
 
-	if role == models.RoleHead {
-		if groupID == nil || user.GroupID == nil || *user.GroupID != *groupID {
-			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "ไม่มีสิทธิ์เข้าถึงผู้ใช้นอกกลุ่ม"})
-			return
-		}
+	if !canManageUserScope(callerID, role, groupID, &user) {
+		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "ไม่มีสิทธิ์เข้าถึงผู้ใช้นอกกลุ่มหรือนอกความรับผิดชอบ"})
+		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": user})
@@ -168,8 +236,17 @@ func CreateUser(c *gin.Context) {
 		cleanExtra = sanitizeExtraRoles(input.Role, *input.ExtraRoles)
 	}
 
+	// External AGENCY users must not belong to an OTEPC internal group
+	if input.Role == models.RoleAgency {
+		input.GroupID = nil
+	}
+
 	// HEAD can only create users in their own group
 	if role == models.RoleHead {
+		if input.Role == models.RoleAgency {
+			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "หัวหน้ากลุ่มไม่สามารถสร้างบัญชีผู้ใช้หน่วยงานภายนอก (AGENCY) ได้"})
+			return
+		}
 		if groupID == nil {
 			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "หัวหน้ากลุ่มไม่พบข้อมูลกลุ่ม"})
 			return
@@ -358,6 +435,9 @@ func UpdateUser(c *gin.Context) {
 	if input.Role != "" {
 		resultingRole = input.Role
 	}
+	if resultingRole == models.RoleAgency {
+		updates["group_id"] = nil
+	}
 	resultingExtraRoles := sanitizeExtraRoles(resultingRole, user.ExtraRoles)
 	if input.ExtraRoles != nil {
 		resultingExtraRoles = sanitizeExtraRoles(resultingRole, *input.ExtraRoles)
@@ -399,6 +479,7 @@ func UpdateUser(c *gin.Context) {
 
 	var reloaded models.User
 	_ = db.DB.Preload("Group").Preload("Agency").First(&reloaded, "id = ?", id)
+	ws.EmitToUser(id, ws.EventUserUpdated, gin.H{"userId": id})
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": reloaded})
 }
 
@@ -438,11 +519,10 @@ func SendResetPasswordLink(c *gin.Context) {
 		return
 	}
 
-	if role == models.RoleHead {
-		if groupID == nil || user.GroupID == nil || *user.GroupID != *groupID {
-			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "ไม่มีสิทธิ์จัดการผู้ใช้นอกกลุ่ม"})
-			return
-		}
+	// IDOR Fix: HEAD/STAFF can only reset passwords for users within their group or assigned agencies
+	if !canManageUserScope(callerID, role, groupID, &user) {
+		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "ไม่มีสิทธิ์จัดการผู้ใช้นอกกลุ่มหรือนอกความรับผิดชอบ"})
+		return
 	}
 
 	if strings.TrimSpace(user.Email) == "" {
@@ -555,11 +635,10 @@ func ResetUserPassword(c *gin.Context) {
 	}
 
 	// IDOR Fix: HEAD can only reset passwords for users in their group
-	if role == models.RoleHead {
-		if groupID == nil || user.GroupID == nil || *user.GroupID != *groupID {
-			c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "ไม่มีสิทธิ์จัดการผู้ใช้นอกกลุ่ม"})
-			return
-		}
+	// IDOR Fix: HEAD/STAFF can only reset passwords for users within their group or assigned agencies
+	if !canManageUserScope(callerID, role, groupID, &user) {
+		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "ไม่มีสิทธิ์จัดการผู้ใช้นอกกลุ่มหรือนอกความรับผิดชอบ"})
+		return
 	}
 
 	temp, err := generateTempPassword()
@@ -643,11 +722,12 @@ func GetGroupStaffStats(c *gin.Context) {
 		}
 		for _, rs := range rawStats {
 			if rs.UserID == s.ID {
-				if rs.Status == models.StatusAssigned {
+				switch rs.Status {
+				case models.StatusAssigned:
 					statsMap["ASSIGNED"] = rs.Count
-				} else if rs.Status == models.StatusAuditing || rs.Status == models.StatusRequestingInfo || rs.Status == models.StatusInfoReceived {
+				case models.StatusAuditing, models.StatusRequestingInfo, models.StatusInfoReceived:
 					statsMap["AUDITING"] += rs.Count
-				} else if rs.Status == models.StatusAuditFinished || rs.Status == models.StatusWaitingApproval || rs.Status == models.StatusProposed {
+				case models.StatusAuditFinished, models.StatusWaitingApproval, models.StatusProposed:
 					statsMap["FINISHED"] += rs.Count
 				}
 			}

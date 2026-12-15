@@ -59,6 +59,11 @@ func main() {
 	go ws.H.Run()
 
 	r := gin.Default()
+	if config.C.Env == "production" {
+		_ = r.SetTrustedProxies([]string{"127.0.0.1", "::1"})
+	} else {
+		_ = r.SetTrustedProxies([]string{"127.0.0.1", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"})
+	}
 
 	// ── Global Middlewares ───────────────────────────────────────────
 	// 0. Security Headers (defense-in-depth: nosniff, clickjacking, referrer)
@@ -151,13 +156,14 @@ func main() {
 		public.GET("/reports/monthly-survey", handlers.PublicMonthlySurveyReport)
 	}
 
-	// Auth — public endpoints
+	// Auth — public endpoints (with stricter anti-brute-force rate limiting)
+	authRateLimit := middleware.AuthRateLimit()
 	auth := api.Group("/auth")
 	{
-		auth.POST("/login", handlers.Login)
+		auth.POST("/login", authRateLimit, handlers.Login)
 		auth.POST("/logout", handlers.Logout)
-		auth.POST("/forgot-password", handlers.ForgotPassword)
-		auth.POST("/reset-password", handlers.ResetPassword)
+		auth.POST("/forgot-password", authRateLimit, handlers.ForgotPassword)
+		auth.POST("/reset-password", authRateLimit, handlers.ResetPassword)
 		auth.GET("/me", middleware.Auth(), handlers.Me)
 		auth.POST("/ws-ticket", middleware.Auth(), handlers.WSTicket)
 		auth.POST("/change-password", middleware.Auth(), handlers.ChangePassword)
@@ -174,6 +180,7 @@ func main() {
 		cfg.GET("/witthayatana", handlers.GetWitthayatanaConfig)
 		cfg.GET("/order-subjects", handlers.GetOrderSubjects)
 		cfg.GET("/document-categories", handlers.GetDocumentCategories)
+		cfg.GET("/menu-permissions", handlers.GetMenuPermissions)
 	}
 
 	handlers.SetupOrderTypeRoutes(api)
@@ -246,7 +253,7 @@ func main() {
 	users := api.Group("/users", middleware.Auth())
 	{
 		users.GET("",
-			middleware.RequireRoles(models.RoleAdmin, models.RoleDirector, models.RoleHead),
+			middleware.RequireRoles(models.RoleAdmin, models.RoleDirector, models.RoleHead, models.RoleStaff),
 			handlers.ListUsers,
 		)
 		users.GET("/group-stats",
@@ -254,7 +261,7 @@ func main() {
 			handlers.GetGroupStaffStats,
 		)
 		users.GET("/:id",
-			middleware.RequireRoles(models.RoleAdmin, models.RoleDirector, models.RoleHead),
+			middleware.RequireRoles(models.RoleAdmin, models.RoleDirector, models.RoleHead, models.RoleStaff),
 			handlers.GetUser,
 		)
 		users.POST("",
@@ -270,11 +277,11 @@ func main() {
 			handlers.DeleteUser,
 		)
 		users.POST("/:id/reset-password",
-			middleware.RequireRoles(models.RoleAdmin, models.RoleHead),
+			middleware.RequireRoles(models.RoleAdmin, models.RoleHead, models.RoleStaff),
 			handlers.ResetUserPassword,
 		)
 		users.POST("/:id/send-reset-link",
-			middleware.RequireRoles(models.RoleAdmin, models.RoleHead),
+			middleware.RequireRoles(models.RoleAdmin, models.RoleHead, models.RoleStaff),
 			handlers.SendResetPasswordLink,
 		)
 		users.POST("/:id/disable-2fa",
@@ -327,6 +334,7 @@ func main() {
 		admin.PUT("/settings", handlers.UpdateSettings)
 		admin.GET("/roles", handlers.GetRoleGroups)
 		admin.PATCH("/roles/:id/permissions", handlers.UpdateRolePermissions)
+		admin.PUT("/menu-permissions", handlers.UpdateMenuPermissions)
 		admin.GET("/metrics", handlers.GetAppMetrics)
 		admin.GET("/orphan-files", handlers.ListOrphanFiles)
 		admin.POST("/orphan-files/purge", handlers.PurgeOrphanFiles)

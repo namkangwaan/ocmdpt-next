@@ -16,8 +16,9 @@ const (
 	EventOrderCreated    = "order:created"
 	EventStatusChanged   = "order:statusChanged"
 	EventTaskAssigned    = "task:assigned"
-	EventUserUpdated     = "user:updated"
-	EventNotificationNew = "notification:new"
+	EventUserUpdated        = "user:updated"
+	EventPermissionsUpdated = "permissions:updated"
+	EventNotificationNew    = "notification:new"
 )
 
 type Message struct {

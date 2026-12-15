@@ -203,14 +203,22 @@ export const userCreateSchema = z
     username: z.string().trim().min(1, "กรุณากรอกชื่อผู้ใช้ (Username)"),
     ...userBaseFields,
   })
-  .superRefine(enforceGroupForRole);
+  .superRefine(enforceGroupForRole)
+  .transform((data) => ({
+    ...data,
+    groupId: data.role === "AGENCY" ? "" : data.groupId,
+  }));
 
 export const userEditSchema = z
   .object({
     username: z.string().trim(),
     ...userBaseFields,
   })
-  .superRefine(enforceGroupForRole);
+  .superRefine(enforceGroupForRole)
+  .transform((data) => ({
+    ...data,
+    groupId: data.role === "AGENCY" ? "" : data.groupId,
+  }));
 
 export type ValidatedUserForm = z.infer<typeof userEditSchema>;
 
@@ -314,7 +322,8 @@ const importUserRowSchema = z
       role: roleEnumSchema.parse(row["บทบาท (Role)"]),
       email: row["อีเมล (Email)"],
       phone: row["เบอร์โทรศัพท์ (Phone)"],
-      groupId: row["ID กลุ่มงาน (GroupId)"],
+      groupId:
+        row["บทบาท (Role)"] === "AGENCY" ? "" : row["ID กลุ่มงาน (GroupId)"],
       isActive: true,
     }),
   );
