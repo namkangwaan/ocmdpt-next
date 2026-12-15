@@ -406,6 +406,7 @@
 - [x] ~~กำหนด `.nvmrc` (`24`), ปรับ `package.json` (`engines.node: ">=24 <25"`), ปรับ `Dockerfile` เป็น `node:24-alpine`, อัปเดต `README.md`, และ migrate สภาพแวดล้อมเครื่องเป็น Node.js `v24.24.0` พร้อมตรวจรับ `tsc`, `test:unit`, `lint`, `build`~~ — ✅ ดำเนินการแล้ว 2026-12-15 (branch: main)
 - [x] ~~แยกผู้ใช้งานบทบาท `AGENCY` ออกจากกลุ่มงาน ก.ค.ศ. (`users.group_id = NULL`, ซ่อนช่อง/แท็บกลุ่มงานใน `/users/manage`), Soft Delete บัญชีทดสอบ/ตัวอย่าง (`เจ้าหน้าที่ทดสอบ ###`, `เจ้าหน้าที่ตรวจสอบ ###`) โดยระบุ `deleted_by_id` เป็น `ADMIN` + Audit Log และปรับ tagged `switch` ใน Go handlers~~ — ✅ ดำเนินการแล้ว 2026-12-15 (branch: main)
 - [x] ~~ยกระดับความปลอดภัยตามประกาศ ThaiCERT / OWASP API Security Top 10 (2023): ป้องกัน SSRF ใน `SendWebhook` (`webhook.go` + `webhook_test.go`), เพิ่ม TTL cleanup + `AuthRateLimit()` ใน `ratelimit.go`, ตั้ง `SetTrustedProxies` ใน `main.go` และเปิดสิทธิ์ `HEAD`/`STAFF` จัดการ `AGENCY` ในพื้นที่ที่รับผิดชอบพร้อมปุ่ม Filter ใน `/users/manage`~~ — ✅ ดำเนินการแล้ว 2026-12-15 (branch: main)
+- [x] ~~ปรับหน้า `/users/manage` สำหรับ `HEAD` (Scorecard Filter 2 ใบ: ในกลุ่ม vs `AGENCY` ในพื้นที่) และเปิดสิทธิ์เมนู/routing/multi-role ให้ `STAFF` และ `CLERK+STAFF` เห็นเฉพาะการ์ด `หน่วยงานในพื้นที่ที่รับผิดชอบ (AGENCY)` ที่ได้รับมอบหมาย (`<= HEAD`)~~ — ✅ ดำเนินการแล้ว 2026-12-15 (branch: main)
 
 ## 🎯 Next Actions
 
