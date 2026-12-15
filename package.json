@@ -13,7 +13,12 @@
     "lint": "eslint",
     "test:unit": "node --test tests/unit/*.test.ts",
     "test:e2e": "node --test tests/e2e/*.test.mjs",
-    "test": "node --test tests/unit/*.test.ts tests/e2e/*.test.mjs"
+    "test": "node --test tests/unit/*.test.ts tests/e2e/*.test.mjs",
+    "staging:up": "docker compose -f docker-compose.staging.yml --env-file .env.staging up -d --build",
+    "staging:down": "docker compose -f docker-compose.staging.yml --env-file .env.staging down",
+    "test:load:smoke": "docker compose -f docker-compose.staging.yml --env-file .env.staging --profile loadtest run --rm -e K6_PROFILE=smoke k6 run /scripts/api-load.js",
+    "test:load:load": "docker compose -f docker-compose.staging.yml --env-file .env.staging --profile loadtest run --rm -e K6_PROFILE=load k6 run /scripts/api-load.js",
+    "test:load:stress": "docker compose -f docker-compose.staging.yml --env-file .env.staging --profile loadtest run --rm -e K6_PROFILE=stress k6 run /scripts/api-load.js"
   },
   "dependencies": {
     "@fontsource/noto-sans-thai-looped": "^5.3.0",

@@ -1,0 +1,107 @@
+# ==============================================================================
+# oCMD Platform — Isolated Staging & k6 Load-Testing Stack
+# Usage:
+#   cp .env.staging.example .env.staging   # fill in strong secrets
+#   pnpm staging:up
+#   pnpm test:load:smoke
+# ==============================================================================
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: ocmdpt_staging_db
+    restart: unless-stopped
+    command: ["postgres", "-c", "max_connections=150"]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata_staging:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ocmdpt_staging_net
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ocmdpt_staging_api
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8092:8090"
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      SALT_KEY: ${SALT_KEY}
+      SALT_KEY_OLD: ${SALT_KEY_OLD:-}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      PORT: "8090"
+      NODE_ENV: ${NODE_ENV:-production}
+      SMTP_HOST: ${SMTP_HOST:-localhost}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-noreply@otepc.go.th}
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-https://staging-ocmd.otepc.go.th}
+      GOMAXPROCS: ${GOMAXPROCS:-}
+      DB_MAX_OPEN_CONNS: ${DB_MAX_OPEN_CONNS:-50}
+      DB_MAX_IDLE_CONNS: ${DB_MAX_IDLE_CONNS:-25}
+      DB_CONN_MAX_LIFETIME_MIN: ${DB_CONN_MAX_LIFETIME_MIN:-60}
+      DB_CONN_MAX_IDLE_TIME_MIN: ${DB_CONN_MAX_IDLE_TIME_MIN:-15}
+      RATE_LIMIT_RPS: ${RATE_LIMIT_RPS:-20}
+      RATE_LIMIT_BURST: ${RATE_LIMIT_BURST:-40}
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - uploads_staging:/app/uploads
+    networks:
+      - ocmdpt_staging_net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8090/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: ocmdpt_staging_nginx
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8091:80"
+    volumes:
+      - ./deploy/nginx/nginx.staging.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - ocmdpt_staging_net
+
+  k6:
+    image: grafana/k6:latest
+    profiles: ["loadtest"]
+    volumes:
+      - ./tests/load:/scripts:ro
+    environment:
+      BASE_URL: ${K6_BASE_URL:-http://nginx}
+      K6_PROFILE: ${K6_PROFILE:-smoke}
+      K6_USERNAME: ${K6_USERNAME:-}
+      K6_PASSWORD: ${K6_PASSWORD:-}
+    depends_on:
+      - nginx
+    networks:
+      - ocmdpt_staging_net
+
+volumes:
+  pgdata_staging:
+  uploads_staging:
+
+networks:
+  ocmdpt_staging_net:
+    driver: bridge

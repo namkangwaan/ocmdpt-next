@@ -21,6 +21,7 @@
   - ยกระดับความปลอดภัยตาม OWASP API Security Top 10 (2023): ป้องกัน SSRF ใน `SendWebhook` (`webhook.go`), เพิ่ม TTL cleanup + `AuthRateLimit()` ใน `ratelimit.go`, กำหนด `SetTrustedProxies` ใน `main.go` และเปิดสิทธิ์ `HEAD`/`STAFF` และ `CLERK+STAFF` จัดการผู้ใช้ `AGENCY` ในความรับผิดชอบผ่าน Scorecard Filter Cards บน `/users/manage` (`HEAD` เห็น 2 การ์ด, `STAFF` เห็นเฉพาะการ์ด `AGENCY` ที่ได้รับมอบหมาย)
   - เพิ่ม **Production Deployment & Pre-Go-Live Checklist (`NODE_ENV=production`)** ใน `TASKLIST_TODO.md` เพื่อแยกค่าที่ผ่อนปรนช่วง Development ออกจากรายการบังคับก่อน Go-Live จริง พร้อมแผนแยกโครงสร้าง 3 กลุ่ม (`Source Code: backend/frontend`, `Database Services`, และ `Reverse Proxy / WAF / Redis / RabbitMQ`) สำหรับขึ้น Server
   - ตั้งค่า `GOMAXPROCS` ใช้ทุก core CPU ใน `backend/main.go`, ปรับ DB Pool (`DB_MAX_OPEN_CONNS`, `DB_MAX_IDLE_CONNS`, `DB_CONN_MAX_LIFETIME_MIN`, `DB_CONN_MAX_IDLE_TIME_MIN`) และ `RATE_LIMIT_RPS`/`RATE_LIMIT_BURST` ให้ปรับผ่าน env ได้, พร้อมเพิ่มสคริปต์ `scripts/benchmark-capacity.mjs` สำหรับทดสอบและคำนวณค่า Pool/Nginx Rate Limit บนเครื่อง Production จริง
+  - เพิ่ม **Staging Environment & k6 Load Test Suite** (`docker-compose.staging.yml`, `.env.staging.example`, `deploy/nginx/nginx.staging.conf`, `tests/load/api-load.js`, `deploy/STAGING_AND_K6_GUIDE.md` และ scripts `staging:up`/`staging:down`/`test:load:*` ใน `package.json`) สำหรับเตรียมความพร้อมติดตั้งลง Test Server และ Production Server
 
 - ✅ **v0.61** — ตรวจสอบเอกสารรายชุด เตือนรายการซ้ำ และดาวน์โหลดใบยืนยัน PDF
 
