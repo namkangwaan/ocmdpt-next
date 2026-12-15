@@ -50,6 +50,8 @@ agency_accounts.csv
 /backend/uploads/
 *.dump
 !.env.example
+!.env.*.example
+!deploy/env/.env.*.example
 
 # local tool settings and scratch (per-machine, may hold permissions/paths)
 /.claude/settings.local.json
@@ -77,3 +79,4 @@ desktop.ini
 /backend/db/seed_heads.go
 /backend/scripts/randomize_users.sql
 /security_best_practices_report.md
+/test.pdf
