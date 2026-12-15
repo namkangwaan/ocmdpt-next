@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAnyRole } from "@/lib/constants/roles";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
 import type { Role } from "@/types/enums";
@@ -68,7 +69,7 @@ export default function UserManagementLayout({
   const { user } = useAuthStore();
 
   const filteredNav = SUB_NAV.filter(
-    (item) => user && item.roles.includes(user.role),
+    (item) => user && hasAnyRole(user, item.roles),
   );
 
   const isHub = pathname === "/users";

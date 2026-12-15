@@ -1,5 +1,6 @@
 "use client";
 
+import { hasAnyRole } from "@/lib/constants/roles";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
 import type { Role } from "@/types/enums";
@@ -28,7 +29,7 @@ const HUB_CARDS: HubCard[] = [
     description: "เพิ่ม แก้ไข ลบ และจัดการบัญชีผู้ใช้ รวมถึงรีเซ็ตรหัสผ่าน",
     icon: Users,
     color: "bg-blue-50 text-blue-600 border-blue-100",
-    roles: ["ADMIN", "HEAD"],
+    roles: ["ADMIN", "HEAD", "STAFF"],
   },
   {
     href: "/users/groups",
@@ -76,7 +77,7 @@ export default function UsersHubPage() {
   const { user } = useAuthStore();
 
   const visibleCards = HUB_CARDS.filter(
-    (card) => user && card.roles.includes(user.role),
+    (card) => user && hasAnyRole(user, card.roles),
   );
 
   return (
