@@ -134,6 +134,7 @@ export default function UsersManagePage() {
   const { user: currentUser } = useAuthStore();
   const isAdmin = currentUser?.role === "ADMIN";
   const isHeadUser = currentUser?.role === "HEAD";
+  const isStaffUser = currentUser?.role === "STAFF";
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
@@ -476,6 +477,7 @@ export default function UsersManagePage() {
             </p>
           </div>
         </div>
+        {!isStaffUser && (
         <div className="flex items-center gap-3">
           <button
             onClick={handleDownloadTemplate}
@@ -502,10 +504,35 @@ export default function UsersManagePage() {
             <Plus className="w-4 h-4" /> เพิ่มบัญชีผู้ใช้
           </button>
         </div>
+        )}
       </div>
 
+      {/* STAFF sees ONLY 1 card: assigned agencies (AGENCY) <= HEAD */}
+      {isStaffUser && (
+        <div className="grid grid-cols-1 max-w-md gap-4">
+          <div className="text-left bg-white rounded-xl border border-teal-200 p-5 shadow-sm">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">
+                  หน่วยงานในพื้นที่ที่รับผิดชอบ (AGENCY)
+                </p>
+                <p className="text-3xl font-bold mt-2 tabular-nums text-slate-900">
+                  {users.filter((u) => u.role === "AGENCY" && u.isActive).length}
+                </p>
+                <p className="text-xs font-medium mt-1 text-slate-500">
+                  ผู้ใช้งานหน่วยงานที่ได้รับมอบหมายให้ดูแล
+                </p>
+              </div>
+              <div className="w-12 h-12 bg-teal-50 rounded-lg flex items-center justify-center">
+                <Users className="w-6 h-6 text-teal-600" aria-hidden="true" />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Group Stats Score Cards (ADMIN sees all 4 filterable group cards; HEAD sees 2 clickable scope cards: own group vs assigned AGENCY) */}
-      {groupStats.length > 0 && (
+      {!isStaffUser && groupStats.length > 0 && (
         <div
           className={cn(
             "grid gap-4",
