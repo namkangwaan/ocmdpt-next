@@ -3,6 +3,8 @@ package main
 import (
 	"log"
 	"net/http"
+	"os"
+	"runtime"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -48,6 +50,12 @@ func main() {
 	_ = godotenv.Load()
 
 	config.Load()
+
+	// Ensure Go scheduler uses all available CPU cores unless GOMAXPROCS is explicitly set
+	if os.Getenv("GOMAXPROCS") == "" {
+		runtime.GOMAXPROCS(runtime.NumCPU())
+	}
+	log.Printf("Runtime parallel config: GOMAXPROCS=%d NumCPU=%d", runtime.GOMAXPROCS(0), runtime.NumCPU())
 
 	if config.C.Env == "production" {
 		gin.SetMode(gin.ReleaseMode)

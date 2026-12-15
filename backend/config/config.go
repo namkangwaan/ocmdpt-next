@@ -21,6 +21,14 @@ type Config struct {
 	SaltKey          string
 	SaltKeyOld       string // Fallback for password pepper / legacy decryption
 	EncryptionKey    string // AES-256 key (>= 32 bytes) for ID card encryption
+
+	// Concurrency, DB Pool & Rate Limit tuning (overridable via env for production)
+	DBMaxOpenConns       int
+	DBMaxIdleConns       int
+	DBConnMaxLifetimeMin int
+	DBConnMaxIdleTimeMin int
+	RateLimitRPS         int
+	RateLimitBurst       int
 }
 
 var C Config
@@ -42,6 +50,13 @@ func Load() {
 		SaltKey:          mustGetEnv("SALT_KEY"),
 		SaltKeyOld:       getEnv("SALT_KEY_OLD", ""),
 		EncryptionKey:    mustGetEnv("ENCRYPTION_KEY"),
+
+		DBMaxOpenConns:       getEnvInt("DB_MAX_OPEN_CONNS", 50),
+		DBMaxIdleConns:       getEnvInt("DB_MAX_IDLE_CONNS", 25),
+		DBConnMaxLifetimeMin: getEnvInt("DB_CONN_MAX_LIFETIME_MIN", 60),
+		DBConnMaxIdleTimeMin: getEnvInt("DB_CONN_MAX_IDLE_TIME_MIN", 15),
+		RateLimitRPS:         getEnvInt("RATE_LIMIT_RPS", 0),
+		RateLimitBurst:       getEnvInt("RATE_LIMIT_BURST", 0),
 	}
 	if len(C.EncryptionKey) < 32 {
 		panic("ENCRYPTION_KEY must be at least 32 bytes")

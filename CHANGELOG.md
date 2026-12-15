@@ -20,6 +20,7 @@
   - ปรับปรุง Go handlers (`config.go`, `files.go`, `users.go`, `public_scorecard.go`) ใช้ tagged `switch` และเพิ่ม MIME check สำหรับไฟล์ Office ใน `UploadFile`
   - ยกระดับความปลอดภัยตาม OWASP API Security Top 10 (2023): ป้องกัน SSRF ใน `SendWebhook` (`webhook.go`), เพิ่ม TTL cleanup + `AuthRateLimit()` ใน `ratelimit.go`, กำหนด `SetTrustedProxies` ใน `main.go` และเปิดสิทธิ์ `HEAD`/`STAFF` และ `CLERK+STAFF` จัดการผู้ใช้ `AGENCY` ในความรับผิดชอบผ่าน Scorecard Filter Cards บน `/users/manage` (`HEAD` เห็น 2 การ์ด, `STAFF` เห็นเฉพาะการ์ด `AGENCY` ที่ได้รับมอบหมาย)
   - เพิ่ม **Production Deployment & Pre-Go-Live Checklist (`NODE_ENV=production`)** ใน `TASKLIST_TODO.md` เพื่อแยกค่าที่ผ่อนปรนช่วง Development ออกจากรายการบังคับก่อน Go-Live จริง พร้อมแผนแยกโครงสร้าง 3 กลุ่ม (`Source Code: backend/frontend`, `Database Services`, และ `Reverse Proxy / WAF / Redis / RabbitMQ`) สำหรับขึ้น Server
+  - ตั้งค่า `GOMAXPROCS` ใช้ทุก core CPU ใน `backend/main.go`, ปรับ DB Pool (`DB_MAX_OPEN_CONNS`, `DB_MAX_IDLE_CONNS`, `DB_CONN_MAX_LIFETIME_MIN`, `DB_CONN_MAX_IDLE_TIME_MIN`) และ `RATE_LIMIT_RPS`/`RATE_LIMIT_BURST` ให้ปรับผ่าน env ได้, พร้อมเพิ่มสคริปต์ `scripts/benchmark-capacity.mjs` สำหรับทดสอบและคำนวณค่า Pool/Nginx Rate Limit บนเครื่อง Production จริง
 
 - ✅ **v0.61** — ตรวจสอบเอกสารรายชุด เตือนรายการซ้ำ และดาวน์โหลดใบยืนยัน PDF
 

@@ -105,6 +105,12 @@ func RateLimit() gin.HandlerFunc {
 	if config.C.Env != "production" {
 		r, b = devRatePerSecond, devBurst
 	}
+	if config.C.RateLimitRPS > 0 {
+		r = rate.Limit(config.C.RateLimitRPS)
+	}
+	if config.C.RateLimitBurst > 0 {
+		b = config.C.RateLimitBurst
+	}
 	return RateLimitWithConfig(r, b, "มีการเรียกใช้งานถี่เกินไป กรุณารอสักครู่")
 }
 

@@ -418,6 +418,7 @@
 - [ ] **Reverse Proxy / WAF & `SetTrustedProxies`** — กำหนด `r.SetTrustedProxies(...)` ใน `backend/main.go` ให้ตรงกับ IP ของ Reverse Proxy / WAF จริง (เพื่อไม่ให้ spoof `X-Forwarded-For`), ตั้ง `APP_URL` / `NEXT_PUBLIC_APP_URL` เป็นโดเมน HTTPS จริง, และบล็อกการเข้าถึง `/swagger/*` จากอินเทอร์เน็ตภายนอกที่ชั้น Proxy/WAF
 - [ ] **Credentials & `must_change_password` Policy** — ยกเลิกรหัสผ่านทดสอบที่ใช้เหมือนกันช่วงพัฒนา โดยตั้งรหัสผ่านเฉพาะรายบัญชีหรือเปิด `must_change_password = true` สำหรับบัญชีที่ยังใช้รหัสผ่านเริ่มต้น (`ADMIN`, `HEAD`, `CLERK`, `STAFF`, `AGENCY`)
 - [ ] **Node.js Runtime & Docker Image** — ตรวจสอบให้ server ใช้ Node.js v24 LTS ตาม `.nvmrc` (`>=24 <25`) และ rebuild Docker image (`docker compose build --no-cache api`)
+- [ ] **ประเมินประสิทธิภาพเครื่อง Production ก่อน Go-Live (`scripts/benchmark-capacity.mjs`)** — รัน `node scripts/benchmark-capacity.mjs --base-url=http://127.0.0.1:8090 --pg-max-conns=100` บน server จริงเพื่อวัด RPS / p95 latency และกำหนดค่า `DB_MAX_OPEN_CONNS`, `DB_MAX_IDLE_CONNS`, `RATE_LIMIT_RPS` และ `limit_req_zone` ของ Nginx/Proxy ให้เหมาะสมกับ CPU/RAM จริง
 - [ ] **แยกโครงสร้าง Folder & Services สำหรับ Deploy ขึ้น Server (`ocmd-next/`)** — จัดแยกเป็น 3 โฟลเดอร์ย่อย/กลุ่มบริการหลัก:
   1. **Source Code (`backend/` + `frontend/`)**: แยกเก็บ Go API และ Next.js Frontend ให้ชัดเจน
   2. **Database Services**: แยกบริการฐานข้อมูล (PostgreSQL, volumes, backup, migration) สำหรับเตรียมความพร้อมขึ้น server

@@ -37,12 +37,30 @@ func Connect() {
 	// ── Connection Pooling Configuration ──
 	sqlDB, err := DB.DB()
 	if err == nil {
-		// SetMaxOpenConns sets the maximum number of open connections to the database.
-		sqlDB.SetMaxOpenConns(100)
-		// SetMaxIdleConns sets the maximum number of connections in the idle connection pool.
-		sqlDB.SetMaxIdleConns(10)
-		// SetConnMaxLifetime sets the maximum amount of time a connection may be reused.
-		sqlDB.SetConnMaxLifetime(time.Hour)
+		maxOpen := config.C.DBMaxOpenConns
+		if maxOpen <= 0 {
+			maxOpen = 50
+		}
+		maxIdle := config.C.DBMaxIdleConns
+		if maxIdle <= 0 {
+			maxIdle = 25
+		}
+		if maxIdle > maxOpen {
+			maxIdle = maxOpen
+		}
+		lifetime := time.Duration(config.C.DBConnMaxLifetimeMin) * time.Minute
+		if lifetime <= 0 {
+			lifetime = time.Hour
+		}
+		idleTime := time.Duration(config.C.DBConnMaxIdleTimeMin) * time.Minute
+		if idleTime <= 0 {
+			idleTime = 15 * time.Minute
+		}
+		sqlDB.SetMaxOpenConns(maxOpen)
+		sqlDB.SetMaxIdleConns(maxIdle)
+		sqlDB.SetConnMaxLifetime(lifetime)
+		sqlDB.SetConnMaxIdleTime(idleTime)
+		log.Printf("DB Pool configured: maxOpen=%d maxIdle=%d lifetime=%s idleTime=%s", maxOpen, maxIdle, lifetime, idleTime)
 	}
 
 	if err := DB.AutoMigrate(
