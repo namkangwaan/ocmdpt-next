@@ -27,7 +27,7 @@ const SUB_NAV: SubNavItem[] = [
     label: "จัดการผู้ใช้งาน",
     description: "เพิ่ม แก้ไข และจัดการบัญชีผู้ใช้",
     icon: Users,
-    roles: ["ADMIN", "HEAD"],
+    roles: ["ADMIN", "HEAD", "STAFF"],
   },
   {
     href: "/admin/groups",

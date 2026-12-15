@@ -90,14 +90,14 @@ func roleListContains(roles []models.Role, target models.Role) bool {
 	return false
 }
 
-// canManageUserScope verifies whether caller (HEAD/STAFF) has access to target user:
+// canManageUserScope verifies whether caller (HEAD/STAFF, including multi-role) has access to target user:
 // - HEAD: internal members of HEAD's group (non-AGENCY) OR external AGENCY users whose agency belongs to HEAD's group
 // - STAFF: external AGENCY users whose agency is assigned to STAFF in staff_agencies
-func canManageUserScope(callerID string, role models.Role, groupID *string, target *models.User) bool {
-	switch role {
-	case models.RoleAdmin, models.RoleDirector:
+func canManageUserScope(callerID string, roles []models.Role, groupID *string, target *models.User) bool {
+	if roleListContains(roles, models.RoleAdmin) || roleListContains(roles, models.RoleDirector) {
 		return true
-	case models.RoleHead:
+	}
+	if roleListContains(roles, models.RoleHead) {
 		if groupID == nil || *groupID == "" {
 			return false
 		}
@@ -114,7 +114,8 @@ func canManageUserScope(callerID string, role models.Role, groupID *string, targ
 			return false
 		}
 		return count > 0
-	case models.RoleStaff:
+	}
+	if roleListContains(roles, models.RoleStaff) {
 		if target.Role != models.RoleAgency || target.AgencyID == nil || *target.AgencyID == "" {
 			return false
 		}
@@ -125,21 +126,28 @@ func canManageUserScope(callerID string, role models.Role, groupID *string, targ
 			return false
 		}
 		return count > 0
-	default:
-		return false
 	}
+	return false
 }
 
 // GET /api/users
 func ListUsers(c *gin.Context) {
-	callerID, role, groupID := middleware.GetClaims(c)
+	callerID, _, groupID := middleware.GetClaims(c)
+	roles := middleware.GetRoles(c)
 	scope := strings.ToLower(strings.TrimSpace(c.Query("scope")))
 
 	query := db.DB.Model(&models.User{}).Preload("Group").Preload("Agency").
 		Where("deleted_at IS NULL")
 
-	switch role {
-	case models.RoleHead:
+	switch {
+	case roleListContains(roles, models.RoleAdmin) || roleListContains(roles, models.RoleDirector):
+		switch scope {
+		case "internal":
+			query = query.Where("role != ?", models.RoleAgency)
+		case "agency":
+			query = query.Where("role = ?", models.RoleAgency)
+		}
+	case roleListContains(roles, models.RoleHead):
 		if groupID == nil || *groupID == "" {
 			c.JSON(http.StatusOK, gin.H{"success": true, "data": []models.User{}})
 			return
@@ -156,19 +164,15 @@ func ListUsers(c *gin.Context) {
 				*groupID, models.RoleAgency, models.RoleAgency, *groupID,
 			)
 		}
-	case models.RoleStaff:
-		// STAFF sees only external AGENCY users for agencies assigned to them
+	case roleListContains(roles, models.RoleStaff):
+		// STAFF (including dual-role CLERK+STAFF) sees only external AGENCY users for agencies assigned to them
 		query = query.Where(
 			"role = ? AND agency_id IN (SELECT agency_id FROM staff_agencies WHERE user_id = ? AND deleted_at IS NULL)",
 			models.RoleAgency, callerID,
 		)
 	default:
-		switch scope {
-		case "internal":
-			query = query.Where("role != ?", models.RoleAgency)
-		case "agency":
-			query = query.Where("role = ?", models.RoleAgency)
-		}
+		c.JSON(http.StatusOK, gin.H{"success": true, "data": []models.User{}})
+		return
 	}
 
 	if r := c.Query("role"); r != "" {
@@ -192,7 +196,8 @@ func ListUsers(c *gin.Context) {
 
 // GET /api/users/:id
 func GetUser(c *gin.Context) {
-	callerID, role, groupID := middleware.GetClaims(c)
+	callerID, _, groupID := middleware.GetClaims(c)
+	roles := middleware.GetRoles(c)
 	id := c.Param("id")
 
 	var user models.User
@@ -202,7 +207,7 @@ func GetUser(c *gin.Context) {
 		return
 	}
 
-	if !canManageUserScope(callerID, role, groupID, &user) {
+	if !canManageUserScope(callerID, roles, groupID, &user) {
 		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "ไม่มีสิทธิ์เข้าถึงผู้ใช้นอกกลุ่มหรือนอกความรับผิดชอบ"})
 		return
 	}
@@ -510,7 +515,8 @@ func DisableUser2FA(c *gin.Context) {
 
 // POST /api/users/:id/send-reset-link — generates crypto/rand token and emails reset link
 func SendResetPasswordLink(c *gin.Context) {
-	callerID, role, groupID := middleware.GetClaims(c)
+	callerID, _, groupID := middleware.GetClaims(c)
+	roles := middleware.GetRoles(c)
 	id := c.Param("id")
 
 	var user models.User
@@ -520,7 +526,7 @@ func SendResetPasswordLink(c *gin.Context) {
 	}
 
 	// IDOR Fix: HEAD/STAFF can only reset passwords for users within their group or assigned agencies
-	if !canManageUserScope(callerID, role, groupID, &user) {
+	if !canManageUserScope(callerID, roles, groupID, &user) {
 		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "ไม่มีสิทธิ์จัดการผู้ใช้นอกกลุ่มหรือนอกความรับผิดชอบ"})
 		return
 	}
@@ -625,7 +631,8 @@ func DeleteUser(c *gin.Context) {
 
 // POST /api/users/:id/reset-password
 func ResetUserPassword(c *gin.Context) {
-	callerID, role, groupID := middleware.GetClaims(c)
+	callerID, _, groupID := middleware.GetClaims(c)
+	roles := middleware.GetRoles(c)
 	id := c.Param("id")
 
 	var user models.User
@@ -634,9 +641,8 @@ func ResetUserPassword(c *gin.Context) {
 		return
 	}
 
-	// IDOR Fix: HEAD can only reset passwords for users in their group
 	// IDOR Fix: HEAD/STAFF can only reset passwords for users within their group or assigned agencies
-	if !canManageUserScope(callerID, role, groupID, &user) {
+	if !canManageUserScope(callerID, roles, groupID, &user) {
 		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "ไม่มีสิทธิ์จัดการผู้ใช้นอกกลุ่มหรือนอกความรับผิดชอบ"})
 		return
 	}

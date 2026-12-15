@@ -18,7 +18,7 @@ const STATIC_ROUTE_MENU_MAP: ReadonlyArray<[string, string, ReadonlySet<Role>]> 
   ["/assignments", "assignments", new Set<Role>(["HEAD", "ADMIN"])],
   ["/tasks", "tasks", new Set<Role>(["STAFF", "CLERK", "ADMIN"])],
   ["/users/groups", "system", new Set<Role>(["ADMIN"])],
-  ["/users", "users", new Set<Role>(["ADMIN", "HEAD"])],
+  ["/users", "users", new Set<Role>(["ADMIN", "HEAD", "STAFF"])],
   ["/admin/groups", "system", new Set<Role>(["ADMIN"])],
   ["/admin", "system", new Set<Role>(["ADMIN"])],
   ["/reports/progress", "progress", new Set<Role>(["ADMIN", "DIRECTOR", "HEAD", "CLERK", "STAFF"])],

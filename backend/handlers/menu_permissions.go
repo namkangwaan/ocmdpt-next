@@ -35,7 +35,7 @@ func DefaultMenuPermissions() map[string][]string {
 		"progress":       {"ADMIN", "DIRECTOR", "HEAD", "CLERK", "STAFF"},
 		"summary":        {"ADMIN", "DIRECTOR", "HEAD"},
 		"monthly_survey": {"ADMIN", "DIRECTOR", "HEAD", "STAFF"},
-		"users":          {"ADMIN", "HEAD"},
+		"users":          {"ADMIN", "HEAD", "STAFF"},
 		"system":         {"ADMIN"},
 		"feedback":       {"ADMIN", "DIRECTOR", "HEAD", "CLERK", "STAFF", "AGENCY"},
 		"profile":        {"ADMIN", "DIRECTOR", "HEAD", "CLERK", "STAFF", "AGENCY"},

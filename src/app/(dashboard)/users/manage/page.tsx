@@ -2,7 +2,7 @@
 
 import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { useToast } from "@/hooks/use-toast";
-import { ROLE_LABELS } from "@/lib/constants/roles";
+import { hasRole, ROLE_LABELS } from "@/lib/constants/roles";
 import { cn } from "@/lib/utils";
 import {
   validateImportUserRow,
@@ -132,9 +132,9 @@ export default function UsersManagePage() {
   const router = useRouter();
   const { success, error } = useToast();
   const { user: currentUser } = useAuthStore();
-  const isAdmin = currentUser?.role === "ADMIN";
-  const isHeadUser = currentUser?.role === "HEAD";
-  const isStaffUser = currentUser?.role === "STAFF";
+  const isAdmin = hasRole(currentUser, "ADMIN");
+  const isHeadUser = !isAdmin && hasRole(currentUser, "HEAD");
+  const isStaffUser = !isAdmin && !isHeadUser && hasRole(currentUser, "STAFF");
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);

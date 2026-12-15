@@ -111,7 +111,7 @@ const NAV_SECTIONS: NavSection[] = [
         href: "/users",
         label: "จัดการผู้ใช้",
         icon: Users,
-        roles: ["ADMIN", "HEAD"],
+        roles: ["ADMIN", "HEAD", "STAFF"],
       },
       {
         href: "/admin/settings",
