@@ -14,11 +14,15 @@
     "test:unit": "node --test tests/unit/*.test.ts",
     "test:e2e": "node --test tests/e2e/*.test.mjs",
     "test": "node --test tests/unit/*.test.ts tests/e2e/*.test.mjs",
-    "staging:up": "docker compose -f docker-compose.staging.yml --env-file .env.staging up -d --build",
-    "staging:down": "docker compose -f docker-compose.staging.yml --env-file .env.staging down",
-    "test:load:smoke": "docker compose -f docker-compose.staging.yml --env-file .env.staging --profile loadtest run --rm -e K6_PROFILE=smoke k6 run /scripts/api-load.js",
-    "test:load:load": "docker compose -f docker-compose.staging.yml --env-file .env.staging --profile loadtest run --rm -e K6_PROFILE=load k6 run /scripts/api-load.js",
-    "test:load:stress": "docker compose -f docker-compose.staging.yml --env-file .env.staging --profile loadtest run --rm -e K6_PROFILE=stress k6 run /scripts/api-load.js"
+    "staging:up": "docker compose -p ocmdpt-staging -f deploy/docker/compose.base.yml -f deploy/docker/compose.staging.yml --env-file deploy/env/.env.staging up -d --build",
+    "staging:down": "docker compose -p ocmdpt-staging -f deploy/docker/compose.base.yml -f deploy/docker/compose.staging.yml --env-file deploy/env/.env.staging down",
+    "test-server:up": "docker compose -p ocmdpt-test -f deploy/docker/compose.base.yml -f deploy/docker/compose.test-server.yml --env-file deploy/env/.env.test up -d --build",
+    "test-server:down": "docker compose -p ocmdpt-test -f deploy/docker/compose.base.yml -f deploy/docker/compose.test-server.yml --env-file deploy/env/.env.test down",
+    "prod:up": "docker compose -p ocmdpt-prod -f deploy/docker/compose.base.yml -f deploy/docker/compose.prod.yml --env-file deploy/env/.env.prod up -d --build",
+    "prod:down": "docker compose -p ocmdpt-prod -f deploy/docker/compose.base.yml -f deploy/docker/compose.prod.yml --env-file deploy/env/.env.prod down",
+    "test:load:smoke": "docker compose -p ocmdpt-staging -f deploy/docker/compose.base.yml -f deploy/docker/compose.staging.yml --env-file deploy/env/.env.staging --profile loadtest run --rm -e K6_PROFILE=smoke k6 run /scripts/api-load.js",
+    "test:load:load": "docker compose -p ocmdpt-staging -f deploy/docker/compose.base.yml -f deploy/docker/compose.staging.yml --env-file deploy/env/.env.staging --profile loadtest run --rm -e K6_PROFILE=load k6 run /scripts/api-load.js",
+    "test:load:stress": "docker compose -p ocmdpt-staging -f deploy/docker/compose.base.yml -f deploy/docker/compose.staging.yml --env-file deploy/env/.env.staging --profile loadtest run --rm -e K6_PROFILE=stress k6 run /scripts/api-load.js"
   },
   "dependencies": {
     "@fontsource/noto-sans-thai-looped": "^5.3.0",

@@ -1,0 +1,101 @@
+# ==============================================================================
+# oCMD Platform — Shared Docker Compose Base (used with environment overlays)
+# Do NOT run this file standalone; combine with one of:
+#   - deploy/docker/compose.staging.yml
+#   - deploy/docker/compose.test-server.yml
+#   - deploy/docker/compose.prod.yml
+# ==============================================================================
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: ocmdpt_${DEPLOY_ENV:-staging}_db
+    restart: unless-stopped
+    command: ["postgres", "-c", "max_connections=${PG_MAX_CONNECTIONS:-150}"]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ocmdpt_net
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  api:
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile
+    container_name: ocmdpt_${DEPLOY_ENV:-staging}_api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      SALT_KEY: ${SALT_KEY}
+      SALT_KEY_OLD: ${SALT_KEY_OLD:-}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      PORT: "8090"
+      NODE_ENV: ${NODE_ENV:-production}
+      SMTP_HOST: ${SMTP_HOST:-localhost}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-noreply@otepc.go.th}
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
+      GOMAXPROCS: ${GOMAXPROCS:-}
+      DB_MAX_OPEN_CONNS: ${DB_MAX_OPEN_CONNS:-50}
+      DB_MAX_IDLE_CONNS: ${DB_MAX_IDLE_CONNS:-25}
+      DB_CONN_MAX_LIFETIME_MIN: ${DB_CONN_MAX_LIFETIME_MIN:-60}
+      DB_CONN_MAX_IDLE_TIME_MIN: ${DB_CONN_MAX_IDLE_TIME_MIN:-15}
+      RATE_LIMIT_RPS: ${RATE_LIMIT_RPS:-20}
+      RATE_LIMIT_BURST: ${RATE_LIMIT_BURST:-40}
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - uploads:/app/uploads
+    networks:
+      - ocmdpt_net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8090/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: ocmdpt_${DEPLOY_ENV:-staging}_nginx
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - ocmdpt_net
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  pgdata:
+  uploads:
+
+networks:
+  ocmdpt_net:
+    driver: bridge

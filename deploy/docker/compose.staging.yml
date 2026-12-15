@@ -1,0 +1,31 @@
+# ==============================================================================
+# Overlay: Staging (local/QA staging + k6 loadtest profile)
+# Usage:
+#   docker compose -p ocmdpt-staging -f deploy/docker/compose.base.yml -f deploy/docker/compose.staging.yml --env-file deploy/env/.env.staging up -d --build
+# ==============================================================================
+
+services:
+  api:
+    ports:
+      - "127.0.0.1:8092:8090"
+
+  nginx:
+    ports:
+      - "127.0.0.1:8091:80"
+    volumes:
+      - ../nginx/nginx.staging.conf:/etc/nginx/nginx.conf:ro
+
+  k6:
+    image: grafana/k6:latest
+    profiles: ["loadtest"]
+    volumes:
+      - ../../tests/load:/scripts:ro
+    environment:
+      BASE_URL: ${K6_BASE_URL:-http://nginx}
+      K6_PROFILE: ${K6_PROFILE:-smoke}
+      K6_USERNAME: ${K6_USERNAME:-}
+      K6_PASSWORD: ${K6_PASSWORD:-}
+    depends_on:
+      - nginx
+    networks:
+      - ocmdpt_net

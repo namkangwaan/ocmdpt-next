@@ -22,6 +22,7 @@
   - เพิ่ม **Production Deployment & Pre-Go-Live Checklist (`NODE_ENV=production`)** ใน `TASKLIST_TODO.md` เพื่อแยกค่าที่ผ่อนปรนช่วง Development ออกจากรายการบังคับก่อน Go-Live จริง พร้อมแผนแยกโครงสร้าง 3 กลุ่ม (`Source Code: backend/frontend`, `Database Services`, และ `Reverse Proxy / WAF / Redis / RabbitMQ`) สำหรับขึ้น Server
   - ตั้งค่า `GOMAXPROCS` ใช้ทุก core CPU ใน `backend/main.go`, ปรับ DB Pool (`DB_MAX_OPEN_CONNS`, `DB_MAX_IDLE_CONNS`, `DB_CONN_MAX_LIFETIME_MIN`, `DB_CONN_MAX_IDLE_TIME_MIN`) และ `RATE_LIMIT_RPS`/`RATE_LIMIT_BURST` ให้ปรับผ่าน env ได้, พร้อมเพิ่มสคริปต์ `scripts/benchmark-capacity.mjs` สำหรับทดสอบและคำนวณค่า Pool/Nginx Rate Limit บนเครื่อง Production จริง
   - เพิ่ม **Staging Environment & k6 Load Test Suite** (`docker-compose.staging.yml`, `.env.staging.example`, `deploy/nginx/nginx.staging.conf`, `tests/load/api-load.js`, `deploy/STAGING_AND_K6_GUIDE.md` และ scripts `staging:up`/`staging:down`/`test:load:*` ใน `package.json`) สำหรับเตรียมความพร้อมติดตั้งลง Test Server และ Production Server
+  - แยกโครงสร้าง Docker & Nginx ตามสภาพแวดล้อม (`deploy/docker/compose.base.yml` + overlays `compose.staging.yml`, `compose.test-server.yml`, `compose.prod.yml`; `deploy/nginx/nginx.{staging,test,prod}.conf`; `deploy/env/.env.{staging,test,prod}.example`) พร้อมคำสั่ง `staging:*`, `test-server:*`, `prod:*` ใน `package.json`
 
 - ✅ **v0.61** — ตรวจสอบเอกสารรายชุด เตือนรายการซ้ำ และดาวน์โหลดใบยืนยัน PDF
 
